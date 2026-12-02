@@ -6,8 +6,10 @@
 #targets polygon:focus-visible,#targets polygon.guided{fill:#fff78026;stroke:#ffed65;stroke-width:4;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #385028)}
 #targets polygon:focus-visible{stroke:#fff;stroke-dasharray:6 3}
 #guide{pointer-events:none;display:none}#guide.show{display:block}#guide circle{fill:#ffde5b;stroke:#4e532a;stroke-width:2}#guide text{font:bold 23px system-ui;fill:#33452e}
-header{position:absolute;inset:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) auto max(8px,env(safe-area-inset-left));display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none;gap:8px}header button{pointer-events:auto}
+header{position:absolute;inset:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) auto max(8px,env(safe-area-inset-left));display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none;gap:8px}header button,header a{pointer-events:auto}
 .level-pill{display:flex;align-items:center;gap:8px;padding:3px 11px 3px 3px;background:#fff9e9f2;border-radius:16px;box-shadow:0 2px 6px #2449361a}
+.portal-home{min-width:52px;min-height:44px;display:grid;align-content:center;justify-items:center;gap:2px;color:inherit;background:#d9e8ba;border-radius:13px;font-size:10px;font-weight:800;line-height:1;text-decoration:none}.portal-home span{font-size:21px}
+.level-info{position:relative;display:grid;align-content:center;min-height:44px}#menu{padding:0;text-align:left;background:transparent;line-height:inherit}#menu::before{content:"";position:absolute;inset:0}#menu span[aria-hidden]{color:#496d55}
 .icon{display:inline-grid;place-items:center;min-width:44px;height:44px;border-radius:13px;background:#d9e8ba;font-size:25px;line-height:1}
 #hint{width:46px;background:#fff3c9;box-shadow:0 2px 5px #24493629}#hint:disabled{visibility:hidden}
 h1{font-size:clamp(15px,1.7vw,21px);line-height:1.04;margin:0;letter-spacing:-.03em}
@@ -18,5 +20,5 @@ h2{font-size:26px;line-height:1.08;letter-spacing:-.04em;margin:0}dialog p{margi
 #level-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:17px 0 10px}
 #level-list button{min-height:45px;border:2px solid transparent;border-radius:12px;background:#dfebc7;font-size:19px}#level-list [aria-current=true]{border-color:#278563}
 .action,.secondary{width:100%;min-height:44px;padding:8px;margin-top:8px;border-radius:13px}
-.action{background:#216a57;color:#fff9de}.secondary{background:#e2eccb}#portal-link{display:inline-block;color:#266b5a;margin:15px auto 0}#sticker{font-size:66px}
+.action{background:#216a57;color:#fff9de}.secondary{background:#e2eccb}dialog .portal-link{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:#266b5a;margin:4px auto 0}#sticker{font-size:66px}
 [hidden]{display:none!important}

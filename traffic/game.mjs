@@ -160,8 +160,10 @@ class FlatMap{
 
 try{renderer=new TrafficScene($('board'),project);}
 catch{ $('board').hidden=true;renderer=new FlatMap();}
-const nested=location.pathname.replace(/index\.html$/,'').split('/').filter(Boolean).length>0;
-$('portal-link').hidden=!nested;
+// Use the adjacent catalog in a portal build. Standalone launches link to the public portal.
+if(new URL('.',location.href).pathname.endsWith('/traffic/')){
+  for(const link of document.querySelectorAll('a.portal-link'))link.href='../';
+}
 function syncSound(){$('sound').textContent=muted?'♫ Звук выкл.':'♫ Звук вкл.';$('sound').setAttribute('aria-pressed',String(muted));$('sound').setAttribute('aria-label',muted?'Включить звук':'Выключить звук');}
 $('sound').onclick=()=>{muted=!muted;window.speechSynthesis?.cancel();syncSound();save();chime([540]);};
 $('hint').onclick=()=>{

@@ -1,5 +1,5 @@
-const name = 'bibika-traffic-roads-2';
-const assets = ['./', './index.html', './icon.svg', './style.css?v=roads2', './game.mjs?v=roads2', './scene.mjs?v=roads2',
+const name = 'bibika-traffic-roads-3';
+const assets = ['./', './index.html', './icon.svg', './style.css?v=roads3', './game.mjs?v=roads3', './scene.mjs?v=roads2',
   './puzzle.mjs?v=roads2', './vendor/three/three.module.min.js', './vendor/three/three.core.min.js',
   './vendor/three/RoundedBoxGeometry.js'];
 self.addEventListener('install', event => event.waitUntil(caches.open(name).then(cache => cache.addAll(assets)).then(()=>self.skipWaiting())));
