@@ -1,6 +1,6 @@
-const name = 'bibika-traffic-roads-1';
-const assets = ['./', './index.html', './icon.svg', './style.css?v=roads1', './game.mjs?v=roads1', './scene.mjs?v=roads1',
-  './puzzle.mjs?v=roads1', './vendor/three/three.module.min.js', './vendor/three/three.core.min.js',
+const name = 'bibika-traffic-roads-2';
+const assets = ['./', './index.html', './icon.svg', './style.css?v=roads2', './game.mjs?v=roads2', './scene.mjs?v=roads2',
+  './puzzle.mjs?v=roads2', './vendor/three/three.module.min.js', './vendor/three/three.core.min.js',
   './vendor/three/RoundedBoxGeometry.js'];
 self.addEventListener('install', event => event.waitUntil(caches.open(name).then(cache => cache.addAll(assets)).then(()=>self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(

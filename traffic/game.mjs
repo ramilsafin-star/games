@@ -1,5 +1,5 @@
-import {levels,dailyPuzzle,trace,fits,ports,roadPoint,makeTrack,sampleTrack} from './puzzle.mjs?v=roads1';
-import {TrafficScene,worlds} from './scene.mjs?v=roads1';
+import {levels,dailyPuzzle,trace,fits,ports,roadPoint,makeTrack,sampleTrack} from './puzzle.mjs?v=roads2';
+import {TrafficScene,worlds} from './scene.mjs?v=roads2';
 
 const $=id=>document.getElementById(id);
 const svg=(name,attrs={})=>{
@@ -46,6 +46,9 @@ function showHint(id){
   }
 }
 function project(projected){
+  const overlay=$('controls');
+  // Scale the previous hit areas with the canvas until the next camera projection.
+  overlay.setAttribute('viewBox','0 0 '+overlay.clientWidth+' '+overlay.clientHeight);
   positions=new Map(projected.map(p=>[p.id,p]));
   for(const el of $('targets').children){
     const p=positions.get(el.dataset.tile);
@@ -117,7 +120,7 @@ class FlatMap{
   draw(){
     const l=this.level,w=$('map').clientWidth,h=$('map').clientHeight;
     this.across=(w>=h)!==(l.width>l.height);
-    const cols=this.across?l.height:l.width,rows=this.across?l.width:l.height,top=h<450?51:65;
+    const cols=this.across?l.height:l.width,rows=this.across?l.width:l.height,top=Math.max(h<450?51:65,document.querySelector('header').getBoundingClientRect().bottom+4);
     this.cell=Math.min((w-16)/cols,(h-top-8)/rows);
     this.ox=(w-cols*this.cell)/2;this.oy=top+(h-top-8-rows*this.cell)/2;
     this.group.replaceChildren();const projected=[];

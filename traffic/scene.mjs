@@ -1,6 +1,6 @@
 import * as T from './vendor/three/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/three/RoundedBoxGeometry.js';
-import {steps,roadPoint,makeTrack,sampleTrack} from './puzzle.mjs?v=roads1';
+import {steps,roadPoint,makeTrack,sampleTrack} from './puzzle.mjs?v=roads2';
 
 export const worlds = {
   city: {name:'Солнечный квартал',sky:'#bcebe2',land:'#9dda85',edge:'#6caa7d',street:'#52636b',curb:'#fbf1d8',accent:'#ffd48a'},
@@ -252,7 +252,7 @@ export class TrafficScene {
     const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
     this.renderer.setSize(w,h,false);
     const cam=this.camera,aspect=w/h;
-    const margin=w<700?8:18, top=h<450?51:65, bottom=h<450?5:12;
+    const margin=w<700?8:18, top=Math.max(h<450?51:65,document.querySelector('header').getBoundingClientRect().bottom+4), bottom=h<450?5:12;
     const availableW=w-margin*2, availableH=h-top-bottom;
     // Fit only playable tiles. Choose the view that uses the most screen space.
     const corners=[];
