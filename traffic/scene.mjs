@@ -1,6 +1,6 @@
 import * as T from './vendor/three/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/three/RoundedBoxGeometry.js';
-import {directions} from './puzzle.mjs';
+import {steps,roadPoint,makeTrack,sampleTrack} from './puzzle.mjs?v=roads1';
 
 export const worlds = {
   city: {name:'Солнечный квартал',sky:'#bcebe2',land:'#9dda85',edge:'#6caa7d',street:'#52636b',curb:'#fbf1d8',accent:'#ffd48a'},
@@ -11,20 +11,13 @@ export const paints = [
   ['Коралловая','#ef574a'],['Бирюзовая','#04b9ae'],['Жёлтая','#ffbb35'],['Синяя','#4c7deb'],
   ['Фиолетовая','#ae63ed'],['Розовая','#f377b1'],['Зелёная','#75b938'],['Мандариновая','#fb893d'],
 ];
-const U = 2.45;
+const U = 3;
 const materials = new Map(), geometries = new Map();
 const rubber = '#172831', glass = '#223d58';
-const orientation = {n:0,e:-Math.PI/2,s:Math.PI,w:Math.PI/2};
 const easing = t => t*t*(3-2*t);
 const cube = new T.BoxGeometry(1,1,1);
 const ball = new T.SphereGeometry(1,12,8);
 const roundWheel = new T.CylinderGeometry(1,1,1,18).rotateZ(Math.PI/2);
-const ringGeometry=new T.RingGeometry(.87,1.08,32).rotateX(-Math.PI/2);
-const hitMaterial=new T.MeshBasicMaterial({visible:false});
-const routeMaterial=new T.MeshBasicMaterial({color:'#baff4c',toneMapped:false});
-const routeBorder=new T.MeshBasicMaterial({color:'#286532',toneMapped:false});
-const coneGeometry=new T.ConeGeometry(.23,.66,9);
-const ray = new T.Raycaster(), cursor = new T.Vector2();
 const materialsOf = color => {
   if (!materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.72}));
   return materials.get(color);
@@ -59,8 +52,8 @@ function rod(g,x,y,z,w,h,d,color,geo=roundWheel) {
   const m=mesh(g,geo,color,x,y,z);m.scale.set(w,h,d);return m;
 }
 function lighting(scene) {
-  scene.add(new T.HemisphereLight('#fff8e4','#6691a4',2.45));
-  const sun=new T.DirectionalLight('#fff4d9',2.7);
+  scene.add(new T.HemisphereLight('#fff8e4','#738897',1.8));
+  const sun=new T.DirectionalLight('#fff4d9',2.45);
   sun.position.set(-11,21,-8);
   sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);
@@ -82,20 +75,8 @@ function softShadow(g,w,d) {
   }
   const m=mesh(g,shadowG,shadowM,0,.026,0);m.scale.set(w,1,d);
 }
-const arrowGeometry = (() => {
-  const shape = new T.Shape();
-  for (const [i,[x,y]] of [[-0.18,-0.47],[0.18,-0.47],[0.18,0.07],[0.42,0.07],[0,0.55],[-0.42,0.07],[-0.18,0.07]].entries())
-    (i ? shape.lineTo : shape.moveTo).call(shape,x,y);
-  shape.closePath();return new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
-})();
-const arrowM=new T.MeshBasicMaterial({color:'#fff8e4'});
-function decal(g,x,y,z,size=1) {
-  const sign=box(g,x,y,z,1.08*size,.08,1.16*size,'#1d3344',.09);
-  const arrow=mesh(g,arrowGeometry,arrowM,x,sign.position.y+.047,z);
-  arrow.scale.setScalar(size*.88);
-}
-function makeCar(car,boardSize) {
-  const g=new T.Group(), length=car.length*U-.36, half=length/2;
+function makeCar(car) {
+  const g=new T.Group(), length=car.length*2.45-.36, half=length/2;
   const color=car.service ? '#fa8131':paints[car.color][1], paint=paintOf(color);
   const dark='#26414f', cabZ=car.length>1 ? -half+.93 : .01;
   const roofY=car.length>1 ? 1.53 : 1.24;
@@ -142,50 +123,9 @@ function makeCar(car,boardSize) {
     }
     box(g,0,.90,half-.21,1.42,.09,.20,paint,.04);
   }
-  decal(g,0,roofY+.128,cabZ+.04,car.length>1 ?.8:1);
-  batchScenery(g);
-  const hit = box(g,0,.75,0,1.73,1.54,length+.07,hitMaterial);
-  hit.userData.carId=car.id;
-  const ring = new T.Mesh(ringGeometry,new T.MeshBasicMaterial({
-    transparent:true,opacity:.8,depthWrite:false,toneMapped:false,
-  }));
-  ring.scale.z=car.length>1 ? 2.43:1.13;
-  ring.position.y=.044; ring.visible=false;g.add(ring);
-  const ahead={n:car.z,s:boardSize-1-car.z,w:car.x,e:boardSize-1-car.x}[car.dir];
-  const distance=(ahead+.94)*U;
-  const route=new T.Group();
-  g.add(route);
-  box(route,0,.04,-half-distance/2,.34,.026,distance,routeBorder);
-  box(route,0,.064,-half-distance/2,.21,.023,distance,routeMaterial);
-  const tip=mesh(route,arrowGeometry,routeMaterial,0,.09,-half-distance+.3);
-  tip.scale.setScalar(.85);
-  route.visible=false;
-  return {g,hit,ring,route};
+  batchScenery(g);return g;
 }
 
-function tree(g,x,z,kind,scale=1) {
-  rod(g,x,.52*scale,z,.12*scale,.98*scale,.12*scale,'#885647',upright);
-  let shades=kind==='festival'?['#ff97ba','#cd6bc6','#fbc1db']:['#57b681','#3c996d','#89ce92'];
-  for(const [i,[dx,y,dz]] of [[-.36,1.07,.08],[.36,1.14,-.05],[0,1.52,0]].entries()) {
-    const m=sph(g,x+dx*scale,y*scale,z+dz*scale,.65*scale,.66*scale,.62*scale,shades[i]);m.castShadow=true;
-  }
-}
-function building(g,x,z,w,d,h,color,trim) {
-  const block=box(g,x,h/2,z,w,h,d,color,.13);block.castShadow=true;block.receiveShadow=true;
-  box(g,x,h+.13,z,w+.14,.26,d+.14,trim,.08);
-  box(g,x,h+.33,z,w*.55,.25,d*.62,'#f1cbaf',.08);
-  const cols=Math.floor(w/.62), floors=Math.max(2,Math.floor(h/.70));
-  for (let j=0;j<floors;j++) for(let i=0;i<cols;i++){
-    const xx=x+(i-(cols-1)/2)*.62,y=.43+j*.68;
-    box(g,xx,y,z+d/2+.011,.31,.32,.045,j%2?'#8ec9d9':'#4c7b9a',.042);
-    box(g,xx,y-.21,z+d/2+.03,.41,.035,.15,trim);
-  }
-  for(let j=0;j<floors;j++) for(const dz of [-.50,.50]){
-    for (const s of [-1,1])
-      box(g,x+s*(w/2+.012),.43+j*.68,z+dz,.032,.31,.38,'#6da9bf',.04);
-  }
-}
-const upright = new T.CylinderGeometry(1,1,1,12);
 function batchScenery(group) {
   const batches=new Map();
   for (const m of group.children) {
@@ -201,249 +141,179 @@ function batchScenery(group) {
     group.remove(...parts);group.add(batch);
   }
 }
-function scenery(group,level) {
-  const {world,size}=level, colors=worlds[world], h=size*U/2, R=h+3;
-  const ground=box(group,0,-1.23,0,2*R+.18,1.55,2*R+.18,colors.edge,.34);ground.receiveShadow=true;
-  const lawn=box(group,0,-.44,0,2*R,.83,2*R,colors.land,.31);lawn.receiveShadow=true;
-  const road=box(group,0,-.142,0,2*h+.10,.275,2*h+.10,colors.street,.09);road.receiveShadow=true;
-  for(let i=1;i<size;i++){
-    const pos=-h+i*U;
-    for(let j=0;j<size;j++){
-      const center=-h+(j+.5)*U;
-      box(group,pos,.009,center,.038,.009,U*.39,'#9babb0');
-      box(group,center,.01,pos,U*.39,.009,.038,'#9babb0');
-    }
+const asphalt='#3a4b60', sidewalk='#f6d29a', chalk='#fff2ca';
+const roadHeight=.36;
+const tileTop=.24;
+const strips=new Map();
+function strip(sides,halfWidth,offset=0,start=0,end=1) {
+  const key=[...sides,halfWidth,offset,start,end].join('/');
+  if(strips.has(key)) return strips.get(key);
+  const pts=[],idx=[];
+  for(let i=0;i<=18;i++){
+    const t=start+(end-start)*i/18;
+    const [x,z]=roadPoint(sides,t), a=roadPoint(sides,Math.max(0,t-.004)), b=roadPoint(sides,Math.min(1,t+.004));
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
+    for(const edge of [offset-halfWidth,offset+halfWidth]) pts.push(x*U-dz/len*edge,0,z*U+dx/len*edge);
+    if(i>0){const j=i*2;idx.push(j-2,j-1,j,j,j-1,j+1);}
   }
-  for(const [dir,[dx,dz]] of Object.entries(directions)){
-    for(let i=0;i<size;i++){
-      const cross=-h+(i+.5)*U;
-      const used=level.cars.some(car=>car.dir===dir&&(dx ? car.z : car.x)===i);
-      const x=dx ? dx*(h+1) : cross,z=dz ? dz*(h+1):cross;
-      const exit=box(group,x,-.095,z,dx?2.16:U-.07,.182,dz?2.16:U-.07,used?colors.street:colors.land,.04);
-      exit.receiveShadow=true;
-      if(used){
-        for(let k=-2;k<=2;k++)
-          box(group,x+dz*k*.30,.024,z+dx*k*.30,dx?.43:.11,.035,dz?.43:.11,colors.curb,.018);
-        const gx=x+dx*.74,gz=z+dz*.74;
-        box(group,gx,.04,gz,dx?.15:U*.76,.055,dz?.15:U*.76,colors.accent,.026);
-      }else{
-        const radius=.20+(i%3)*.07;
-        box(group,x,.09,z,1.25,.25,1.25,colors.curb,.13);
-        for(let j=0;j<3;j++)
-          sph(group,x+Math.cos(j*2.1)*.32,.29,z+Math.sin(j*2.1)*.30,radius,radius*.9,radius,world==='festival'?'#ff8fa9':'#439c6a');
-      }
-    }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setIndex(idx);geo.computeVertexNormals();
+  strips.set(key,geo);return geo;
+}
+function road(g,sides){
+  for(const [w,y,c] of [[.98,.30,sidewalk],[.84,.318,asphalt]]){
+    const piece=mesh(g,strip(sides,w),c,0,y,0);piece.receiveShadow=true;
   }
-  const q=h+1.54;
-  if(world==='city'){
-    building(group,-q,-q,2.46,2.4,4.2,'#efa27d','#ffe2a5');
-    building(group,q,-q,2.36,2.2,3.55,'#79bbdc','#d7eced');
-    building(group,-q,q,2.5,2.35,1.98,'#ffb263','#fff0ad');
-    tree(group,q,q,world,1.16);
-  } else if (world==='harbor') {
-    building(group,-q,-q,2.36,2.35,2.75,'#559dce','#d7f0e2');
-    rod(group,q,1.68,-q,.64,3.3,.64,'#f7f4e3',upright).castShadow=true;
-    for(const y of [.53,1.55,2.59]) rod(group,q,y,-q,.661,.37,.661,'#eb6958',upright);
-    rod(group,q,3.43,-q,.78,.26,.78,'#345675',upright);
-    sph(group,q,3.79,-q,.48,.43,.48,'#ffe389');
-    for(const [x,z] of [[-q,q],[q,q]]) {
-      for(let j=0;j<2;j++) {
-        const col=j===0?'#d45a4b':x>0?'#327bbb':'#f2b845';
-        box(group,x,.42+j*.63,z,2.27,.61,1.22,col,.065).castShadow=true;
-        for(let k=0;k<8;k++)box(group,x-.94+k*.268,.42+j*.63,z+.62,.044,.52,.037,'#e1ba90');
-      }
-    }
-  } else {
-    building(group,-q,-q,2.37,2.28,3.19,'#9e7ad6','#ffcc90');
-    building(group,q,-q,2.4,2.19,3.61,'#f2a0a9','#ffc874');
-    for(const x of [-q,q]){
-      tree(group,x,q,world,.9);
-      rod(group,x,1.47,q-1.11,.055,2.89,.055,'#59466e',upright);
-      sph(group,x,2.84,q-1.11,.40,.48,.37,'#ffce87');
-    }
+  for(const edge of [-.72,.72]) mesh(g,strip(sides,.025,edge),'#f1dfb8',0,.325,0);
+  for(const t of [.20,.60]) mesh(g,strip(sides,.04,0,t,t+.17),chalk,0,.33,0);
+}
+function checker(g,x,y,z,w,h,d){
+  for(let i=0;i<6;i++) for(let j=0;j<2;j++)
+    box(g,x+(i-2.5)*w/6,y+(j-.5)*h/2,z,w/6,h/2,d,(i+j)%2?'#254258':'#fff4cf');
+}
+function terminal(g,t){
+  const side=t.sides[0], finish=t.kind==='finish';
+  const gate=new T.Group();g.add(gate);
+  gate.rotation.y=-side*Math.PI/2;
+  for(const s of [-1,1]){
+    box(gate,s*.97,.83,.24,.14,1.12,.18,finish?'#f4af4c':'#41b0ac',.045).castShadow=true;
+    box(gate,s*.97,.35,.24,.32,.2,.34,sidewalk,.045);
   }
-  for(const sign of [-1,1]) {
-    for(let k=0;k<6;k++){
-      const angle=k*1.77;
-      const x=sign*(R+2.6+Math.cos(angle)*1.25),z=(k-2.5)*3.95;
-      if(world==='harbor'){
-        const wake=box(group,x,-1.86,z,1.8,.024,.18,'#d0fafb',.06);wake.rotation.y=.34;
-      } else {
-        const cloud=sph(group,x,-1.47,z,1+.12*(k%3),.24,.62,world==='festival'?'#e7ccf5':'#e5f8ee');cloud.rotation.y=angle;
-      }
-    }
+  box(gate,0,1.45,.24,2.13,.34,.23,finish?'#ffaa45':'#369f96',.085).castShadow=true;
+  if(finish){checker(gate,0,1.45,.364,1.92,.25,.02);checker(gate,0,1.45,.115,1.92,.25,.02);}
+  else for(const s of [-.47,0,.47]) sph(gate,s,1.45,.37,.09,.09,.045,'#caff85');
+  box(gate,0,.29,.45,1.72,.05,1.5,asphalt,.08);
+  if(finish){
+    for(let i=0;i<6;i++)for(let j=0;j<2;j++)
+      box(gate,(i-2.5)*.24,.343,-.48+j*.21,.24,.028,.21,(i+j)%2?'#203648':'#fff7dd');
+    const flag=new T.Group();
+    gate.add(flag);flag.position.set(.98,0,.27);
+    flag.rotation.y=side*Math.PI/2;
+    box(flag,0,1.05,0,.065,1.68,.065,'#765842');
+    checker(flag,-.31,1.75,0,.62,.40,.045);
   }
 }
-function makeCone() {
-  const g=new T.Group();
-  box(g,0,.22,0,1.82,.33,.31,'#ff9736',.06);
-  for(const side of [-.66,.66]){
-    box(g,side,.17,0,.35,.28,.65,'#30424d',.05);
-    const cone=mesh(g,coneGeometry,'#ff923f',side,.64,0);cone.castShadow=true;
-    rod(g,side,.61,0,.172,.12,.172,'#fff6c7',upright);
-  }
-  for(const x of [-.34,.0,.34]){
-    const stripe=box(g,x,.23,.169,.145,.32,.035,'#fff1c5');
-    stripe.rotation.z=-.49;
-  }
-  return g;
+
+function floor(group,world) {
+  const tones={city:'#a5d69c',harbor:'#8bcfd2',festival:'#c4abd2'};
+  const ground=box(group,0,-.32,0,180,.28,180,tones[world]);
+  ground.receiveShadow=true;
 }
 
 export class TrafficScene {
-  constructor(canvas,onSelect) {
-    this.canvas=canvas;
-    this.onSelect=onSelect;
-    this.reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,1.75));
-    this.renderer.shadowMap.enabled=true;
-    this.renderer.shadowMap.type=T.PCFSoftShadowMap;
+  constructor(canvas,onProject) {
+    this.canvas=canvas;this.onProject=onProject;
+    this.renderer=new T.WebGLRenderer({canvas,antialias:true});
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.65));
+    this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure=1.07;
-    this.scene=new T.Scene();
+    this.scene=new T.Scene();this.scene.background=new T.Color('#73cbd1');
     this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,180);
-    this.angle=.45; this.goalAngle=.45;
-    this.root=new T.Group();this.scene.add(this.root);
-    lighting(this.scene);
-    this.objects=new Map();this.targets=[];
-    this.fit=()=>this.placeCamera();
-    new ResizeObserver(this.fit).observe(canvas);
-    let touch;
-    canvas.addEventListener('pointerdown', e => {
-      if(e.button===0) touch={id:e.pointerId,x:e.clientX,y:e.clientY};
-    });
-    canvas.addEventListener('pointercancel',()=>{touch=null;});
-    canvas.addEventListener('pointerup',e=>{
-      if(!touch || touch.id!==e.pointerId || Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>16) return;
-      this.selectAt(e.clientX,e.clientY);
-      touch=null;
-    });
-    this.last=0; this.dirty=true;
-    this.tick=this.tick.bind(this);
-    requestAnimationFrame(this.tick);
+    this.root=new T.Group();this.scene.add(this.root);lighting(this.scene);
+    this.reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    new ResizeObserver(()=>this.resize()).observe(canvas);
+    this.frame=this.frame.bind(this);this.dirty=true;requestAnimationFrame(this.frame);
   }
-  setLevel(level) {
-    for(const o of this.objects.values()) o.exit?.done?.();
-    for(const o of this.objects.values()) o.ring?.material.dispose();
-    this.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();});
-    this.root.clear();
-    this.level=level;this.objects.clear();this.targets=[];
-    this.scene.background=new T.Color(worlds[level.world].sky);
-    const terrain=new T.Group();
-    scenery(terrain,level);batchScenery(terrain);this.root.add(terrain);
-    for(const car of level.cars) {
-      const o=makeCar(car,level.size), [dx,dz]=directions[car.dir], shift=(car.length-1)/2;
-      o.x=this.coord(car.x-dx*shift);
-      o.z=this.coord(car.z-dz*shift);
-      o.g.position.set(o.x,0,o.z);
-      o.g.rotation.y=orientation[car.dir];
-      this.root.add(o.g);
-      this.objects.set(car.id,o); this.targets.push(o.hit);
+  position(t) { return [(t.x-(this.level.width-1)/2)*U,(t.z-(this.level.height-1)/2)*U]; }
+  load(level) {
+    this.level=level;this.ride=null;this.tiles=new Map();
+    this.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();});this.root.clear();
+    floor(this.root,level.world);
+    for(const tile of level.tiles){
+      const base=new T.Group(), turn=new T.Group(), [x,z]=this.position(tile);
+      base.position.set(x,0,z);base.add(turn);this.root.add(base);
+      const plinth=box(turn,0,.106,0,U-.065,tileTop+.085,U-.065,tile.movable?'#c5df96':'#acd29a',.115);
+      plinth.receiveShadow=true;plinth.castShadow=true;
+      const ends=tile.kind==='road'?tile.sides:[null,tile.sides[0]];
+      road(turn,ends);
+      if(tile.kind!=='road')terminal(base,tile);
+      // The tint on the rotating tile distinguishes it from the gardens and fixed approaches.
+      turn.rotation.y=-tile.initial*Math.PI/2;
+      this.tiles.set(tile.id,{turn,angle:turn.rotation.y,from:turn.rotation.y,target:turn.rotation.y,start:0});
     }
-    for(const cone of level.cones){
-      const g=makeCone();
-      g.position.set(this.coord(cone.x),0,this.coord(cone.z));
-      this.objects.set(cone.id,{g,x:g.position.x,z:g.position.z});
-      this.root.add(g);
-    }
-    this.placeCamera();
+    this.cars=Array.from({length:level.cars},(_,i)=>{
+      const car=makeCar({length:1,color:[2,0,1,4,3][i]});car.scale.setScalar(.42);
+      this.root.add(car);this.park(car,i);return car;
+    });
+    this.resize();
   }
-  coord(v) { return (v+.5-this.level.size/2)*U; }
-  placeCamera() {
-    if(!this.level) return;
-    const {clientWidth:w,clientHeight:h}=this.canvas;
-    if(!w||!h) return;
-    const aspect=w/h, r=this.level.size*U/2+(this.level.guided && aspect<1 ? 1.65 : 3.1);
-    const fit=Math.abs(Math.cos(this.angle))+Math.abs(Math.sin(this.angle));
-    const span=Math.max(r*fit*1.03, r*fit/(aspect*.96));
-    this.camera.left=-span*aspect;this.camera.right=span*aspect;
-    this.camera.top=span;this.camera.bottom=-span;
-    this.camera.position.set(Math.sin(this.angle)*26,39,Math.cos(this.angle)*26);
-    this.camera.lookAt(0,.27,0);
-    this.camera.updateProjectionMatrix();
-    if(w!==this.width || h!==this.height){this.width=w;this.height=h;this.renderer.setSize(w,h,false);}
+  park(car,i){
+    const start=this.level.tiles[0],[x,z]=this.position(start),[dx,dz]=steps[start.sides[0]];
+    const sideways=i===0?0:((i%2===1?-1:1)*.49),back=i===0?-.49:.32+Math.floor((i-1)/2)*.75;
+    car.position.set(x-dx*back-dz*sideways,roadHeight,z-dz*back+dx*sideways);
+    car.rotation.y=Math.atan2(-dx,-dz);
+  }
+  rotate(id,count){
+    const t=this.tiles.get(id);t.from=t.turn.rotation.y;t.target=-count*Math.PI/2;t.start=performance.now();
     this.dirty=true;
   }
-  selectAt(x,y) {
-    const box=this.canvas.getBoundingClientRect();
-    cursor.set((x-box.left)/box.width*2-1,-((y-box.top)/box.height)*2+1);
-    ray.setFromCamera(cursor,this.camera);
-    const [hit]=ray.intersectObjects(this.targets,false);
-    if(hit){this.onSelect(hit.object.userData.carId);return;}
-    if(this.level.guided){
-      let nearest, radius=25;
-      const center=new T.Vector3();
-      for(const target of this.targets){
-        target.getWorldPosition(center).project(this.camera);
-        const distance=Math.hypot((center.x-cursor.x)*box.width/2,(center.y-cursor.y)*box.height/2);
-        if(distance<radius){nearest=target;radius=distance;}
-      }
-      if(nearest)this.onSelect(nearest.userData.carId);
+  resize() {
+    if(!this.level)return;
+    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
+    this.renderer.setSize(w,h,false);
+    const cam=this.camera,aspect=w/h;
+    const margin=w<700?8:18, top=h<450?51:65, bottom=h<450?5:12;
+    const availableW=w-margin*2, availableH=h-top-bottom;
+    // Fit only playable tiles. Choose the view that uses the most screen space.
+    const corners=[];
+    for(const t of this.level.tiles){
+      const [x,z]=this.position(t);
+      for(const dx of [-U/2,U/2])for(const dz of [-U/2,U/2])
+        corners.push(new T.Vector3(x+dx,.28,z+dz));
+      if(t.kind==='finish')corners.push(new T.Vector3(x,2.1,z));
     }
-  }
-  rotate(){
-    this.goalAngle+=Math.PI/2;
-    if(this.reducedMotion.matches){this.angle=this.goalAngle;this.placeCamera();}
-  }
-  mark(id,color,until=1200) {
-    const o=this.objects.get(id);
-    if(!o || o.exit) return;
-    if(o.ring){
-      o.ring.material.color.set(color);
-      o.ring.visible=true;
-      o.route.visible=color==='#c9ff6e';
+    cam.left=-1;cam.right=1;cam.top=1;cam.bottom=-1;cam.updateProjectionMatrix();
+    let best;
+    const swap=this.level.width>this.level.height;
+    const across=(aspect>=1)!==swap;
+    for(const delta of [-.14,.14,-.07,.07]){
+      let angle=(across?Math.PI/2:0)+delta;
+      const a=this.level.tiles[0],b=this.level.tiles.at(-1),dx=b.x-a.x,dz=b.z-a.z;
+      if(aspect>=1 ? dx*Math.cos(angle)-dz*Math.sin(angle)<0 : dx*Math.sin(angle)+dz*Math.cos(angle)>0)angle+=Math.PI;
+      cam.position.set(Math.sin(angle)*13,25,Math.cos(angle)*13);cam.lookAt(0,0,0);cam.updateMatrixWorld();
+      const p=corners.map(v=>v.clone().project(cam));
+      const xx=p.map(v=>v.x),yy=p.map(v=>v.y);
+      const left=Math.min(...xx),right=Math.max(...xx),down=Math.min(...yy),up=Math.max(...yy);
+      const scale=Math.min(availableW/(right-left),availableH/(up-down));
+      if(!best || scale>best.scale)best={angle,scale,cx:(left+right)/2,cy:(up+down)/2};
     }
-    o.mark={end:performance.now()+until,shake:color==='#ff6870' || !o.ring};
+    cam.position.set(Math.sin(best.angle)*13,25,Math.cos(best.angle)*13);cam.lookAt(0,0,0);cam.updateMatrixWorld();
+    const span=h/(2*best.scale), cy=best.cy+(top-bottom)/(2*best.scale);
+    cam.left=best.cx-span*aspect;cam.right=best.cx+span*aspect;
+    cam.top=cy+span;cam.bottom=cy-span;cam.updateProjectionMatrix();
+    const px=(x,y,z)=>{const v=new T.Vector3(x,y,z).project(cam);return [(v.x+1)*w/2,(1-v.y)*h/2];};
+    this.onProject(this.level.tiles.map(tile=>{
+      const [x,z]=this.position(tile),r=U*.49;
+      return {id:tile.id,points:[[-r,-r],[r,-r],[r,r],[-r,r]].map(([a,b])=>px(x+a,.34,z+b)), center:px(x,.34,z)};
+    }));
     this.dirty=true;
   }
-  depart(car) {
-    const o=this.objects.get(car.id);
-    if(!o) return;
-    this.targets=this.targets.filter(target=>target!==o.hit);
-    const [dx,dz]=directions[car.dir], distance=(this.level.size-car.length/2+2.6)*U-(o.x*dx+o.z*dz)-(this.level.size*U/2);
-    o.mark=null;o.ring.visible=false;o.route.visible=false;
-    return new Promise(done=>{o.exit={dx,dz,distance,start:performance.now(),done};});
+  drive(route,arrive,done){
+    const track=makeTrack(route);
+    this.ride={track,length:track.at(-1).d,start:performance.now()+240,arrive,done,arrived:0,parked:this.cars.map(c=>c.position.clone())};
   }
-  clearCones(cones) {
-    for(const cone of cones){
-      const o=this.objects.get(cone.id);
-      if(o){o.exit={dx:0,dz:0,distance:0,start:performance.now()};}
+  frame(now){
+    requestAnimationFrame(this.frame);
+    if(!this.level)return;
+    for(const t of this.tiles.values()){
+      if(t.turn.rotation.y===t.target)continue;
+      const f=this.reduced.matches?1:Math.min(1,(now-t.start)/210);
+      t.turn.rotation.y=f===1?t.target:t.from+(t.target-t.from)*easing(f);
+      t.turn.position.y=.12*Math.sin(f*Math.PI);this.dirty=true;
     }
-  }
-  tick(now) {
-    requestAnimationFrame(this.tick);
-    if(!this.level) return;
-    const dt=Math.min(.05,Math.max(0,(now-this.last)/1000));
-    this.last=now;
-    if(Math.abs(this.goalAngle-this.angle)>.002){
-      this.angle+=(this.goalAngle-this.angle)*(1-Math.exp(-dt*12));
-      this.placeCamera();
-    }
-    for(const [id,o] of this.objects){
-      if(o.exit){
-        this.dirty=true;
-        const exit=o.exit;
-        const t=this.reducedMotion.matches?1:Math.max(0,Math.min(1,(now-exit.start)/650));
-        const length=exit.distance*easing(t);
-        o.g.position.set(o.x+exit.dx*length,0,o.z+exit.dz*length);
-        o.g.scale.setScalar(1-.8*Math.max(0,(t-.73)/.27));
-        if(t===1){
-          o.g.removeFromParent();o.g.traverse(m=>{if(m.isInstancedMesh)m.dispose();});
-          o.ring?.material.dispose();this.objects.delete(id);exit.done?.();
-        }
-      }else if(o.mark){
-        const left=o.mark.end-now;
-        if(Number.isFinite(left) || (!this.reducedMotion.matches && now-(o.pulseFrame||0)>=40)){
-          this.dirty=true;o.pulseFrame=now;
-        }
-        if(o.ring){
-          o.ring.visible=left>0;
-          o.ring.material.opacity=this.reducedMotion.matches ? .85 : .68+.23*Math.cos(now*.005);
-          if(left<=0) o.route.visible=false;
-        }
-        o.g.position.y=left>0 && o.mark.shake && !this.reducedMotion.matches ? Math.abs(Math.sin(left*.035))*.13 : 0;
-        if(left<=0) o.mark=null;
+    if(this.ride){
+      const {track,length,start,parked}=this.ride, fast=this.reduced.matches;
+      for(const [i,car] of this.cars.entries()){
+        const travel=(now-start)/1000*(fast?7:1.55)-i*.61;
+        if(travel<0 || !car.visible)continue;
+        if(travel>=length){car.visible=false;this.ride.arrive(++this.ride.arrived);continue;}
+        const pos=sampleTrack(track,travel), [x,z]=this.position(pos), [sx,sz]=this.position(track[0]);
+        const merge=Math.max(0,1-travel/.35);
+        car.position.set(x+(parked[i].x-sx)*merge,roadHeight,z+(parked[i].z-sz)*merge);
+        car.rotation.y=pos.angle;
       }
+      this.dirty=true;
+      if(this.ride.arrived===this.cars.length){const finish=this.ride.done;this.ride=null;finish();}
     }
     if(this.dirty){this.renderer.render(this.scene,this.camera);this.dirty=false;}
   }

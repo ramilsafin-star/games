@@ -1,193 +1,184 @@
-import {blockers,dailyPuzzle,directions,levels} from './puzzle.mjs';
-import {TrafficScene,paints,worlds} from './scene.mjs';
+import {levels,dailyPuzzle,trace,fits,ports,roadPoint,makeTrack,sampleTrack} from './puzzle.mjs?v=roads1';
+import {TrafficScene,worlds} from './scene.mjs?v=roads1';
 
-const $ = id => document.getElementById(id);
-const saveKey='bibika-traffic-v1';
-let saved;
-try { saved=JSON.parse(localStorage.getItem(saveKey)); } catch {}
-const isIndex = n => Number.isInteger(n) && n>=0 && n<levels.length;
-const wins=new Set(Array.isArray(saved?.wins) ? saved.wins.filter(isIndex) : []);
-let current=isIndex(saved?.current) ? saved.current : 0;
-let daily, dailyWon=saved?.dailyWon;
-let muted=saved?.muted===true, audio, level, cars, cones, moving=false, revision=0, scene;
-const victory=$('victory'), board=$('board'), status=$('board-status');
-const marks={free:'#c9ff6e',blocked:'#ff6870',obstacle:'#ffc96a'};
-const stickers=[['🌞','Солнышко'],['🐞','Божья коровка'],['🌈','Радуга'],['🦋','Бабочка'],['🛠️','Инструменты'],['⛵','Парусник'],['⚓','Якорь'],['🏮','Фонарик'],['🎈','Воздушный шар'],['🎡','Колесо обозрения']];
-if (location.pathname.replace(/index\.html$/, '').split('/').filter(Boolean).length) $('portal-link').hidden=false;
-
-function save() {
-  try { localStorage.setItem(saveKey,JSON.stringify({current,wins:[...wins],muted,dailyWon})); } catch {}
+const $=id=>document.getElementById(id);
+const svg=(name,attrs={})=>{
+  const e=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
+  return e;
+};
+const saveKey='bibika-traffic-roads-v1';
+function read(key){try{return JSON.parse(localStorage.getItem(key))||{};}catch{return {};}}
+const old=read('bibika-traffic-v1'),saved=read(saveKey);
+const valid=i=>Number.isInteger(i)&&i>=0&&i<levels.length;
+const wins=new Set((Array.isArray(saved.wins)?saved.wins:[]).filter(valid));
+const stickersOwned=new Set([...(Array.isArray(old.wins)?old.wins:[]),...wins].filter(valid));
+const stickers=['🌞','🐞','🌈','🦋','🌻','⛵','⚓','🏮','🎈','🎡'];
+let current=valid(saved.current)?saved.current:0, muted=(saved.muted??old.muted)===true, dailyWon=saved.dailyWon;
+let level,turns,driving,renderer,positions=new Map(),hinted=null,revision=0,audio;
+function save(){try{localStorage.setItem(saveKey,JSON.stringify({current,muted,dailyWon,wins:[...wins]}));}catch{}}
+function chime(notes){
+  if(muted)return;
+  try{
+    audio ||= new (window.AudioContext||window.webkitAudioContext)();
+    if(audio.state==='suspended')audio.resume().catch(()=>{});
+    notes.forEach((f,i)=>{
+      const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+i*.095;
+      osc.frequency.value=f;gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.065,t+.025);gain.gain.exponentialRampToValueAtTime(.001,t+.22);
+      osc.connect(gain);gain.connect(audio.destination);osc.start(t);osc.stop(t+.23);
+    });
+  }catch{}
 }
-
-function chime(notes) {
-  if (muted) return;
-  const Audio=window.AudioContext||window.webkitAudioContext;
-  if (!Audio) return;
-  try {
-    audio ||= new Audio();
-    if (audio.state==='suspended') audio.resume().catch(()=>{});
-    for (const [i,f] of notes.entries()) {
-      const o=audio.createOscillator(), gain=audio.createGain(), start=audio.currentTime+i*.088;
-      o.type='sine';o.frequency.value=f;
-      gain.gain.setValueAtTime(.001,start);
-      gain.gain.exponentialRampToValueAtTime(.085,start+.023);
-      gain.gain.exponentialRampToValueAtTime(.001,start+.21);
-      o.connect(gain);gain.connect(audio.destination);
-      o.start(start);o.stop(start+.22);
-    }
-  } catch {}
+function speak(text){
+  if(muted||!window.SpeechSynthesisUtterance||!window.speechSynthesis)return;
+  const voice=new SpeechSynthesisUtterance(text);voice.lang='ru-RU';voice.rate=.9;
+  const russian=speechSynthesis.getVoices().find(v=>v.lang.startsWith('ru'));if(russian)voice.voice=russian;
+  speechSynthesis.cancel();speechSynthesis.speak(voice);
 }
-
-function speak(words) {
-  if(muted || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-  const voice=new SpeechSynthesisUtterance(words);
-  voice.lang='ru-RU';voice.rate=.9;
-  const russian=window.speechSynthesis.getVoices().find(v=>v.lang.startsWith('ru'));
-  if(russian) voice.voice=russian;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(voice);
+function showHint(id){
+  hinted=id;
+  for(const el of $('targets').children)el.classList.toggle('guided',el.dataset.tile===id);
+  const p=positions.get(id);
+  $('guide').classList.toggle('show',!!p);
+  if(p){
+    const [x,y]=p.center,[a,b]=p.points[1];
+    $('guide').setAttribute('transform','translate('+(x+(a-x)*.58)+' '+(y+(b-y)*.58)+')');
+  }
 }
-function guide() {
-  if(!level.guided) return;
-  const next=cars.find(car=>!blockers(car,cars,cones,level.size).length);
-  if(next) scene?.mark(next.id,marks.free,Infinity);
+function project(projected){
+  positions=new Map(projected.map(p=>[p.id,p]));
+  for(const el of $('targets').children){
+    const p=positions.get(el.dataset.tile);
+    if(p)el.setAttribute('points',p.points.map(v=>v.join(',')).join(' '));
+  }
+  showHint(hinted);
 }
-function setStatus(message) {
-  if(status.textContent!==message) status.textContent=message;
-}
-function nameOf(car) {
-  if(car.service) return 'Ремонтная машина';
-  return paints[car.color][0]+(car.length===2 ? ' грузовая машина' : ' машина');
-}
-function updateBoard() {
-  const count=level.cars.length-cars.length;
-  $('counter').textContent=count+' из '+level.cars.length;
-  $('progress').value=count;
-  $('progress').max=level.cars.length;
-  $('hint').disabled=!cars.length || moving;
-}
-function setupCarList() {
-  $('car-list').replaceChildren(...level.cars.map(car => {
-    const button=document.createElement('button');
-    button.type='button';button.dataset.car=car.id;
-    button.textContent=nameOf(car)+' '+car.id+' · '+directions[car.dir][2];
-    button.addEventListener('click',()=>select(car.id));
-    return button;
+function createTargets(){
+  $('targets').replaceChildren(...level.tiles.filter(t=>t.movable).map(t=>{
+    const el=svg('polygon',{tabindex:0,role:'button','aria-label':'Повернуть дорогу, ряд '+(t.z+1)+', столбец '+(t.x+1)});
+    el.dataset.tile=t.id;
+    el.addEventListener('click',()=>turn(t));
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();turn(t);}});
+    return el;
   }));
 }
-function showLevels() {
-  for (const [i,b] of [...$('level-list').children].entries()) {
-    b.setAttribute('aria-current',String(!daily && i===current));
-    b.dataset.won=String(wins.has(i));
-    b.textContent=wins.has(i)?stickers[i][0]:String(i+1);
-    b.setAttribute('aria-label',(i+1)+'. '+levels[i].name+(wins.has(i)?', пройден':''));
+function nextHint(){return level.tiles.find(t=>t.movable&&!fits(t,turns[t.id]));}
+function turn(tile){
+  if(driving || !tile.movable)return;
+  turns[tile.id]++;
+  renderer.rotate(tile.id,turns[tile.id]);
+  chime([380+30*(turns[tile.id]%4)]);
+  const result=trace(level,turns);
+  if(result.complete){
+    driving=true;showHint(null);$('hint').disabled=true;
+    $('status').textContent='Дорога готова. Поехали!';
+    $('map').classList.add('driving'); $('counter').textContent='На финише 0 из '+level.cars;
+    const token=revision;
+    renderer.drive(result.route,n=>{if(token===revision)$('counter').textContent='На финише '+n+' из '+level.cars;},()=>{if(token===revision)finish();});
+  }else{
+    showHint(level.guided?nextHint()?.id:null);
+    $('status').textContent=level.guided?'Коснись дороги со стрелкой.':'Соедини гараж с клетчатым финишем.';
   }
-  const now=new Date();
-  const day=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
-  const label=now.toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
-  $('daily').textContent='Пробка дня · '+label+(dailyWon===day?' ✓':'');
-  $('daily').setAttribute('aria-current',String(!!daily));
 }
-function load(index, challenge=null) {
-  revision++;
-  daily=challenge;current=index;level=daily||levels[index];cars=[...level.cars];cones=[...level.cones];moving=false;
-  if(victory.open) victory.close();
-  scene?.setLevel(level);
-  $('world-chip').textContent=worlds[level.world].name;
-  $('level-index').textContent=daily?'ЕЖЕДНЕВНЫЙ ЗАЕЗД':'УРОВЕНЬ '+String(index+1).padStart(2,'0')+' / '+String(levels.length).padStart(2,'0');
+function levelsMenu(){
+  const nodes=levels.map((l,i)=>{
+    const b=document.createElement('button');b.textContent=stickersOwned.has(i)?stickers[i]:String(i+1);
+    b.setAttribute('aria-current',String(!level?.day && current===i));
+    b.setAttribute('aria-label',(i+1)+'. '+l.name+(wins.has(i)?', маршрут пройден':''));
+    b.onclick=()=>load(i);return b;
+  });$('level-list').replaceChildren(...nodes);
+  const date=new Date(),day=Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
+  $('daily').textContent='Маршрут дня · '+date.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+(dailyWon===day?' ✓':'');
+}
+function hideDialogs(){for(const id of ['levels-dialog','victory'])if($(id).open)$(id).close();}
+function load(index,challenge){
+  revision++;hideDialogs();current=index;level=challenge||levels[index];driving=false;hinted=null;
+  turns=Object.fromEntries(level.tiles.map(t=>[t.id,t.initial]));
+  createTargets();renderer.load(level);showHint(level.guided?nextHint()?.id:null);
+  $('district').textContent=worlds[level.world].name+(level.day?'':' · '+(index+1)+' / '+levels.length);
   $('level-name').textContent=level.name;
-  $('level-desc').textContent=cones.length
-    ? 'Оранжевая ремонтная машина уберёт ограждения, когда выедет.'
-    : level.guided ? (current===0?'Помоги трём машинкам добраться домой.':'Ещё пять машинок хотят домой.')
-    : daily ? 'Каждый день новая расстановка. Освободи все 15 машин.' : index ? 'Найди свободные выезды и выпусти все машины.' : 'Стрелка показывает направление. Нажми на машину со свободным выездом.';
-  setStatus(level.guided?'Нажми на машинку с зелёной дорожкой.':cones.length ? 'Освободи выезд ремонтной машине.' : 'Нажми на машину, у которой свободен выезд.');
-  setupCarList();showLevels();updateBoard();guide();save();
+  $('counter').textContent='Машин в колонне · '+level.cars;$('map').classList.remove('driving');
+  $('status').textContent=level.guided?'Коснись дороги со стрелкой.':'Поворачивай дорогу до финиша.';
+  $('hint').disabled=false;save();
 }
-function finish() {
-  if(daily) dailyWon=daily.day;
-  else wins.add(current);
-  save();showLevels();
-  chime([392,523,659,784]);
-  setStatus('Дорога свободна!');
-  const [icon,name]=daily?['🌟','Звезда дня']:stickers[current];
-  $('sticker').textContent=icon;
-  $('result').textContent='Твоя наклейка «'+name+'»!';
-  if(level.guided) speak('Ура! Твоя наклейка — '+name+'!');
-  $('next').textContent=daily?'К основным уровням':'Дальше ▶';
-  $('next').hidden=!daily && current===levels.length-1;
-  victory.showModal();
+function finish(){
+  if(level.day)dailyWon=level.day;else {wins.add(current);stickersOwned.add(current);}
+  save();chime([392,523,659,784]);$('sticker').textContent=level.day?'🌟':stickers[current];
+  $('result').textContent='Все машинки на финише. Это твоя наклейка!';
+  $('next').textContent=level.day?'К маршрутам':current===levels.length-1?'Карта маршрутов':'Дальше ▶';
+  hideDialogs();$('victory').showModal();
 }
-async function select(id) {
-  if(moving || !cars.length) return;
-  const car=cars.find(other=>other.id===id);
-  if(!car) return;
-  const blocked=blockers(car,cars,cones,level.size);
-  if(blocked.length) {
-    scene?.mark(id,marks.blocked,800);
-    for(const item of blocked) scene?.mark(item.id,marks.obstacle,1200);
-    setStatus(blocked.some(item=>!item.dir) ? 'На пути ограждение. Сначала выпусти ремонтную машину.' : 'Путь занят. Выпусти машину впереди.');
-    if(level.guided){guide();speak('Попробуй машинку с зелёной дорожкой.');}
-    chime([198,164]);
-    return;
+
+// A top-down board keeps the same tiles, turns and car paths on devices without WebGL.
+class FlatMap{
+  constructor(){this.group=$('flat');new ResizeObserver(()=>{if(this.level)this.draw();}).observe($('controls'));}
+  load(l){this.level=l;this.trip=null;this.draw();}
+  point(x,z){if(this.across)[x,z]=[this.level.height-1-z,x];return [this.ox+(x+.5)*this.cell,this.oy+(z+.5)*this.cell];}
+  draw(){
+    const l=this.level,w=$('map').clientWidth,h=$('map').clientHeight;
+    this.across=(w>=h)!==(l.width>l.height);
+    const cols=this.across?l.height:l.width,rows=this.across?l.width:l.height,top=h<450?51:65;
+    this.cell=Math.min((w-16)/cols,(h-top-8)/rows);
+    this.ox=(w-cols*this.cell)/2;this.oy=top+(h-top-8-rows*this.cell)/2;
+    this.group.replaceChildren();const projected=[];
+    for(const t of l.tiles){
+      const [x,y]=this.point(t.x,t.z),r=this.cell*.49;
+      this.group.append(svg('rect',{x:x-r,y:y-r,width:r*2,height:r*2,rx:r*.13,fill:'#c4df99',stroke:'#76ab78'}));
+      const sides=ports(t,turns[t.id]||0), ends=t.kind==='road'?sides:[null,sides[0]];
+      const path=Array.from({length:19},(_,i)=>{const [a,b]=roadPoint(ends,i/18);return (i?'L':'M')+this.point(t.x+a,t.z+b).join(' ');}).join(' ');
+      for(const [color,width,dash] of [['#efcb8d',.62,0],['#435365',.55,0],['#fff1c8',.025,this.cell*.13]]){
+        const p=svg('path',{d:path,stroke:color,'stroke-width':this.cell*width,fill:'none'});if(dash)p.setAttribute('stroke-dasharray',dash);this.group.append(p);
+      }
+      if(t.kind==='finish'){const e=svg('text',{x,y:y+4,'text-anchor':'middle','font-size':r*.85});e.textContent='🏁';this.group.append(e);}
+      projected.push({id:t.id,center:[x,y],points:[[-r,-r],[r,-r],[r,r],[-r,r]].map(([a,b])=>[x+a,y+b])});
+    }
+    const start=l.tiles[0],[x,y]=this.point(start.x,start.z);
+    this.cars=Array.from({length:l.cars},(_,i)=>{
+      const car=svg('text',{x:x+(i%3-1)*this.cell*.19,y:y+Math.floor(i/3)*this.cell*.18,'text-anchor':'middle','font-size':this.cell*.24});
+      car.textContent=['🚕','🚗','🚙','🚐','🚘'][i];this.group.append(car);return car;
+    });project(projected);
   }
-  const token=revision;
-  moving=true;
-  const button=$('car-list').querySelector('[data-car="'+id+'"]');
-  button.disabled=true;
-  $('hint').disabled=true;
-  chime([320,475]);
-  if(scene) await scene.depart(car);
-  if(token!==revision) return;
-  cars=cars.filter(other=>other!==car);
-  if(car.service && cones.length) {
-    scene?.clearCones(cones);cones=[];
-    setStatus('Бригада убрала ограждения.');
-    chime([440,660,880]);
-  } else {
-    setStatus(cars.length===1 ? 'Осталась одна машина!' : 'Выезд свободен. Кого выпустим дальше?');
+  rotate(){this.draw();}
+  drive(route,arrive,done){
+    const track=makeTrack(route),end=track.at(-1).d,now=performance.now()+220,token={};
+    this.trip=token;let arrived=0;
+    const frame=time=>{
+      if(this.trip!==token)return;
+      for(const [i,car] of this.cars.entries()){
+        const d=(time-now)/1000*(matchMedia('(prefers-reduced-motion: reduce)').matches?7:1.55)-i*.61;
+        if(d<0)continue;
+        if(d>=end){car.style.display='none';if(i>=arrived){arrived=i+1;arrive(arrived);}continue;}
+        const p=sampleTrack(track,d),[x,y]=this.point(p.x,p.z);car.setAttribute('x',x);car.setAttribute('y',y);
+      }
+      if(arrived===this.cars.length){this.trip=null;done();}else requestAnimationFrame(frame);
+    };requestAnimationFrame(frame);
   }
-  moving=false;updateBoard();
-  if(!cars.length) finish();
-  else if(level.guided){guide();setStatus('А теперь — следующая машинка!');}
 }
-function hint() {
-  if(moving || !cars.length) return;
-  const car=cars.find(other=>!blockers(other,cars,cones,level.size).length);
-  if(!car) return;
-  scene?.mark(car.id,marks.free,level.guided?Infinity:2500);
-  setStatus('Свободный выезд: '+nameOf(car).toLowerCase()+'.');
-  speak(car.service?'Нажми на ремонтную машину.':'Нажми на машину с зелёной дорожкой.');
-  if(!scene){
-    $('car-access').open=true;
-    $('car-list').querySelector('[data-car="'+car.id+'"]').focus();
-  }
-  chime([540,640]);
+
+try{renderer=new TrafficScene($('board'),project);}
+catch{ $('board').hidden=true;renderer=new FlatMap();}
+const nested=location.pathname.replace(/index\.html$/,'').split('/').filter(Boolean).length>0;
+$('portal-link').hidden=!nested;
+function syncSound(){$('sound').textContent=muted?'♫ Звук выкл.':'♫ Звук вкл.';$('sound').setAttribute('aria-pressed',String(muted));$('sound').setAttribute('aria-label',muted?'Включить звук':'Выключить звук');}
+$('sound').onclick=()=>{muted=!muted;window.speechSynthesis?.cancel();syncSound();save();chime([540]);};
+$('hint').onclick=()=>{
+  const t=nextHint();if(!t||driving)return;showHint(t.id);$('status').textContent='Поверни подсвеченный участок.';speak('Коснись дороги со стрелкой.');
+};
+$('menu').onclick=()=>{levelsMenu();$('levels-dialog').showModal();};
+$('close').onclick=()=>$('levels-dialog').close();
+$('daily').onclick=()=>load(current,dailyPuzzle(new Date()));
+$('reset').onclick=()=>load(current,level.day?level:null);
+$('again').onclick=()=>load(current,level.day?level:null);
+$('next').onclick=()=>{
+  if(level.day){load(current);return;}
+  if(current<levels.length-1){load(current+1);return;}
+  load(current);levelsMenu();$('levels-dialog').showModal();
+};
+$('victory').addEventListener('cancel',e=>e.preventDefault());
+if(document.fullscreenEnabled){
+  $('full').hidden=false;
+  $('full').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():$('map').requestFullscreen()).catch(()=>{});};
+  document.addEventListener('fullscreenchange',()=>{const text=document.fullscreenElement?'Выйти из полного экрана':'На весь экран';$('full').textContent=text;$('full').title=text;$('full').setAttribute('aria-label',text);});
 }
-for(const [i] of levels.entries()) {
-  const button=document.createElement('button');
-  button.type='button';button.textContent=String(i+1);
-  button.addEventListener('click',()=>load(i));
-  $('level-list').append(button);
-}
-try {
-  scene=new TrafficScene(board,select);
-} catch(error) {
-  console.warn('WebGL',error);
-  board.hidden=true;$('rotate').hidden=true;$('scene-error').hidden=false;
-  $('car-access').open=true;
-}
-function syncSound() {
-  $('sound').setAttribute('aria-pressed',String(muted));
-  $('sound').setAttribute('aria-label',muted?'Включить звук':'Выключить звук');
-  $('sound-state').textContent=muted?'выкл.':'вкл.';
-}
-$('sound').addEventListener('click',()=>{muted=!muted;window.speechSynthesis?.cancel();syncSound();save();chime([540]);});
-$('rotate').addEventListener('click',()=>scene?.rotate());
-$('daily').addEventListener('click',()=>load(current,dailyPuzzle(new Date())));
-$('reset').addEventListener('click',()=>load(current,daily));
-$('next').addEventListener('click',()=>load(daily?current:Math.min(current+1,levels.length-1)));
-$('again').addEventListener('click',()=>load(current,daily));
-$('hint').addEventListener('click',hint);
-victory.addEventListener('cancel',e=>e.preventDefault());
 syncSound();load(current);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});

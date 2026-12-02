@@ -1,128 +1,100 @@
-export const directions = {
-  n: [0,-1,'север'], e: [1,0,'восток'], s: [0,1,'юг'], w: [-1,0,'запад'],
-};
-const headings = Object.keys(directions);
-const key = (x,z) => x + ':' + z;
-const inside = (x,z,n) => x >= 0 && z >= 0 && x < n && z < n;
-
-export function cells(car) {
-  const [dx,dz] = directions[car.dir];
-  return Array.from({length:car.length}, (_,i) => key(car.x-dx*i,car.z-dz*i));
+// North, east, south, west in map coordinates. A positive turn is clockwise.
+export const steps = [[0,-1],[1,0],[0,1],[-1,0]];
+export const opposite = side => (side+2)%4;
+const key = (x,z) => x+','+z;
+const sideTo = (a,b) => steps.findIndex(([dx,dz])=>a.x+dx===b.x && a.z+dz===b.z);
+export function ports(tile,turn=0) {
+  return tile.sides.map(side=>(side+turn)%4);
+}
+export function fits(tile,turn) {
+  return ports(tile,turn).every(side=>tile.sides.includes(side));
 }
 
-export function blockers(car, cars, cones, size) {
-  const [dx,dz] = directions[car.dir], path = [];
-  for (let x=car.x+dx,z=car.z+dz; inside(x,z,size); x+=dx,z+=dz) path.push(key(x,z));
-  const result = cars.filter(other => other !== car && cells(other).some(cell => path.includes(cell)));
-  if (!car.service) result.push(...cones.filter(cone => path.includes(key(cone.x,cone.z))));
-  return result;
-}
-
-export function solve(level) {
-  let cars = [...level.cars], cones = [...level.cones];
-  const moves = [];
-  while (cars.length) {
-    const next = cars.find(car => !blockers(car,cars,cones,level.size).length);
-    if (!next) return null;
-    moves.push(next.id);
-    cars = cars.filter(car => car !== next);
-    if (next.service) cones = [];
+function makeLevel(name,world,cars,coords,changes,guided=false) {
+  const tiles=coords.map(([x,z])=>({x,z,id:key(x,z)}));
+  for(const [i,tile] of tiles.entries()) {
+    tile.sides=[tiles[i-1],tiles[i+1]].filter(Boolean).map(n=>sideTo(tile,n));
+    if(tile.sides.includes(-1)) throw Error('Разрыв в маршруте '+name);
+    tile.kind=i===0?'start':i===tiles.length-1?'finish':'road';
+    tile.movable=tile.kind==='road' && (!guided || changes.some(([j])=>i===j));
+    tile.initial=changes.find(([j])=>i===j)?.[1]||0;
   }
-  return moves;
+  if(new Set(tiles.map(t=>t.id)).size!==tiles.length) throw Error('Повтор клетки '+name);
+  return {name,world,cars,guided,tiles,width:1+Math.max(...tiles.map(t=>t.x)),height:1+Math.max(...tiles.map(t=>t.z))};
 }
 
-function random(seed) {
-  return () => {
-    seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
+const layouts=[
+  ['Домой к солнышку','city',3,'03 02 12 11 10',[[2,3]]],
+  ['Поворот у клумбы','city',3,'04 03 13 12 02 01 00',[[2,3],[4,3]]],
+  ['Вдоль бульвара','city',3,'04 03 13 14 24 23 22 12 11 10',[[2,2],[4,3],[6,1]]],
+  ['К почтовому домику','city',4,'05 04 14 15 25 24 23 13 12 02 01 00',[[1,3],[3,2],[5,1],[6,3]]],
+  ['Дорога к маяку','harbor',3,'05 04 14 13 03 02 12 22 21 11 10',[[1,1],[3,3],[6,2],[8,3]]],
+  ['У синей бухты','harbor',4,'00 10 11 01 02 12 22 23 13 14 24 25',[[2,1],[4,3],[5,1],[7,2],[9,1]]],
+  ['Портовый экспресс','harbor',4,'06 05 15 14 04 03 13 23 22 12 11 21 20',[[1,2],[3,3],[5,1],[7,1],[9,2]]],
+  ['Аллея фонарей','festival',4,'06 16 15 05 04 14 24 23 13 12 02 01 11 10',[[1,3],[3,2],[5,1],[6,1],[8,3],[10,1]]],
+  ['На праздник','festival',5,'00 10 20 21 11 01 02 12 13 23 24 14 04 05 15 16',[[2,1],[4,3],[6,2],[8,3],[10,1],[12,3]]],
+  ['Большой парад','festival',5,'06 05 15 16 26 25 24 14 13 03 02 12 22 21 11 10',[[1,1],[3,2],[5,1],[7,3],[9,1],[11,2],[13,1]]],
+];
+const coordsOf=s=>s.split(' ').map(pair=>[Number(pair[0]),Number(pair[1])]);
+export const levels=layouts.map(([name,world,cars,path,changes],i)=>makeLevel(name,world,cars,coordsOf(path),changes,i<2));
 
-function makeLevel(size,count,seed,works) {
-  const rand = random(seed);
-  let best, bestScore = -Infinity;
-  for (let variant=0; variant<85; variant++) {
-    const cars = [], occupied = new Set(), cones = [];
-    for (let attempt=0; cars.length<count && attempt<280; attempt++) {
-      const dir = headings[Math.floor(rand()*4)], [dx,dz] = directions[dir];
-      const length = cars.length>2 && rand()<0.32 ? 2 : 1;
-      const x=Math.floor(rand()*size), z=Math.floor(rand()*size);
-      if (!inside(x-dx*(length-1),z-dz*(length-1),size)) continue;
-      const car = {id:cars.length+1,x,z,dir,length,color:Math.floor(rand()*8)};
-      const footprint = cells(car);
-      if (footprint.some(cell => occupied.has(cell)) || blockers(car,cars,[],size).length) continue;
-      cars.push(car);
-      footprint.forEach(cell => occupied.add(cell));
-    }
-    if (cars.length !== count) continue;
-    if (works) {
-      // The service truck releases all cones after reaching an exit.
-      const truck = [...cars].reverse().find(car => car.length === 2);
-      if (!truck) continue;
-      truck.service = true;
-      for (let attempts=0; cones.length<2 && attempts<90; attempts++) {
-        const x=Math.floor(rand()*size), z=Math.floor(rand()*size);
-        if (occupied.has(key(x,z))) continue;
-        const cone = {id:'cone-'+cones.length,x,z};
-        if (blockers({...truck,service:false},[],[cone],size).length) continue;
-        if (!cars.some(car => car!==truck && blockers(car,[],[cone],size).length)) continue;
-        cones.push(cone); occupied.add(key(x,z));
-      }
-      if (cones.length!==2) continue;
-    }
-    const level = {size,cars,cones};
-    if (!solve(level)) continue;
-    const free = cars.filter(car => blockers(car,cars,cones,size).length === 0);
-    const depth = new Map();
-    for (const car of [...cars].reverse()) {
-      // Reverse insertion guarantees every normal dependency points to a later car.
-      const next = blockers(car,cars,[],size);
-      depth.set(car, 1 + Math.max(0,...next.map(other=>depth.get(other)||0)));
-    }
-    const diversity = new Set(cars.map(car=>car.dir)).size;
-    const score = Math.max(...depth.values())*4 + diversity*3 - Math.abs(free.length-(count>10 ? 4 : 3))*3;
-    if (score>bestScore) {bestScore=score; best=level;}
+export function trace(level,turns) {
+  const byCell=new Map(level.tiles.map(tile=>[tile.id,tile]));
+  const route=[level.tiles[0]], visited=new Set([route[0].id]);
+  let exit=route[0].sides[0];
+  while(route.length<=level.tiles.length) {
+    const current=route.at(-1), [dx,dz]=steps[exit];
+    const next=byCell.get(key(current.x+dx,current.z+dz));
+    if(!next || visited.has(next.id)) break;
+    const ends=ports(next,turns[next.id]||0);
+    if(!ends.includes(opposite(exit))) break;
+    visited.add(next.id);route.push(next);
+    if(next.kind==='finish') return {complete:true,route};
+    exit=ends.find(side=>side!==opposite(exit));
+    if(exit===undefined) break;
   }
-  if (!best) throw new Error('Головоломка не найдена');
-  return best;
+  return {complete:false,route};
 }
-
-const specs = [
-  ['Первый перекрёсток','city',5,0,0,false],
-  ['Дворы и переулки','city',6,10,119,false],
-  ['Дорожные работы','city',6,12,322,true],
-  ['Утро у причала','harbor',6,13,761,false],
-  ['Грузовой терминал','harbor',7,15,452,true],
-  ['Фестиваль фонарей','festival',7,17,982,false],
-  ['Парад на площади','festival',7,18,559,true],
-  ['Вечерний час пик','festival',8,21,184,true],
-];
-const intro = [
-  {id:1,x:2,z:1,dir:'e',length:1,color:2},
-  {id:2,x:3,z:1,dir:'s',length:1,color:0},
-  {id:3,x:3,z:3,dir:'w',length:1,color:4},
-  {id:4,x:1,z:3,dir:'n',length:1,color:6},
-  {id:5,x:1,z:0,dir:'w',length:1,color:3},
-  {id:6,x:0,z:2,dir:'s',length:1,color:1},
-  {id:7,x:4,z:3,dir:'n',length:1,color:5},
-];
-
-const firstRide = {
-  name:'Поехали!', world:'city', size:3, guided:true, cones:[], cars:[
-    {id:1,x:1,z:0,dir:'e',length:1,color:2},
-    {id:2,x:1,z:2,dir:'n',length:1,color:0},
-    {id:3,x:0,z:2,dir:'e',length:1,color:1},
-  ],
-};
-const secondRide = {
-  name:'Весёлый двор',world:'city',guided:true,...makeLevel(4,5,81,false),
-};
-export const levels = [firstRide,secondRide,...specs.map(([name,world,size,count,seed,works]) => ({
-  name,world,...(count ? makeLevel(size,count,seed,works) : {size,cars:intro,cones:[]}),
-}))];
 
 export function dailyPuzzle(date) {
-  const day = Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
-  const world = ['city','harbor','festival'][day%3];
-  return {day, name:'Пробка дня', world, ...makeLevel(7,15,day,false)};
+  const day=Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
+  let seed=day;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const source=levels[2+day%(levels.length-2)];
+  const mirror=rand()<.5, swap=rand()<.5;
+  const coords=source.tiles.map(t=>{
+    const x=mirror?source.width-1-t.x:t.x;
+    return swap?[t.z,x]:[x,t.z];
+  });
+  const changes=source.tiles.flatMap((t,i)=>t.kind==='road' && (i===1 || rand()<.6)?[[i,rand()<.5?1:3]]:[]);
+  return {...makeLevel('Маршрут дня',source.world,source.cars,coords,changes),day};
+}
+
+// The same quadratic defines the visible asphalt and the centreline followed by cars.
+export function roadPoint(sides,t) {
+  const [a,b]=sides.map(side=>side==null?[0,0]:steps[side]);
+  if(sides.includes(null)) return [(a[0]*(1-t)+b[0]*t)/2,(a[1]*(1-t)+b[1]*t)/2];
+  return [(a[0]*(1-t)**2+b[0]*t*t)/2,(a[1]*(1-t)**2+b[1]*t*t)/2];
+}
+export function driveSegments(route) {
+  return route.map((tile,i)=>({tile,sides:[i?sideTo(tile,route[i-1]):null,i+1<route.length?sideTo(tile,route[i+1]):null]}));
+}
+
+export function makeTrack(route) {
+  const track=[];
+  for(const {tile,sides} of driveSegments(route)){
+    for(let i=track.length?1:0;i<=24;i++){
+      const [x,z]=roadPoint(sides,i/24), point={x:tile.x+x,z:tile.z+z};
+      const prev=track.at(-1);
+      point.d=prev?prev.d+Math.hypot(point.x-prev.x,point.z-prev.z):0;
+      track.push(point);
+    }
+  }
+  return track;
+}
+export function sampleTrack(track,distance) {
+  let i=1;
+  while(i<track.length-1 && track[i].d<distance)i++;
+  const a=track[i-1],b=track[i],t=Math.min(1,Math.max(0,(distance-a.d)/(b.d-a.d||1)));
+  return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,angle:Math.atan2(a.x-b.x,a.z-b.z)};
 }

@@ -4,8 +4,8 @@ const GAMES = [
     id: "traffic",
     title: "Город без пробок",
     url: "traffic/",
-    cover: "covers/traffic-harbor.jpg",
-    description: "Помоги машинкам выехать и собери наклейки. Десять 3D-перекрёстков и новая пробка каждый день. От 4 лет.",
+    cover: "covers/traffic-roads.jpg",
+    description: "Поворачивай дороги, соединяй гараж с финишем и отправляй в путь всю колонну. Десять маршрутов и задача дня. От 4 лет.",
     color: "#328b83",
   },
   {
