@@ -1,6 +1,14 @@
 // Список игр портала. Новая игра — одна новая запись здесь и одна в build.mjs.
 const GAMES = [
   {
+    id: "traffic",
+    title: "Город без пробок",
+    url: "traffic/",
+    cover: "covers/traffic-harbor.jpg",
+    description: "Помоги машинкам выехать и собери наклейки. Десять 3D-перекрёстков и новая пробка каждый день. От 4 лет.",
+    color: "#328b83",
+  },
+  {
     id: "bibika",
     title: "Бибика",
     url: "bibika/",

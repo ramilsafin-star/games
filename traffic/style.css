@@ -1,0 +1,94 @@
+:root {
+  color-scheme: dark;
+  --bg: #102127;
+  --panel: #1b3239;
+  --text: #fffaf0;
+  --muted: #b6c9c5;
+  --lime: #c1fa83;
+  --line: #ffffff21;
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+*, *::before, *::after { box-sizing: border-box }
+body { margin: 0; min-height: 100svh; background: radial-gradient(ellipse at 34% 8%, #24464c 0, transparent 62%), var(--bg) }
+button, summary { cursor: pointer; touch-action: manipulation }
+button { font: inherit; color: inherit; border: 0; min-height: 44px }
+button:focus-visible, summary:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
+button:disabled { opacity: .48; cursor: default }
+.shell { width: min(100% - 48px, 1500px); margin: auto; padding: 21px 0 26px }
+.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 12px }
+.brand { display: flex; align-items: center; gap: 12px }
+.brand strong { display: block; font-size: clamp(18px, 2.2vw, 23px); letter-spacing: -.025em; line-height: 1.12 }
+.brand a { color: var(--muted); font-size: .85rem; display: inline-block; margin-bottom: 3px; text-underline-offset: 3px }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 22vw, 345px); gap: 17px; align-items: stretch }
+.arena { position: relative; overflow: hidden; min-height: min(72svh, 750px); border-radius: 27px; background: #d3eee7; box-shadow: inset 0 0 0 1px #ffffff57, 0 16px 38px #091a1c55 }
+.arena-head { position: absolute; z-index: 1; inset: 14px 14px auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none }
+.arena-head button { pointer-events: auto }
+.district { color: #143234; background: #f5fff3e8; border: 1px solid #ffffffac; box-shadow: 0 4px 14px #29544c22; border-radius: 99px; padding: 8px 13px; font-size: .9rem; font-weight: 750 }
+#canvas-wrap { position: absolute; inset: 0; display: grid; place-items: center }
+#board { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: pointer }
+#scene-error { max-width: 24rem; margin: 20px; color: #173432; background: white; padding: 14px 18px; border-radius: 14px }
+.callout { position: absolute; pointer-events: none; bottom: 13px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 22px); width: max-content; text-align: center; background: #12282eee; padding: 9px 16px; border: 1px solid #ffffff3d; border-radius: 14px; font-size: .91rem; font-weight: 700 }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 27px; padding: clamp(17px, 2.4vw, 30px); display: flex; flex-direction: column; justify-content: center; gap: 23px }
+.eyebrow { color: var(--lime); font-size: .85rem; font-weight: 800; letter-spacing: .07em; margin: 0 0 9px }
+h1 { margin: 0; font-size: clamp(28px, 3.3vw, 45px); letter-spacing: -.048em; line-height: 1.07; text-wrap: balance }
+.intro { margin: 12px 0 0; color: var(--muted) }
+.progress-box { border: 1px solid var(--line); background: #12282e; border-radius: 15px; padding: 12px 14px 14px }
+.progress-label { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; color: var(--muted); gap: 8px }
+.progress-label strong { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums }
+progress { appearance: none; width: 100%; height: 9px; display: block; border: 0; border-radius: 9px; background: #ffffff20; overflow: hidden }
+progress::-webkit-progress-bar { background: #ffffff20; border-radius: 9px }
+progress::-webkit-progress-value { background: var(--lime); border-radius: 9px }
+progress::-moz-progress-bar { background: var(--lime); border-radius: 9px }
+.actions { display: flex; gap: 8px; flex-wrap: wrap }
+.actions button { flex: 1 1 auto }
+.primary, .quiet { border-radius: 13px; padding: 8px 13px; font-weight: 760; white-space: nowrap }
+.primary { background: var(--lime); color: #122a24 }
+.primary:not(:disabled):hover { background: #dcffa6 }
+.quiet { background: #ffffff12; border: 1px solid var(--line) }
+.quiet:not(:disabled):hover { background: #ffffff24 }
+#rotate { background: #19363a; border-color: #ffffff75 }
+#sound-state { color: var(--muted) }
+h2 { font-size: 1rem; margin: 0 0 8px }
+#level-list { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 6px }
+#level-list button { background: #142a30; border: 1px solid var(--line); border-radius: 10px; padding: 0; font-weight: 750 }
+#level-list button[aria-current="true"] { border-color: var(--lime); color: var(--lime) }
+#level-list button[data-won="true"] { background: #345240 }
+#daily { width: 100%; margin-top: 7px; color: #ffe3a2 }
+#daily[aria-current="true"] { border-color: #ffe3a2 }
+summary { color: var(--muted); min-height: 32px }
+#car-list { display: flex; flex-wrap: wrap; gap: 5px }
+#car-list button { background: #28444b; border-radius: 9px; padding: 5px 8px; font-size: .875rem }
+dialog { width: min(440px, calc(100% - 24px)); border: 1px solid #ffffff28; border-radius: 24px; background: #203b40; color: var(--text); padding: 24px; text-align: center; box-shadow: 0 22px 80px #061418a6 }
+dialog::backdrop { background: #091b20b8 }
+dialog h2 { font-size: clamp(25px, 5vw, 34px); letter-spacing: -.035em }
+dialog p { color: var(--muted) }
+dialog .quiet, dialog .primary { display: block; width: 100%; margin-top: 8px }
+.finish-star { font-size: 54px; color: var(--lime); line-height: 1 }
+@media (max-width: 760px) {
+  .shell { width: calc(100% - 20px); padding: 9px 0 15px }
+  .top { margin-bottom: 8px }
+  .brand { gap: 8px }
+  .brand img { width: 37px; height: 37px }
+  .layout { grid-template-columns: minmax(0,1fr); gap: 8px }
+  .arena { min-height: clamp(310px, 58svh, 600px); border-radius: 18px }
+  .arena-head { inset: 9px 9px auto }
+  .panel { display: grid; grid-template-columns: minmax(0,1fr) 135px; align-items: center; gap: 11px 9px; border-radius: 18px; padding: 12px }
+  .panel h1 { font-size: clamp(23px, 6vw, 34px) }
+  .intro { font-size: .9rem; margin-top: 5px }
+  .eyebrow { margin-bottom: 4px }
+  .progress-box { padding: 9px }
+  .progress-label { font-size: .85rem; gap: 3px }
+  .actions, .levels, #car-access { grid-column: 1 / -1 }
+  #level-list { grid-template-columns: repeat(5, minmax(0,1fr)) }
+}
+@media (max-width: 365px) {
+  .panel { grid-template-columns: minmax(0,1fr) 111px }
+  .district, .callout { font-size: .8rem }
+}
+@media (max-height: 460px) and (min-width: 761px) {
+  .arena { min-height: 390px }
+  .panel { padding: 13px; gap: 10px }
+}
+[hidden] { display: none !important }
