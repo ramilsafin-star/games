@@ -1,5 +1,5 @@
 import * as T from './vendor/three/three.module.min.js';
-import { steps, roadPoint, makeTrack, sampleTrack } from './puzzle.mjs?v=roads4';
+import { steps, roadPoint, makeTrack, sampleTrack } from './puzzle.mjs?v=roads5';
 import {
   U,
   WORLDS,
@@ -13,16 +13,16 @@ import {
   makeSkyEnvironment,
   makeSkyBackdrop,
   buildWorldDiorama,
-} from './scenery.mjs?v=roads4';
+} from './scenery.mjs?v=roads5';
 
 export const worlds = WORLDS;
 
 export const paints = [
-  ['Жёлтое такси', '#ffbe2e'],
-  ['Коралловая', '#f25449'],
-  ['Бирюзовый кемпер', '#08b8ad'],
-  ['Фиолетовая', '#9f63eb'],
-  ['Синий пикап', '#4379ea'],
+  ['Жёлтое такси', '#ffc821'],
+  ['Коралловая', '#ff4757'],
+  ['Бирюзовый кемпер', '#00cbb8'],
+  ['Фиолетовая', '#9b5de5'],
+  ['Синий пикап', '#2979ff'],
 ];
 
 const rubber = '#1a2730';
@@ -43,12 +43,12 @@ function setupLighting(scene, worldKey) {
   const isFestival = worldKey === 'festival';
   scene.add(
     new T.HemisphereLight(
-      isFestival ? '#e4bfff' : '#fffbe8',
-      isFestival ? '#433361' : '#577a6e',
-      isFestival ? 1.42 : 1.38,
+      isFestival ? '#dcb5ff' : '#fff9e6',
+      isFestival ? '#362654' : '#3a6152',
+      isFestival ? 0.88 : 0.72,
     ),
   );
-  const sun = new T.DirectionalLight(isFestival ? '#ffd6b0' : '#fff5da', isFestival ? 1.9 : 1.88);
+  const sun = new T.DirectionalLight(isFestival ? '#ffd1a3' : '#fff3d4', isFestival ? 1.15 : 1.08);
   sun.position.set(-12, 24, -10);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1536, 1536);
@@ -58,7 +58,7 @@ function setupLighting(scene, worldKey) {
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun);
 
-  const fill = new T.DirectionalLight(isFestival ? '#9cc2ff' : '#c7eeff', 0.72);
+  const fill = new T.DirectionalLight(isFestival ? '#8eb8ff' : '#bfe9ff', 0.38);
   fill.position.set(14, 10, 16);
   scene.add(fill);
 }
@@ -281,8 +281,9 @@ function buildTerminal(g, tile, theme) {
       addBox(gate, s, 0.85, -1.22, 0.18, 1.14, 0.2, '#2ca89e', 0.05).castShadow = true;
       addBox(gate, s, 0.36, -1.22, 0.32, 0.22, 0.34, theme.curb, 0.05);
     }
-    const header = addBox(gate, 0, 1.48, -1.22, 2.48, 0.34, 0.26, '#26948c', 0.09);
+    const header = addBox(gate, 0, 1.48, -1.22, 2.48, 0.34, 0.28, '#1fb2a6', 0.09);
     header.castShadow = true;
+    addBox(gate, 0, 1.67, -1.22, 2.34, 0.08, 0.22, '#ffd147', 0.03);
     // Traffic lights on start arch (turns green when complete!)
     const lampObjs = [];
     for (const [idx, sx] of [-0.46, 0, 0.46].entries()) {
@@ -333,10 +334,14 @@ function buildTerminal(g, tile, theme) {
     addBox(gate, s, 0.88, -0.45, 0.18, 1.2, 0.22, '#f5a63d', 0.05).castShadow = true;
     addBox(gate, s, 0.36, -0.45, 0.32, 0.22, 0.34, theme.curb, 0.05);
   }
-  const arch = addBox(gate, 0, 1.54, -0.45, 2.48, 0.36, 0.26, '#ff9f38', 0.09);
+  const arch = addBox(gate, 0, 1.54, -0.45, 2.48, 0.36, 0.26, '#ff8c24', 0.09);
   arch.castShadow = true;
   checkerStrip(gate, 0, 1.54, -0.31, 2.1, 0.26, 0.025);
   checkerStrip(gate, 0, 1.54, -0.59, 2.1, 0.26, 0.025);
+
+  // Spinning golden trophy gem on top of finish arch
+  const trophy = addBox(gate, 0, 1.88, -0.45, 0.24, 0.24, 0.24, glowMat('#ffe247', '#ffb703', 1.2), 0.04);
+  trophy.rotation.set(Math.PI / 4, Math.PI / 4, 0);
 
   // Cute trophy / flag pole behind finish line
   const flag = new T.Group();
@@ -367,7 +372,7 @@ function buildTerminal(g, tile, theme) {
   }
   gate.add(barrierPivot);
 
-  return { kind: 'finish', gate, flag: pennant, barrierPivot };
+  return { kind: 'finish', gate, flag: pennant, barrierPivot, trophy };
 }
 
 export class TrafficScene {
@@ -379,7 +384,7 @@ export class TrafficScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.toneMappingExposure = 0.94;
 
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(32, 1, 0.5, 220);
@@ -395,6 +400,8 @@ export class TrafficScene {
     this.particles = [];
     this.ripples = [];
     this.routeComplete = false;
+    this.routeTrack = null;
+    this.routeOrb = null;
     this.hintedId = null;
     this.lastTime = performance.now();
 
@@ -415,6 +422,8 @@ export class TrafficScene {
     this.particles = [];
     this.ripples = [];
     this.fxGroup.clear();
+    this.routeOrb = addSphere(this.fxGroup, 0, -10, 0, 0.14, 0.08, 0.14, glowMat('#fff380', '#ffc300', 1.9));
+    this.routeOrb.visible = false;
     this.root.traverse((m) => {
       if (m.isInstancedMesh) m.dispose();
     });
@@ -553,21 +562,23 @@ export class TrafficScene {
 
   updateRoute(route = [], complete = false) {
     this.routeComplete = complete;
+    this.routeTrack = !complete && route.length > 1 ? makeTrack(route) : null;
+    if (this.routeOrb) this.routeOrb.visible = !!this.routeTrack;
     const connected = new Set(route.map((r) => r.id));
     if (this.tiles) {
       for (const [id, t] of this.tiles.entries()) {
         const active = connected.has(id);
         const mat = active
-          ? glowMat(complete ? '#6effa0' : '#ffe47a', complete ? '#2be370' : '#ffbe3d', complete ? 1.4 : 0.85)
-          : stdMat('#6c7f87');
+          ? glowMat(complete ? '#4dff88' : '#ffe45e', complete ? '#1ce668' : '#ffb703', complete ? 1.6 : 1.05)
+          : stdMat('#647882');
         for (const stud of t.studs) stud.material = mat;
       }
     }
     for (const term of this.terminals || []) {
       if (term.kind === 'start') {
         const colors = complete
-          ? [stdMat('#274745'), stdMat('#274745'), glowMat('#8eff8a', '#2ef058', 1.7)]
-          : [glowMat('#ff7854', '#ff5722', 1.2), stdMat('#274745'), stdMat('#274745')];
+          ? [stdMat('#274745'), stdMat('#274745'), glowMat('#6eff8a', '#1ef052', 1.8)]
+          : [glowMat('#ff6b4a', '#ff4022', 1.4), stdMat('#274745'), stdMat('#274745')];
         term.lampObjs.forEach((pair, idx) => {
           const mat = colors[idx % 3];
           pair.front.material = mat;
@@ -577,25 +588,33 @@ export class TrafficScene {
     }
   }
 
-  tapPulse(id) {
+  tapPulse(id, snapConnected = false) {
     const t = this.tiles?.get(id);
     if (!t) return;
     const m = new T.Mesh(
       ringGeo,
-      new T.MeshBasicMaterial({ color: '#fff4a8', transparent: true, opacity: 0.9, depthWrite: false }),
+      new T.MeshBasicMaterial({
+        color: snapConnected ? '#7aff9e' : '#fff480',
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      }),
     );
     m.position.set(t.base.position.x, 0.37, t.base.position.z);
     m.scale.setScalar(0.55);
     this.fxGroup.add(m);
-    this.ripples.push({ mesh: m, age: 0, dur: 0.38 });
+    this.ripples.push({ mesh: m, age: 0, dur: 0.4 });
+    if (snapConnected) {
+      this.spawnConfetti(t.base.position.x, 0.25, t.base.position.z, 10);
+    }
   }
 
-  rotate(id, count) {
+  rotate(id, count, snapConnected = false) {
     const t = this.tiles.get(id);
     t.from = t.turn.rotation.y;
     t.target = (-count * Math.PI) / 2;
     t.start = performance.now();
-    this.tapPulse(id);
+    this.tapPulse(id, snapConnected);
   }
 
   spawnConfetti(x, y, z, count = 26) {
@@ -843,11 +862,30 @@ export class TrafficScene {
         if (term.flag && !reduced) {
           term.flag.rotation.y = Math.sin(tSec * 4.2) * 0.16;
         }
+        if (term.trophy && !reduced) {
+          term.trophy.rotation.y = tSec * 2.2;
+        }
         if (term.barrierPivot) {
           const targetRot = this.routeComplete ? 1.15 : 0;
           term.barrierPivot.rotation.z += (targetRot - term.barrierPivot.rotation.z) * Math.min(1, dt * 10);
         }
       }
+    }
+
+    // Gliding route pulse orb showing connected road path from Start
+    if (this.routeOrb && this.routeTrack && !this.ride && !reduced) {
+      const len = this.routeTrack.at(-1).d;
+      if (len > 0.2) {
+        this.routeOrb.visible = true;
+        const d = (tSec * 2.4) % len;
+        const pos = sampleTrack(this.routeTrack, d);
+        const [rx, rz] = this.position(pos);
+        this.routeOrb.position.set(rx, roadHeight + 0.05, rz);
+      } else {
+        this.routeOrb.visible = false;
+      }
+    } else if (this.routeOrb) {
+      this.routeOrb.visible = false;
     }
 
     // Tile rotation spring

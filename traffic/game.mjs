@@ -1,5 +1,5 @@
-import { levels, dailyPuzzle, trace, fits, ports, roadPoint, makeTrack, sampleTrack } from './puzzle.mjs?v=roads4';
-import { TrafficScene, worlds } from './scene.mjs?v=roads4';
+import { levels, dailyPuzzle, trace, fits, ports, roadPoint, makeTrack, sampleTrack } from './puzzle.mjs?v=roads5';
+import { TrafficScene, worlds } from './scene.mjs?v=roads5';
 
 const $ = (id) => document.getElementById(id);
 const svg = (name, attrs = {}) => {
@@ -22,7 +22,7 @@ const valid = (i) => Number.isInteger(i) && i >= 0 && i < levels.length;
 const wins = new Set((Array.isArray(saved.wins) ? saved.wins : []).filter(valid));
 const stickersOwned = new Set([...(Array.isArray(old.wins) ? old.wins : []), ...wins].filter(valid));
 const stickers = ['🌞', '🐞', '🌈', '🦋', '🌻', '⛵', '⚓', '🏮', '🎈', '🎡'];
-const worldDotColors = { city: '#55b95b', harbor: '#29a8d9', festival: '#b66ee8' };
+const worldDotColors = { city: '#20c954', harbor: '#00a6f4', festival: '#a855f7' };
 
 let current = valid(saved.current) ? saved.current : 0;
 let muted = (saved.muted ?? old.muted) === true;
@@ -167,13 +167,15 @@ function nextHint() {
 
 function turn(tile) {
   if (driving || !tile.movable) return;
+  const prevLen = trace(level, turns).route.length;
   turns[tile.id]++;
-  renderer.rotate(tile.id, turns[tile.id]);
   const result = trace(level, turns);
+  const snapConnected = result.route.length > prevLen && result.route.some((r) => r.id === tile.id);
+  renderer.rotate(tile.id, turns[tile.id], snapConnected);
   renderer.updateRoute?.(result.route, result.complete);
 
-  const pitch = 360 + Math.min(8, result.route.length) * 32;
-  chime([pitch], 'triangle', 0.075);
+  const pitch = 380 + Math.min(8, result.route.length) * 34;
+  chime(snapConnected ? [pitch, pitch * 1.25] : [pitch], 'triangle', 0.075, 0.055);
 
   if (result.complete) {
     driving = true;

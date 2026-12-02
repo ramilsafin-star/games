@@ -282,7 +282,7 @@ h1 {
 }
 
 #hint {
-  background: #e3ecff;
+  background: linear-gradient(180deg, #eef4ff 0%, #c7dcff 100%);
 }
 
 #hint:disabled {
@@ -290,21 +290,21 @@ h1 {
 }
 
 #hud-reset {
-  background: #dff3c8;
+  background: linear-gradient(180deg, #ebfad9 0%, #c4eb9b 100%);
   font-size: 23px;
 }
 
 #hud-sound {
-  background: #fff1bf;
+  background: linear-gradient(180deg, #fff5cc 0%, #ffe07d 100%);
   font-size: 21px;
 }
 
 #hud-full {
-  background: #efe3ff;
+  background: linear-gradient(180deg, #f3e8ff 0%, #dec2ff 100%);
 }
 
 #hud-sound[aria-pressed="true"] {
-  background: #ffe1df;
+  background: linear-gradient(180deg, #ffe5e3 0%, #ffc2bd 100%);
 }
 
 dialog {
