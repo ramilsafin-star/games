@@ -1,20 +1,77 @@
 <!doctype html>
-<html lang="ru"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#88ca96"><title>Город без пробок</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=roads3">
-<script type="module" src="game.mjs?v=roads3"></script>
-</head><body>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#7bc667">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Город без пробок">
+  <title>Город без пробок</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css?v=roads4">
+  <script type="module" src="game.mjs?v=roads4"></script>
+</head>
+<body>
 <main id="map" aria-label="Город без пробок">
   <canvas id="board" aria-hidden="true"></canvas>
-  <svg id="controls" preserveAspectRatio="none" aria-label="Карта с поворотными участками дороги"><g id="flat"></g><g id="targets"></g><g id="guide" aria-hidden="true"><circle r="16"/><text text-anchor="middle" y="6">↻</text></g></svg>
+  <svg id="controls" preserveAspectRatio="none" aria-label="Карта с поворотными участками дороги">
+    <g id="flat"></g>
+    <g id="targets"></g>
+    <g id="guide" aria-hidden="true">
+      <circle class="pulse" r="22"/>
+      <circle class="badge" r="18"/>
+      <text text-anchor="middle" y="7">↻</text>
+    </g>
+  </svg>
   <header>
     <div class="level-pill">
       <a class="portal-link portal-home" href="https://ramilsafin-star.github.io/games/"><span aria-hidden="true">🎮</span>Все игры</a>
-      <div class="level-info"><h1><button id="menu" aria-label="Выбрать уровень" title="Карта маршрутов"><span id="level-name">Домой к солнышку</span> <span aria-hidden="true">▾</span></button></h1><p id="status" role="status">Коснись дороги со стрелкой.</p><small id="counter"></small></div>
+      <div class="level-info">
+        <h1>
+          <button id="menu" aria-label="Выбрать уровень" title="Карта маршрутов">
+            <span id="world-dot" aria-hidden="true"></span>
+            <span id="level-name">Домой к солнышку</span>
+            <span class="chev" aria-hidden="true">▾</span>
+          </button>
+        </h1>
+        <p id="status" role="status">Коснись дороги со стрелкой.</p>
+        <small id="counter"></small>
+      </div>
     </div>
-    <button id="hint" class="icon" aria-label="Подсказка" title="Подсказка">💡</button>
+    <div class="hud-actions">
+      <button id="hint" class="icon action-btn" aria-label="Подсказка" title="Подсказка">💡</button>
+      <button id="hud-reset" class="icon action-btn" aria-label="Начать маршрут заново" title="Заново">↺</button>
+      <button id="hud-sound" class="icon action-btn" aria-label="Выключить звук" title="Звук">🔊</button>
+      <button id="hud-full" class="icon action-btn" aria-label="На весь экран" title="На весь экран" hidden>⛶</button>
+    </div>
   </header>
-  <dialog id="levels-dialog" aria-labelledby="map-title"><div class="heading"><h2 id="map-title">Карта маршрутов</h2><button class="icon" id="close" aria-label="Закрыть">×</button></div><p id="district"></p><nav id="level-list" aria-label="Выбрать маршрут"></nav><button id="daily" class="action"></button><button id="reset" class="secondary">Начать маршрут заново</button><div class="settings"><button id="sound" class="secondary" aria-label="Выключить звук"></button><button id="full" class="secondary" hidden>На весь экран</button></div><a class="portal-link" href="https://ramilsafin-star.github.io/games/">← Все игры</a></dialog>
-  <dialog id="victory" aria-labelledby="win-title"><div id="sticker" aria-hidden="true"></div><h2 id="win-title">Все доехали!</h2><p id="result"></p><button id="next" class="action">Дальше ▶</button><button id="again" class="secondary">Ещё раз</button><a class="portal-link" href="https://ramilsafin-star.github.io/games/">← Все игры</a></dialog>
-</main></body></html>
+
+  <dialog id="levels-dialog" aria-labelledby="map-title">
+    <div class="heading">
+      <h2 id="map-title">Карта маршрутов</h2>
+      <button class="icon" id="close" aria-label="Закрыть">×</button>
+    </div>
+    <p id="district"></p>
+    <nav id="level-list" aria-label="Выбрать маршрут"></nav>
+    <button id="daily" class="action"></button>
+    <button id="reset" class="secondary">Начать маршрут заново</button>
+    <div class="settings">
+      <button id="sound" class="secondary" aria-label="Выключить звук"></button>
+      <button id="full" class="secondary" hidden>На весь экран</button>
+    </div>
+    <a class="portal-link" href="https://ramilsafin-star.github.io/games/">← Все игры</a>
+  </dialog>
+
+  <dialog id="victory" aria-labelledby="win-title">
+    <div id="sticker" aria-hidden="true"></div>
+    <h2 id="win-title">Все доехали!</h2>
+    <p id="result"></p>
+    <button id="next" class="action">Дальше ▶</button>
+    <button id="again" class="secondary">Ещё раз</button>
+    <a class="portal-link" href="https://ramilsafin-star.github.io/games/">← Все игры</a>
+  </dialog>
+</main>
+</body>
+</html>

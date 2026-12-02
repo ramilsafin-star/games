@@ -1,320 +1,960 @@
 import * as T from './vendor/three/three.module.min.js';
-import {RoundedBoxGeometry} from './vendor/three/RoundedBoxGeometry.js';
-import {steps,roadPoint,makeTrack,sampleTrack} from './puzzle.mjs?v=roads2';
+import { steps, roadPoint, makeTrack, sampleTrack } from './puzzle.mjs?v=roads4';
+import {
+  U,
+  WORLDS,
+  stdMat,
+  glowMat,
+  paintMat,
+  addMesh,
+  addBox,
+  addSphere,
+  addCyl,
+  makeSkyEnvironment,
+  makeSkyBackdrop,
+  buildWorldDiorama,
+} from './scenery.mjs?v=roads4';
 
-export const worlds = {
-  city: {name:'Солнечный квартал',sky:'#bcebe2',land:'#9dda85',edge:'#6caa7d',street:'#52636b',curb:'#fbf1d8',accent:'#ffd48a'},
-  harbor: {name:'Морской порт',sky:'#a7e4f2',land:'#eacf9c',edge:'#a48964',street:'#526882',curb:'#f6f0dc',accent:'#86e9ea'},
-  festival: {name:'Площадь фонарей',sky:'#e9cbf3',land:'#d69ab6',edge:'#a466a6',street:'#665680',curb:'#ffe2ae',accent:'#ffc1a8'},
-};
+export const worlds = WORLDS;
+
 export const paints = [
-  ['Коралловая','#ef574a'],['Бирюзовая','#04b9ae'],['Жёлтая','#ffbb35'],['Синяя','#4c7deb'],
-  ['Фиолетовая','#ae63ed'],['Розовая','#f377b1'],['Зелёная','#75b938'],['Мандариновая','#fb893d'],
+  ['Жёлтое такси', '#ffbe2e'],
+  ['Коралловая', '#f25449'],
+  ['Бирюзовый кемпер', '#08b8ad'],
+  ['Фиолетовая', '#9f63eb'],
+  ['Синий пикап', '#4379ea'],
 ];
-const U = 3;
-const materials = new Map(), geometries = new Map();
-const rubber = '#172831', glass = '#223d58';
-const easing = t => t*t*(3-2*t);
-const cube = new T.BoxGeometry(1,1,1);
-const ball = new T.SphereGeometry(1,12,8);
-const roundWheel = new T.CylinderGeometry(1,1,1,18).rotateZ(Math.PI/2);
-const materialsOf = color => {
-  if (!materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.72}));
-  return materials.get(color);
+
+const rubber = '#1a2730';
+const glass = '#25425c';
+const roadHeight = 0.36;
+const tileTop = 0.24;
+const wheelGeo = new T.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2);
+const puffGeo = new T.SphereGeometry(1, 8, 6);
+const confettiGeo = new T.BoxGeometry(0.14, 0.03, 0.09);
+const ringGeo = new T.RingGeometry(0.95, 1.18, 32).rotateX(-Math.PI / 2);
+const easingOutBack = (t) => {
+  const c1 = 1.4;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 };
-const paintOf = color => {
-  const key = 'paint'+color;
-  if (!materials.has(key)) materials.set(key,new T.MeshPhysicalMaterial({
-    color,metalness:.18,roughness:.32,clearcoat:.6,clearcoatRoughness:.33,
-  }));
-  return materials.get(key);
-};
-function mesh(group,geometry,color,x,y,z) {
-  const m = new T.Mesh(geometry,typeof color === 'string' ? materialsOf(color) : color);
-  m.position.set(x,y,z); group.add(m);
-  return m;
+
+function setupLighting(scene, worldKey) {
+  const isFestival = worldKey === 'festival';
+  scene.add(
+    new T.HemisphereLight(
+      isFestival ? '#e4bfff' : '#fffbe8',
+      isFestival ? '#433361' : '#577a6e',
+      isFestival ? 1.42 : 1.38,
+    ),
+  );
+  const sun = new T.DirectionalLight(isFestival ? '#ffd6b0' : '#fff5da', isFestival ? 1.9 : 1.88);
+  sun.position.set(-12, 24, -10);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.bias = -0.0005;
+  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 2, far: 72 });
+  sun.shadow.camera.updateProjectionMatrix();
+  scene.add(sun);
+
+  const fill = new T.DirectionalLight(isFestival ? '#9cc2ff' : '#c7eeff', 0.72);
+  fill.position.set(14, 10, 16);
+  scene.add(fill);
 }
-function box(g,x,y,z,w,h,d,color,r=0) {
-  let geo = cube;
-  if (r) {
-    const key = [w,h,d,r].join('/');
-    if (!geometries.has(key)) geometries.set(key,new RoundedBoxGeometry(w,h,d,2,Math.min(r,w/2,h/2,d/2)));
-    geo = geometries.get(key);
-  }
-  const m = mesh(g,geo,color,x,y,z);
-  if (!r) m.scale.set(w,h,d);
-  return m;
-}
-function sph(g,x,y,z,w,h,d,color) {
-  const m = mesh(g,ball,color,x,y,z); m.scale.set(w,h,d); return m;
-}
-function rod(g,x,y,z,w,h,d,color,geo=roundWheel) {
-  const m=mesh(g,geo,color,x,y,z);m.scale.set(w,h,d);return m;
-}
-function lighting(scene) {
-  scene.add(new T.HemisphereLight('#fff8e4','#738897',1.8));
-  const sun=new T.DirectionalLight('#fff4d9',2.45);
-  sun.position.set(-11,21,-8);
-  sun.castShadow=true;
-  sun.shadow.mapSize.set(1024,1024);
-  sun.shadow.normalBias=.035;
-  Object.assign(sun.shadow.camera,{left:-22,right:22,top:25,bottom:-23,near:1,far:65});
-  sun.shadow.camera.updateProjectionMatrix(); scene.add(sun);
-  const fill=new T.DirectionalLight('#cff1ff',1.2);
-  fill.position.set(13,9,16);scene.add(fill);
-}
-const shadowG = new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+
+const shadowG = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 let shadowM;
-function softShadow(g,w,d) {
+function softShadow(g, w, d) {
   if (!shadowM) {
-    const c=document.createElement('canvas');c.width=c.height=64;
-    const ctx=c.getContext('2d'),fade=ctx.createRadialGradient(32,32,8,32,32,32);
-    fade.addColorStop(0,'rgba(6,23,36,.57)');fade.addColorStop(1,'rgba(6,23,36,0)');
-    ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
-    shadowM=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d');
+    const fade = ctx.createRadialGradient(32, 32, 6, 32, 32, 32);
+    fade.addColorStop(0, 'rgba(8,22,34,.55)');
+    fade.addColorStop(1, 'rgba(8,22,34,0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, 64, 64);
+    shadowM = new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(c),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
   }
-  const m=mesh(g,shadowG,shadowM,0,.026,0);m.scale.set(w,1,d);
-}
-function makeCar(car) {
-  const g=new T.Group(), length=car.length*2.45-.36, half=length/2;
-  const color=car.service ? '#fa8131':paints[car.color][1], paint=paintOf(color);
-  const dark='#26414f', cabZ=car.length>1 ? -half+.93 : .01;
-  const roofY=car.length>1 ? 1.53 : 1.24;
-  softShadow(g,2.52,length+.46);
-  const body=box(g,0,.49,0,1.56,.54,length,paint,.19);body.castShadow=true;
-  box(g,0,.27,0,1.65,.16,length-.12,dark,.08);
-  const windshield=box(g,0,roofY-.27,cabZ,1.36,.55,car.length>1 ? 1.18 : 1.12,glass,.22);
-  windshield.castShadow=true;
-  box(g,0,roofY+.025,cabZ+.03,1.12,.13,car.length>1 ? 1.02 : .89,paint,.10);
-  box(g,0,.745,-half+.37,1.42,.25,.58,paint,.10);
-  for (const s of [-1,1]) {
-    const x=s*.805;
-    for (const z of [-half+.43,half-.43]) {
-      rod(g,x,.30,z,.23,.30,.30,rubber);
-      rod(g,x+s*.12,.30,z,.035,.16,.16,'#b3c5ca');
-      rod(g,x+s*.143,.30,z,.018,.07,.07,'#516873');
-    }
-    box(g,s*.55,.57,-half+.016,.27,.14,.08,'#fff6c1',.047);
-    box(g,s*.56,.52,half-.015,.23,.13,.08,'#c12852',.04);
-    box(g,s*.76,.87,cabZ-.45,.22,.11,.21,dark,.05);
-    box(g,s*.79,.645,cabZ+.21,.05,.058,.20,'#f3d9bd',.019);
-  }
-  box(g,0,.35,-half+.013,.63,.115,.052,dark,.028);
-  box(g,0,.34,half+.015,.48,.12,.048,'#f9edc9',.022);
-  if (car.length>1) {
-    const bed = half-.99;
-    box(g,0,.96,bed-.05,1.49,.78,1.93,car.service?'#ffcf52':paint,.15);
-    for(const s of [-1,1]) for(let z=bed-.79;z<bed+.8;z+=.23)
-      box(g,s*.735,1.008,z,.05,.57,.046,car.service?'#dc7936':dark);
-    if(car.service){
-      box(g,0,1.66,cabZ-.38,.79,.095,.16,'#3a4850',.035);
-      box(g,0,1.725,cabZ-.38,.65,.09,.13,'#fff17a',.038);
-    }else if(car.color%2===0){
-      for(const side of [-1,1]) for(const offset of [-.60,0,.60])
-        box(g,side*.754,1.12,bed+offset,.045,.36,.48,glass,.055);
-    }
-  }else if(car.color===2){
-    for(const side of [-1,1]) for(const offset of [-.48,-.16,.16,.48])
-      box(g,side*.78,.60,offset,.027,.105,.17,dark);
-  }else if(car.color===0 || car.color===4){
-    for(const side of [-.46,.46]) {
-      box(g,side,.79,half-.23,.095,.2,.11,dark);
-      box(g,side*.48,.875,-half+.35,.09,.028,.39,'#fff2dc');
-    }
-    box(g,0,.90,half-.21,1.42,.09,.20,paint,.04);
-  }
-  batchScenery(g);return g;
+  const m = addMesh(g, shadowG, shadowM, 0, 0.025, 0);
+  m.scale.set(w, 1, d);
 }
 
-function batchScenery(group) {
-  const batches=new Map();
-  for (const m of group.children) {
-    const key=[m.geometry.id,m.material.id,m.castShadow,m.receiveShadow].join(':');
-    if (!batches.has(key)) batches.set(key,[]);
-    batches.get(key).push(m);
+function makeCar(variant, isFestival) {
+  const root = new T.Group();
+  const body = new T.Group();
+  root.add(body);
+  const wheels = [];
+
+  const color = paints[variant % paints.length][1];
+  const paint = paintMat(color);
+  const dark = '#243c4a';
+  const length = variant === 2 || variant === 4 ? 2.24 : 2.02;
+  const half = length / 2;
+  const isVan = variant === 2;
+  const isPickup = variant === 4;
+  const isSport = variant === 1;
+  const isTaxi = variant === 0;
+  const roofY = isVan ? 1.46 : 1.24;
+  const cabZ = isPickup ? -0.18 : isVan ? 0 : 0.04;
+
+  softShadow(root, 2.38, length + 0.42);
+
+  // Main chassis
+  const hull = addBox(body, 0, 0.49, 0, 1.54, 0.52, length, paint, 0.18);
+  hull.castShadow = true;
+  addBox(body, 0, 0.27, 0, 1.62, 0.16, length - 0.12, dark, 0.08);
+
+  // Cabin / greenhouse
+  const cabLen = isVan ? 1.56 : isPickup ? 0.94 : 1.12;
+  const cab = addBox(body, 0, roofY - 0.27, cabZ, 1.34, 0.54, cabLen, glass, 0.2);
+  cab.castShadow = true;
+  addBox(body, 0, roofY + 0.02, cabZ + 0.02, 1.12, 0.12, cabLen - 0.18, isTaxi ? '#fff7dc' : paint, 0.09);
+
+  // Hood detail
+  addBox(body, 0, 0.74, -half + 0.36, 1.38, 0.22, 0.56, paint, 0.09);
+
+  // Headlights & taillights
+  const headlightMat = glowMat('#fff7c2', '#ffe97d', isFestival ? 1.6 : 0.7);
+  const tailMat = glowMat('#e12d55', '#ff3b6b', isFestival ? 1.2 : 0.45);
+  for (const s of [-1, 1]) {
+    addBox(body, s * 0.54, 0.56, -half + 0.015, 0.26, 0.14, 0.08, headlightMat, 0.04);
+    addBox(body, s * 0.55, 0.52, half - 0.015, 0.24, 0.12, 0.08, tailMat, 0.04);
+    // Side mirrors
+    addBox(body, s * 0.77, 0.84, cabZ - 0.36, 0.18, 0.1, 0.18, dark, 0.04);
+    // Door handles
+    addBox(body, s * 0.78, 0.63, cabZ + 0.15, 0.05, 0.055, 0.18, '#f5dec2', 0.02);
+
+    // Spinning wheel pairs
+    for (const z of [-half + 0.42, half - 0.42]) {
+      const wg = new T.Group();
+      wg.position.set(s * 0.79, 0.3, z);
+      const tire = addMesh(wg, wheelGeo, rubber, 0, 0, 0);
+      tire.scale.set(0.22, 0.29, 0.29);
+      tire.castShadow = true;
+      const rim = addMesh(wg, wheelGeo, '#d7e3e8', s * 0.11, 0, 0);
+      rim.scale.set(0.04, 0.16, 0.16);
+      const hub = addMesh(wg, wheelGeo, dark, s * 0.132, 0, 0);
+      hub.scale.set(0.02, 0.07, 0.07);
+      root.add(wg);
+      wheels.push(wg);
+    }
   }
-  for (const parts of batches.values()) {
-    if (parts.length<3) continue;
-    const first=parts[0], batch=new T.InstancedMesh(first.geometry,first.material,parts.length);
-    batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow;
-    for (const [i,m] of parts.entries()) {m.updateMatrix();batch.setMatrixAt(i,m.matrix);}
-    group.remove(...parts);group.add(batch);
+
+  // Bumpers / grille
+  addBox(body, 0, 0.35, -half + 0.01, 0.62, 0.12, 0.05, dark, 0.025);
+  addBox(body, 0, 0.34, half - 0.01, 0.48, 0.12, 0.05, '#f9edc9', 0.02);
+
+  // Per-variant personality
+  if (isTaxi) {
+    // Taxi roof sign + side checkers
+    addBox(body, 0, roofY + 0.17, cabZ, 0.56, 0.16, 0.24, glowMat('#fff6b3', '#ffd54f', 1.1), 0.05);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        addBox(body, s * 0.775, 0.59, -0.46 + i * 0.3, 0.03, 0.1, 0.14, i % 2 ? '#233846' : '#fff8de');
+      }
+    }
+  } else if (isSport) {
+    // Racing twin white stripes & rear wing
+    for (const s of [-0.22, 0.22]) {
+      addBox(body, s, 0.86, -half + 0.34, 0.13, 0.03, 0.48, '#fff7e6');
+    }
+    for (const s of [-0.46, 0.46]) addBox(body, s, 0.8, half - 0.22, 0.09, 0.22, 0.1, dark);
+    addBox(body, 0, 0.92, half - 0.2, 1.44, 0.08, 0.22, paint, 0.03).castShadow = true;
+  } else if (isVan) {
+    // Camper roof rack & colorful luggage
+    addBox(body, 0, roofY + 0.11, 0.05, 1.04, 0.05, 1.12, '#eef2f5', 0.02);
+    addBox(body, -0.22, roofY + 0.22, 0.1, 0.44, 0.18, 0.54, '#ffb74d', 0.05);
+    addBox(body, 0.24, roofY + 0.21, -0.1, 0.4, 0.16, 0.72, '#ff7043', 0.05);
+  } else if (isPickup) {
+    // Pickup cargo bed with colorful crates
+    addBox(body, 0, 0.54, 0.58, 1.38, 0.22, 0.78, dark, 0.05);
+    addBox(body, -0.26, 0.76, 0.56, 0.48, 0.34, 0.48, '#ffca28', 0.05).castShadow = true;
+    addBox(body, 0.28, 0.72, 0.62, 0.44, 0.28, 0.44, '#66bb6a', 0.05).castShadow = true;
+  } else {
+    // Cute compact roof badge
+    addBox(body, 0, roofY + 0.09, cabZ, 0.68, 0.05, 0.52, '#fff5e4', 0.02);
   }
+
+  root.userData = { wheels, body };
+  return root;
 }
-const asphalt='#3a4b60', sidewalk='#f6d29a', chalk='#fff2ca';
-const roadHeight=.36;
-const tileTop=.24;
-const strips=new Map();
-function strip(sides,halfWidth,offset=0,start=0,end=1) {
-  const key=[...sides,halfWidth,offset,start,end].join('/');
-  if(strips.has(key)) return strips.get(key);
-  const pts=[],idx=[];
-  for(let i=0;i<=18;i++){
-    const t=start+(end-start)*i/18;
-    const [x,z]=roadPoint(sides,t), a=roadPoint(sides,Math.max(0,t-.004)), b=roadPoint(sides,Math.min(1,t+.004));
-    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
-    for(const edge of [offset-halfWidth,offset+halfWidth]) pts.push(x*U-dz/len*edge,0,z*U+dx/len*edge);
-    if(i>0){const j=i*2;idx.push(j-2,j-1,j,j,j-1,j+1);}
+
+const strips = new Map();
+function strip(sides, halfWidth, offset = 0, start = 0, end = 1) {
+  const key = [...sides, halfWidth, offset, start, end].join('/');
+  if (strips.has(key)) return strips.get(key);
+  const pts = [];
+  const idx = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = start + ((end - start) * i) / 20;
+    const [x, z] = roadPoint(sides, t);
+    const a = roadPoint(sides, Math.max(0, t - 0.004));
+    const b = roadPoint(sides, Math.min(1, t + 0.004));
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    for (const edge of [offset - halfWidth, offset + halfWidth]) {
+      pts.push(x * U - (dz / len) * edge, 0, z * U + (dx / len) * edge);
+    }
+    if (i > 0) {
+      const j = i * 2;
+      idx.push(j - 2, j - 1, j, j, j - 1, j + 1);
+    }
   }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setIndex(idx);geo.computeVertexNormals();
-  strips.set(key,geo);return geo;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  strips.set(key, geo);
+  return geo;
 }
-function road(g,sides){
-  for(const [w,y,c] of [[.98,.30,sidewalk],[.84,.318,asphalt]]){
-    const piece=mesh(g,strip(sides,w),c,0,y,0);piece.receiveShadow=true;
+
+function buildRoadSurface(g, sides, theme) {
+  const curb = addMesh(g, strip(sides, 1.0), theme.curb, 0, 0.305, 0);
+  curb.receiveShadow = true;
+  const asphalt = addMesh(g, strip(sides, 0.85), theme.street, 0, 0.322, 0);
+  asphalt.receiveShadow = true;
+
+  for (const edge of [-0.73, 0.73]) {
+    addMesh(g, strip(sides, 0.024, edge), '#f4e3be', 0, 0.328, 0);
   }
-  for(const edge of [-.72,.72]) mesh(g,strip(sides,.025,edge),'#f1dfb8',0,.325,0);
-  for(const t of [.20,.60]) mesh(g,strip(sides,.04,0,t,t+.17),chalk,0,.33,0);
-}
-function checker(g,x,y,z,w,h,d){
-  for(let i=0;i<6;i++) for(let j=0;j<2;j++)
-    box(g,x+(i-2.5)*w/6,y+(j-.5)*h/2,z,w/6,h/2,d,(i+j)%2?'#254258':'#fff4cf');
-}
-function terminal(g,t){
-  const side=t.sides[0], finish=t.kind==='finish';
-  const gate=new T.Group();g.add(gate);
-  gate.rotation.y=-side*Math.PI/2;
-  for(const s of [-1,1]){
-    box(gate,s*.97,.83,.24,.14,1.12,.18,finish?'#f4af4c':'#41b0ac',.045).castShadow=true;
-    box(gate,s*.97,.35,.24,.32,.2,.34,sidewalk,.045);
+  for (const t of [0.18, 0.56]) {
+    addMesh(g, strip(sides, 0.042, 0, t, t + 0.19), theme.dash, 0, 0.332, 0);
   }
-  box(gate,0,1.45,.24,2.13,.34,.23,finish?'#ffaa45':'#369f96',.085).castShadow=true;
-  if(finish){checker(gate,0,1.45,.364,1.92,.25,.02);checker(gate,0,1.45,.115,1.92,.25,.02);}
-  else for(const s of [-.47,0,.47]) sph(gate,s,1.45,.37,.09,.09,.045,'#caff85');
-  box(gate,0,.29,.45,1.72,.05,1.5,asphalt,.08);
-  if(finish){
-    for(let i=0;i<6;i++)for(let j=0;j<2;j++)
-      box(gate,(i-2.5)*.24,.343,-.48+j*.21,.24,.028,.21,(i+j)%2?'#203648':'#fff7dd');
-    const flag=new T.Group();
-    gate.add(flag);flag.position.set(.98,0,.27);
-    flag.rotation.y=side*Math.PI/2;
-    box(flag,0,1.05,0,.065,1.68,.065,'#765842');
-    checker(flag,-.31,1.75,0,.62,.40,.045);
+
+  // Roadside route indicator studs (lit up when connected from start)
+  const studs = [];
+  for (const t of [0.24, 0.5, 0.76]) {
+    const [rx, rz] = roadPoint(sides, t);
+    const a = roadPoint(sides, Math.max(0, t - 0.01));
+    const b = roadPoint(sides, Math.min(1, t + 0.01));
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    for (const s of [-0.91, 0.91]) {
+      const sx = rx * U - (dz / len) * s;
+      const sz = rz * U + (dx / len) * s;
+      const stud = addBox(g, sx, 0.342, sz, 0.11, 0.055, 0.11, '#7a8a8f', 0.025);
+      studs.push(stud);
+    }
+  }
+  return studs;
+}
+
+function checkerStrip(g, x, y, z, w, h, d) {
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 2; j++) {
+      addBox(
+        g,
+        x + ((i - 2.5) * w) / 6,
+        y + ((j - 0.5) * h) / 2,
+        z,
+        w / 6,
+        h / 2,
+        d,
+        (i + j) % 2 ? '#20374a' : '#fff7dc',
+      );
+    }
   }
 }
 
-function floor(group,world) {
-  const tones={city:'#a5d69c',harbor:'#8bcfd2',festival:'#c4abd2'};
-  const ground=box(group,0,-.32,0,180,.28,180,tones[world]);
-  ground.receiveShadow=true;
+function buildTerminal(g, tile, theme) {
+  const side = tile.sides[0];
+  const finish = tile.kind === 'finish';
+  const gate = new T.Group();
+  g.add(gate);
+  gate.rotation.y = (-side * Math.PI) / 2;
+
+  if (!finish) {
+    // START PLAZA & EXIT ARCHWAY: placed near the exit edge (z = -1.24) so all 5 cars park cleanly behind!
+    addBox(gate, 0, 0.295, 0.22, 1.9, 0.06, 2.35, theme.street, 0.08).receiveShadow = true;
+    addBox(gate, 0, 0.33, -1.04, 1.66, 0.02, 0.08, '#fff2ca');
+    for (const s of [-1.14, 1.14]) {
+      addBox(gate, s, 0.85, -1.22, 0.18, 1.14, 0.2, '#2ca89e', 0.05).castShadow = true;
+      addBox(gate, s, 0.36, -1.22, 0.32, 0.22, 0.34, theme.curb, 0.05);
+    }
+    const header = addBox(gate, 0, 1.48, -1.22, 2.48, 0.34, 0.26, '#26948c', 0.09);
+    header.castShadow = true;
+    // Traffic lights on start arch (turns green when complete!)
+    const lampObjs = [];
+    for (const [idx, sx] of [-0.46, 0, 0.46].entries()) {
+      const front = addSphere(
+        gate,
+        sx,
+        1.48,
+        -1.08,
+        0.1,
+        0.1,
+        0.05,
+        idx === 0 ? glowMat('#ff7043', '#ff5722', 1.2) : stdMat('#274745'),
+      );
+      const back = addSphere(
+        gate,
+        sx,
+        1.48,
+        -1.36,
+        0.1,
+        0.1,
+        0.05,
+        idx === 0 ? glowMat('#ff7043', '#ff5722', 1.2) : stdMat('#274745'),
+      );
+      lampObjs.push({ front, back });
+    }
+    return { kind: 'start', gate, lampObjs };
+  }
+
+  // FINISH ARCHWAY & VICTORY PAD
+  addBox(gate, 0, 0.295, 0.15, 1.9, 0.06, 2.2, theme.street, 0.08).receiveShadow = true;
+  // Checkered road line at center entrance
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 2; j++) {
+      addBox(
+        gate,
+        (i - 2.5) * 0.24,
+        0.335,
+        -0.55 + j * 0.22,
+        0.24,
+        0.03,
+        0.22,
+        (i + j) % 2 ? '#1e3445' : '#fff8df',
+      );
+    }
+  }
+
+  for (const s of [-1.14, 1.14]) {
+    addBox(gate, s, 0.88, -0.45, 0.18, 1.2, 0.22, '#f5a63d', 0.05).castShadow = true;
+    addBox(gate, s, 0.36, -0.45, 0.32, 0.22, 0.34, theme.curb, 0.05);
+  }
+  const arch = addBox(gate, 0, 1.54, -0.45, 2.48, 0.36, 0.26, '#ff9f38', 0.09);
+  arch.castShadow = true;
+  checkerStrip(gate, 0, 1.54, -0.31, 2.1, 0.26, 0.025);
+  checkerStrip(gate, 0, 1.54, -0.59, 2.1, 0.26, 0.025);
+
+  // Cute trophy / flag pole behind finish line
+  const flag = new T.Group();
+  flag.position.set(1.12, 0.28, 0.42);
+  flag.rotation.y = (side * Math.PI) / 2;
+  addCyl(flag, 0, 0.72, 0, 0.04, 0.045, 1.44, '#7d5b42').castShadow = true;
+  const pennant = new T.Group();
+  pennant.position.set(0, 1.24, 0);
+  checkerStrip(pennant, -0.34, 0, 0, 0.64, 0.38, 0.045);
+  flag.add(pennant);
+  gate.add(flag);
+
+  // Barrier arm that lifts when route is ready!
+  const barrierPivot = new T.Group();
+  barrierPivot.position.set(-1.05, 0.72, -0.25);
+  for (let i = 0; i < 6; i++) {
+    addBox(
+      barrierPivot,
+      0.18 + i * 0.32,
+      0,
+      0,
+      0.32,
+      0.09,
+      0.08,
+      i % 2 ? '#ffffff' : '#ef5350',
+      0.02,
+    ).castShadow = true;
+  }
+  gate.add(barrierPivot);
+
+  return { kind: 'finish', gate, flag: pennant, barrierPivot };
 }
 
 export class TrafficScene {
-  constructor(canvas,onProject) {
-    this.canvas=canvas;this.onProject=onProject;
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.65));
-    this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
-    this.renderer.toneMapping=T.ACESFilmicToneMapping;
-    this.scene=new T.Scene();this.scene.background=new T.Color('#73cbd1');
-    this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,180);
-    this.root=new T.Group();this.scene.add(this.root);lighting(this.scene);
-    this.reduced=matchMedia('(prefers-reduced-motion: reduce)');
-    new ResizeObserver(()=>this.resize()).observe(canvas);
-    this.frame=this.frame.bind(this);this.dirty=true;requestAnimationFrame(this.frame);
+  constructor(canvas, onProject) {
+    this.canvas = canvas;
+    this.onProject = onProject;
+    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.98;
+
+    this.scene = new T.Scene();
+    this.camera = new T.PerspectiveCamera(32, 1, 0.5, 220);
+    this.root = new T.Group();
+    this.fxGroup = new T.Group();
+    this.scene.add(this.root);
+    this.scene.add(this.fxGroup);
+
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    this.envCache = new Map();
+    this.bgCache = new Map();
+    this.animatedProps = [];
+    this.particles = [];
+    this.ripples = [];
+    this.routeComplete = false;
+    this.hintedId = null;
+    this.lastTime = performance.now();
+
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.frame = this.frame.bind(this);
+    requestAnimationFrame(this.frame);
   }
-  position(t) { return [(t.x-(this.level.width-1)/2)*U,(t.z-(this.level.height-1)/2)*U]; }
-  load(level) {
-    this.level=level;this.ride=null;this.tiles=new Map();
-    this.root.traverse(m=>{if(m.isInstancedMesh)m.dispose();});this.root.clear();
-    floor(this.root,level.world);
-    for(const tile of level.tiles){
-      const base=new T.Group(), turn=new T.Group(), [x,z]=this.position(tile);
-      base.position.set(x,0,z);base.add(turn);this.root.add(base);
-      const plinth=box(turn,0,.106,0,U-.065,tileTop+.085,U-.065,tile.movable?'#c5df96':'#acd29a',.115);
-      plinth.receiveShadow=true;plinth.castShadow=true;
-      const ends=tile.kind==='road'?tile.sides:[null,tile.sides[0]];
-      road(turn,ends);
-      if(tile.kind!=='road')terminal(base,tile);
-      // The tint on the rotating tile distinguishes it from the gardens and fixed approaches.
-      turn.rotation.y=-tile.initial*Math.PI/2;
-      this.tiles.set(tile.id,{turn,angle:turn.rotation.y,from:turn.rotation.y,target:turn.rotation.y,start:0});
-    }
-    this.cars=Array.from({length:level.cars},(_,i)=>{
-      const car=makeCar({length:1,color:[2,0,1,4,3][i]});car.scale.setScalar(.42);
-      this.root.add(car);this.park(car,i);return car;
+
+  position(t) {
+    return [(t.x - (this.level.width - 1) / 2) * U, (t.z - (this.level.height - 1) / 2) * U];
+  }
+
+  load(level, route = []) {
+    this.level = level;
+    this.ride = null;
+    this.tiles = new Map();
+    this.terminals = [];
+    this.particles = [];
+    this.ripples = [];
+    this.fxGroup.clear();
+    this.root.traverse((m) => {
+      if (m.isInstancedMesh) m.dispose();
     });
+    this.root.clear();
+
+    // Clear previous lights from scene (keep root & fxGroup)
+    for (const child of [...this.scene.children]) {
+      if (child !== this.root && child !== this.fxGroup) this.scene.remove(child);
+    }
+
+    const worldKey = level.world || 'city';
+    const theme = WORLDS[worldKey] || WORLDS.city;
+    if (!this.envCache.has(worldKey)) this.envCache.set(worldKey, makeSkyEnvironment(this.renderer, worldKey));
+    if (!this.bgCache.has(worldKey)) this.bgCache.set(worldKey, makeSkyBackdrop(worldKey));
+    this.scene.environment = this.envCache.get(worldKey);
+    this.scene.background = this.bgCache.get(worldKey);
+    this.scene.fog = new T.Fog(theme.fogColor, 34, 92);
+
+    setupLighting(this.scene, worldKey);
+    this.animatedProps = buildWorldDiorama(this.root, level, (t) => this.position(t));
+
+    const isFestival = worldKey === 'festival';
+
+    for (const tile of level.tiles) {
+      const base = new T.Group();
+      const turn = new T.Group();
+      const [x, z] = this.position(tile);
+      base.position.set(x, 0, z);
+      base.add(turn);
+      this.root.add(base);
+
+      // Chunky diorama block base
+      const skirt = addBox(turn, 0, 0.06, 0, U - 0.08, 0.18, U - 0.08, theme.tileSkirt, 0.09);
+      skirt.receiveShadow = true;
+      skirt.castShadow = true;
+
+      if (tile.movable) {
+        // Warm turntable rim for movable tiles
+        const rim = addBox(turn, 0, 0.145, 0, U - 0.14, 0.16, U - 0.14, theme.turntableRim, 0.12);
+        rim.receiveShadow = true;
+        rim.castShadow = true;
+        const pad = addBox(turn, 0, 0.185, 0, U - 0.3, 0.14, U - 0.3, theme.tileMovable, 0.1);
+        pad.receiveShadow = true;
+        // Tactile corner pegs on movable tiles
+        for (const sx of [-1.18, 1.18]) {
+          for (const sz of [-1.18, 1.18]) {
+            addSphere(turn, sx, 0.25, sz, 0.055, 0.035, 0.055, theme.accent);
+          }
+        }
+      } else {
+        const pad = addBox(turn, 0, 0.165, 0, U - 0.1, 0.16, U - 0.1, theme.tileFixed, 0.1);
+        pad.receiveShadow = true;
+      }
+
+      const ends = tile.kind === 'road' ? tile.sides : [null, tile.sides[0]];
+      const studs = buildRoadSurface(turn, ends, theme);
+
+      let term = null;
+      if (tile.kind !== 'road') {
+        term = buildTerminal(base, tile, theme);
+        this.terminals.push(term);
+      }
+
+      // 3D subtle hint ring (only visible when this tile is guided/hinted)
+      const hintRing = new T.Mesh(
+        ringGeo,
+        new T.MeshBasicMaterial({ color: '#ffe55c', transparent: true, opacity: 0 }),
+      );
+      hintRing.position.set(0, 0.355, 0);
+      hintRing.scale.setScalar(1.08);
+      base.add(hintRing);
+
+      turn.rotation.y = (-tile.initial * Math.PI) / 2;
+      this.tiles.set(tile.id, {
+        base,
+        turn,
+        studs,
+        hintRing,
+        from: turn.rotation.y,
+        target: turn.rotation.y,
+        start: 0,
+      });
+    }
+
+    const carScale = level.cars >= 4 ? 0.37 : 0.4;
+    this.cars = Array.from({ length: level.cars }, (_, i) => {
+      const car = makeCar(i, isFestival);
+      car.scale.setScalar(carScale);
+      this.root.add(car);
+      this.park(car, i, level.cars);
+      return car;
+    });
+
+    this.updateRoute(route, false);
     this.resize();
   }
-  park(car,i){
-    const start=this.level.tiles[0],[x,z]=this.position(start),[dx,dz]=steps[start.sides[0]];
-    const sideways=i===0?0:((i%2===1?-1:1)*.49),back=i===0?-.49:.32+Math.floor((i-1)/2)*.75;
-    car.position.set(x-dx*back-dz*sideways,roadHeight,z-dz*back+dx*sideways);
-    car.rotation.y=Math.atan2(-dx,-dz);
-  }
-  rotate(id,count){
-    const t=this.tiles.get(id);t.from=t.turn.rotation.y;t.target=-count*Math.PI/2;t.start=performance.now();
-    this.dirty=true;
-  }
-  resize() {
-    if(!this.level)return;
-    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h)return;
-    this.renderer.setSize(w,h,false);
-    const cam=this.camera,aspect=w/h;
-    const margin=w<700?8:18, top=Math.max(h<450?51:65,document.querySelector('header').getBoundingClientRect().bottom+4), bottom=h<450?5:12;
-    const availableW=w-margin*2, availableH=h-top-bottom;
-    // Fit only playable tiles. Choose the view that uses the most screen space.
-    const corners=[];
-    for(const t of this.level.tiles){
-      const [x,z]=this.position(t);
-      for(const dx of [-U/2,U/2])for(const dz of [-U/2,U/2])
-        corners.push(new T.Vector3(x+dx,.28,z+dz));
-      if(t.kind==='finish')corners.push(new T.Vector3(x,2.1,z));
-    }
-    cam.left=-1;cam.right=1;cam.top=1;cam.bottom=-1;cam.updateProjectionMatrix();
-    let best;
-    const swap=this.level.width>this.level.height;
-    const across=(aspect>=1)!==swap;
-    for(const delta of [-.14,.14,-.07,.07]){
-      let angle=(across?Math.PI/2:0)+delta;
-      const a=this.level.tiles[0],b=this.level.tiles.at(-1),dx=b.x-a.x,dz=b.z-a.z;
-      if(aspect>=1 ? dx*Math.cos(angle)-dz*Math.sin(angle)<0 : dx*Math.sin(angle)+dz*Math.cos(angle)>0)angle+=Math.PI;
-      cam.position.set(Math.sin(angle)*13,25,Math.cos(angle)*13);cam.lookAt(0,0,0);cam.updateMatrixWorld();
-      const p=corners.map(v=>v.clone().project(cam));
-      const xx=p.map(v=>v.x),yy=p.map(v=>v.y);
-      const left=Math.min(...xx),right=Math.max(...xx),down=Math.min(...yy),up=Math.max(...yy);
-      const scale=Math.min(availableW/(right-left),availableH/(up-down));
-      if(!best || scale>best.scale)best={angle,scale,cx:(left+right)/2,cy:(up+down)/2};
-    }
-    cam.position.set(Math.sin(best.angle)*13,25,Math.cos(best.angle)*13);cam.lookAt(0,0,0);cam.updateMatrixWorld();
-    const span=h/(2*best.scale), cy=best.cy+(top-bottom)/(2*best.scale);
-    cam.left=best.cx-span*aspect;cam.right=best.cx+span*aspect;
-    cam.top=cy+span;cam.bottom=cy-span;cam.updateProjectionMatrix();
-    const px=(x,y,z)=>{const v=new T.Vector3(x,y,z).project(cam);return [(v.x+1)*w/2,(1-v.y)*h/2];};
-    this.onProject(this.level.tiles.map(tile=>{
-      const [x,z]=this.position(tile),r=U*.49;
-      return {id:tile.id,points:[[-r,-r],[r,-r],[r,r],[-r,r]].map(([a,b])=>px(x+a,.34,z+b)), center:px(x,.34,z)};
-    }));
-    this.dirty=true;
-  }
-  drive(route,arrive,done){
-    const track=makeTrack(route);
-    this.ride={track,length:track.at(-1).d,start:performance.now()+240,arrive,done,arrived:0,parked:this.cars.map(c=>c.position.clone())};
-  }
-  frame(now){
-    requestAnimationFrame(this.frame);
-    if(!this.level)return;
-    for(const t of this.tiles.values()){
-      if(t.turn.rotation.y===t.target)continue;
-      const f=this.reduced.matches?1:Math.min(1,(now-t.start)/210);
-      t.turn.rotation.y=f===1?t.target:t.from+(t.target-t.from)*easing(f);
-      t.turn.position.y=.12*Math.sin(f*Math.PI);this.dirty=true;
-    }
-    if(this.ride){
-      const {track,length,start,parked}=this.ride, fast=this.reduced.matches;
-      for(const [i,car] of this.cars.entries()){
-        const travel=(now-start)/1000*(fast?7:1.55)-i*.61;
-        if(travel<0 || !car.visible)continue;
-        if(travel>=length){car.visible=false;this.ride.arrive(++this.ride.arrived);continue;}
-        const pos=sampleTrack(track,travel), [x,z]=this.position(pos), [sx,sz]=this.position(track[0]);
-        const merge=Math.max(0,1-travel/.35);
-        car.position.set(x+(parked[i].x-sx)*merge,roadHeight,z+(parked[i].z-sz)*merge);
-        car.rotation.y=pos.angle;
+
+  park(car, i, total) {
+    const start = this.level.tiles[0];
+    const [x, z] = this.position(start);
+    const [dx, dz] = steps[start.sides[0]];
+    let sideways = 0;
+    let back = 0;
+
+    if (total <= 3) {
+      sideways = i === 0 ? 0 : i === 1 ? -0.45 : 0.45;
+      back = i === 0 ? -0.24 : 0.66;
+    } else if (total === 4) {
+      sideways = i % 2 === 0 ? -0.44 : 0.44;
+      back = i < 2 ? -0.28 : 0.64;
+    } else {
+      if (i === 0) {
+        sideways = 0;
+        back = -0.46;
+      } else if (i < 3) {
+        sideways = i === 1 ? -0.42 : 0.42;
+        back = 0.32;
+      } else {
+        sideways = i === 3 ? -0.42 : 0.42;
+        back = 1.1;
       }
-      this.dirty=true;
-      if(this.ride.arrived===this.cars.length){const finish=this.ride.done;this.ride=null;finish();}
     }
-    if(this.dirty){this.renderer.render(this.scene,this.camera);this.dirty=false;}
+
+    car.position.set(x - dx * back - dz * sideways, roadHeight, z - dz * back + dx * sideways);
+    car.rotation.y = Math.atan2(-dx, -dz);
+    car.userData.prevAngle = car.rotation.y;
+  }
+
+  setHint(id) {
+    this.hintedId = id;
+    if (!this.tiles) return;
+    for (const [tid, t] of this.tiles.entries()) {
+      t.hintRing.material.opacity = tid === id ? 0.85 : 0;
+    }
+  }
+
+  updateRoute(route = [], complete = false) {
+    this.routeComplete = complete;
+    const connected = new Set(route.map((r) => r.id));
+    if (this.tiles) {
+      for (const [id, t] of this.tiles.entries()) {
+        const active = connected.has(id);
+        const mat = active
+          ? glowMat(complete ? '#6effa0' : '#ffe47a', complete ? '#2be370' : '#ffbe3d', complete ? 1.4 : 0.85)
+          : stdMat('#6c7f87');
+        for (const stud of t.studs) stud.material = mat;
+      }
+    }
+    for (const term of this.terminals || []) {
+      if (term.kind === 'start') {
+        const colors = complete
+          ? [stdMat('#274745'), stdMat('#274745'), glowMat('#8eff8a', '#2ef058', 1.7)]
+          : [glowMat('#ff7854', '#ff5722', 1.2), stdMat('#274745'), stdMat('#274745')];
+        term.lampObjs.forEach((pair, idx) => {
+          const mat = colors[idx % 3];
+          pair.front.material = mat;
+          pair.back.material = mat;
+        });
+      }
+    }
+  }
+
+  tapPulse(id) {
+    const t = this.tiles?.get(id);
+    if (!t) return;
+    const m = new T.Mesh(
+      ringGeo,
+      new T.MeshBasicMaterial({ color: '#fff4a8', transparent: true, opacity: 0.9, depthWrite: false }),
+    );
+    m.position.set(t.base.position.x, 0.37, t.base.position.z);
+    m.scale.setScalar(0.55);
+    this.fxGroup.add(m);
+    this.ripples.push({ mesh: m, age: 0, dur: 0.38 });
+  }
+
+  rotate(id, count) {
+    const t = this.tiles.get(id);
+    t.from = t.turn.rotation.y;
+    t.target = (-count * Math.PI) / 2;
+    t.start = performance.now();
+    this.tapPulse(id);
+  }
+
+  spawnConfetti(x, y, z, count = 26) {
+    const palette = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff99c8'];
+    for (let i = 0; i < count; i++) {
+      const m = new T.Mesh(confettiGeo, stdMat(palette[i % palette.length], 0.4));
+      m.position.set(x + (Math.random() - 0.5) * 0.8, y + 0.5, z + (Math.random() - 0.5) * 0.8);
+      this.fxGroup.add(m);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.6 + Math.random() * 2.8;
+      this.particles.push({
+        mesh: m,
+        vx: Math.cos(ang) * spd,
+        vy: 3.4 + Math.random() * 3.2,
+        vz: Math.sin(ang) * spd,
+        vrx: (Math.random() - 0.5) * 10,
+        vry: (Math.random() - 0.5) * 10,
+        gravity: 8.5,
+        age: 0,
+        life: 1.5 + Math.random() * 0.6,
+      });
+    }
+  }
+
+  spawnPuff(x, y, z) {
+    if (this.particles.length > 75) return;
+    const m = new T.Mesh(
+      puffGeo,
+      new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false }),
+    );
+    m.position.set(x, y, z);
+    m.scale.setScalar(0.08);
+    this.fxGroup.add(m);
+    this.particles.push({
+      mesh: m,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: 0.55 + Math.random() * 0.35,
+      vz: (Math.random() - 0.5) * 0.3,
+      vrx: 0,
+      vry: 0,
+      gravity: -0.2,
+      puff: true,
+      age: 0,
+      life: 0.48,
+    });
+  }
+
+  resize() {
+    if (!this.level) return;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+
+    const cam = this.camera;
+    const aspect = w / h;
+    cam.aspect = aspect;
+    cam.updateProjectionMatrix();
+
+    const headerEl = document.querySelector('header');
+    const headerBot = headerEl ? headerEl.getBoundingClientRect().bottom : 58;
+    const margin = w < 700 ? 10 : 20;
+    const top = Math.max(h < 450 ? 54 : 68, headerBot + 8);
+    const bottom = h < 450 ? 8 : 16;
+
+    const availLeft = -1 + (2 * margin) / w;
+    const availRight = 1 - (2 * margin) / w;
+    const availTop = 1 - (2 * top) / h;
+    const availBot = -1 + (2 * bottom) / h;
+    const ndcX0 = (availLeft + availRight) / 2;
+    const ndcY0 = (availTop + availBot) / 2;
+    const halfW = (availRight - availLeft) / 2;
+    const halfH = (availTop - availBot) / 2;
+
+    const corners = [];
+    for (const t of this.level.tiles) {
+      const [x, z] = this.position(t);
+      const r = U * 0.51;
+      for (const dx of [-r, r]) {
+        for (const dz of [-r, r]) {
+          corners.push(new T.Vector3(x + dx, 0.04, z + dz));
+          corners.push(new T.Vector3(x + dx, 0.38, z + dz));
+        }
+      }
+      if (t.kind === 'finish' || t.kind === 'start') {
+        corners.push(new T.Vector3(x, 1.9, z));
+      }
+    }
+
+    const boxCenter = new T.Vector3();
+    for (const c of corners) boxCenter.add(c);
+    boxCenter.divideScalar(corners.length || 1);
+    boxCenter.y = 0.35;
+
+    const swap = this.level.width > this.level.height;
+    const across = (aspect >= 1) !== swap;
+    const tanHalfFov = Math.tan(T.MathUtils.degToRad(cam.fov / 2));
+
+    let best = null;
+    for (const delta of [-0.14, 0.14, -0.07, 0.07]) {
+      let angle = (across ? Math.PI / 2 : 0) + delta;
+      const a = this.level.tiles[0];
+      const b = this.level.tiles.at(-1);
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      if (
+        aspect >= 1
+          ? dx * Math.cos(angle) - dz * Math.sin(angle) < 0
+          : dx * Math.sin(angle) + dz * Math.cos(angle) > 0
+      ) {
+        angle += Math.PI;
+      }
+
+      const dir = new T.Vector3(Math.sin(angle) * 0.64, 1.0, Math.cos(angle) * 0.64).normalize();
+      const forward = dir.clone().negate();
+      const right = new T.Vector3().crossVectors(forward, new T.Vector3(0, 1, 0)).normalize();
+      const camUp = new T.Vector3().crossVectors(right, forward).normalize();
+
+      const evalDist = (dist) => {
+        let target = boxCenter.clone();
+        let bounds;
+        for (let iter = 0; iter < 3; iter++) {
+          cam.position.copy(target).addScaledVector(dir, dist);
+          cam.lookAt(target);
+          cam.updateMatrixWorld();
+          let minX = Infinity,
+            maxX = -Infinity,
+            minY = Infinity,
+            maxY = -Infinity;
+          for (const c of corners) {
+            const p = c.clone().project(cam);
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+          }
+          bounds = { minX, maxX, minY, maxY };
+          const errX = (minX + maxX) / 2 - ndcX0;
+          const errY = (minY + maxY) / 2 - ndcY0;
+          target.addScaledVector(right, errX * dist * tanHalfFov * aspect);
+          target.addScaledVector(camUp, errY * dist * tanHalfFov);
+        }
+        cam.position.copy(target).addScaledVector(dir, dist);
+        cam.lookAt(target);
+        cam.updateMatrixWorld();
+        let minX = Infinity,
+          maxX = -Infinity,
+          minY = Infinity,
+          maxY = -Infinity;
+        for (const c of corners) {
+          const p = c.clone().project(cam);
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const fits =
+          maxX - minX <= halfW * 2 &&
+          maxY - minY <= halfH * 2 &&
+          minX >= availLeft &&
+          maxX <= availRight &&
+          minY >= availBot &&
+          maxY <= availTop;
+        return { fits, target, span: Math.max((maxX - minX) / (halfW * 2), (maxY - minY) / (halfH * 2)) };
+      };
+
+      let lo = 6;
+      let hi = 110;
+      for (let i = 0; i < 22; i++) {
+        const mid = (lo + hi) / 2;
+        if (evalDist(mid).fits) hi = mid;
+        else lo = mid;
+      }
+      const dist = hi * 1.035;
+      const res = evalDist(dist);
+      if (!best || dist < best.dist) {
+        best = { dist, dir, target: res.target };
+      }
+    }
+
+    cam.position.copy(best.target).addScaledVector(best.dir, best.dist);
+    cam.lookAt(best.target);
+    cam.updateMatrixWorld();
+
+    const px = (x, y, z) => {
+      const v = new T.Vector3(x, y, z).project(cam);
+      return [((v.x + 1) * w) / 2, ((1 - v.y) * h) / 2];
+    };
+    this.onProject(
+      this.level.tiles.map((tile) => {
+        const [x, z] = this.position(tile);
+        const r = U * 0.49;
+        return {
+          id: tile.id,
+          points: [
+            [-r, -r],
+            [r, -r],
+            [r, r],
+            [-r, r],
+          ].map(([a, b]) => px(x + a, 0.34, z + b)),
+          center: px(x, 0.34, z),
+        };
+      }),
+    );
+  }
+
+  drive(route, arrive, done) {
+    const track = makeTrack(route);
+    this.ride = {
+      track,
+      length: track.at(-1).d,
+      start: performance.now() + 260,
+      arrive,
+      done,
+      arrived: 0,
+      parked: this.cars.map((c) => c.position.clone()),
+      puffTimers: this.cars.map(() => 0),
+    };
+  }
+
+  frame(now) {
+    requestAnimationFrame(this.frame);
+    if (!this.level) return;
+
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+    const tSec = now / 1000;
+    const reduced = this.reduced.matches;
+
+    // Animated world props (boats, lighthouse beam, lanterns, water foam)
+    if (!reduced) {
+      for (const fn of this.animatedProps) fn(tSec);
+    }
+
+    // Hint ring gentle pulse & finish barrier lift
+    if (this.hintedId && this.tiles?.has(this.hintedId)) {
+      const hr = this.tiles.get(this.hintedId).hintRing;
+      const pulse = 0.5 + 0.5 * Math.sin(tSec * 5.2);
+      hr.material.opacity = 0.45 + pulse * 0.45;
+      hr.scale.setScalar(1.03 + pulse * 0.08);
+    }
+
+    for (const term of this.terminals || []) {
+      if (term.kind === 'finish') {
+        if (term.flag && !reduced) {
+          term.flag.rotation.y = Math.sin(tSec * 4.2) * 0.16;
+        }
+        if (term.barrierPivot) {
+          const targetRot = this.routeComplete ? 1.15 : 0;
+          term.barrierPivot.rotation.z += (targetRot - term.barrierPivot.rotation.z) * Math.min(1, dt * 10);
+        }
+      }
+    }
+
+    // Tile rotation spring
+    for (const t of this.tiles.values()) {
+      if (t.turn.rotation.y === t.target && t.turn.position.y === 0) continue;
+      const f = reduced ? 1 : Math.min(1, (now - t.start) / 230);
+      t.turn.rotation.y = f === 1 ? t.target : t.from + (t.target - t.from) * easingOutBack(f);
+      t.turn.position.y = f === 1 ? 0 : 0.18 * Math.sin(f * Math.PI);
+    }
+
+    // Tap ripples
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i];
+      r.age += dt;
+      const p = Math.min(1, r.age / r.dur);
+      r.mesh.scale.setScalar(0.55 + p * 0.9);
+      r.mesh.material.opacity = 0.9 * (1 - p);
+      if (p >= 1) {
+        this.fxGroup.remove(r.mesh);
+        r.mesh.material.dispose();
+        this.ripples.splice(i, 1);
+      }
+    }
+
+    // Particles (exhaust puffs & confetti)
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.age += dt;
+      if (p.age >= p.life) {
+        this.fxGroup.remove(p.mesh);
+        if (p.puff) p.mesh.material.dispose();
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vy -= p.gravity * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.rotation.x += p.vrx * dt;
+      p.mesh.rotation.y += p.vry * dt;
+      if (p.puff) {
+        const k = p.age / p.life;
+        p.mesh.scale.setScalar(0.08 + k * 0.14);
+        p.mesh.material.opacity = 0.52 * (1 - k);
+      }
+    }
+
+    // Convoy driving animation
+    if (this.ride) {
+      const { track, length, start, parked, puffTimers } = this.ride;
+      const speed = reduced ? 7 : 1.65;
+      for (const [i, car] of this.cars.entries()) {
+        const travel = (now - start) / 1000 * speed - i * 0.62;
+        if (travel < 0 || !car.visible) continue;
+        if (travel >= length) {
+          car.visible = false;
+          this.ride.arrive(++this.ride.arrived);
+          if (this.ride.arrived === 1 || this.ride.arrived === this.cars.length) {
+            const endTile = this.level.tiles.at(-1);
+            const [fx, fz] = this.position(endTile);
+            this.spawnConfetti(fx, 0.85, fz, this.ride.arrived === this.cars.length ? 36 : 16);
+          }
+          continue;
+        }
+        const pos = sampleTrack(track, travel);
+        const [x, z] = this.position(pos);
+        const [sx, sz] = this.position(track[0]);
+        const merge = Math.max(0, 1 - travel / 0.35);
+        car.position.set(x + (parked[i].x - sx) * merge, roadHeight, z + (parked[i].z - sz) * merge);
+
+        // Smooth angular turn + gentle lean + wheel spin
+        let dAng = pos.angle - (car.userData.prevAngle ?? pos.angle);
+        while (dAng > Math.PI) dAng -= Math.PI * 2;
+        while (dAng < -Math.PI) dAng += Math.PI * 2;
+        car.rotation.y = pos.angle;
+        car.userData.prevAngle = pos.angle;
+
+        if (!reduced && car.userData.body) {
+          car.userData.body.position.y = Math.abs(Math.sin(travel * 14)) * 0.028;
+          const targetRoll = Math.max(-0.14, Math.min(0.14, dAng * 2.2));
+          car.userData.body.rotation.z += (targetRoll - car.userData.body.rotation.z) * Math.min(1, dt * 12);
+        }
+        for (const w of car.userData.wheels || []) {
+          w.rotation.x -= speed * dt * 8.5;
+        }
+
+        if (!reduced && now - puffTimers[i] > 170) {
+          puffTimers[i] = now;
+          const bx = car.position.x + Math.sin(pos.angle) * 0.45;
+          const bz = car.position.z + Math.cos(pos.angle) * 0.45;
+          this.spawnPuff(bx, roadHeight + 0.16, bz);
+        }
+      }
+      if (this.ride.arrived === this.cars.length) {
+        const finish = this.ride.done;
+        this.ride = null;
+        finish();
+      }
+    } else if (!reduced) {
+      // Tiny cheerful idle bob for parked cars before launch
+      for (const [i, car] of this.cars.entries()) {
+        if (car.visible && car.userData.body) {
+          car.userData.body.position.y = Math.sin(tSec * 4.5 + i * 1.1) * 0.012;
+        }
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
   }
 }
