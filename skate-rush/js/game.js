@@ -1,4 +1,4 @@
-import * as T from '../vendor/three/three.module.min.js?v=264cde13';
+import * as T from '../vendor/three/three.module.min.js?v=60cc8531';
 import {
   TRACKS,
   BOARDS,
@@ -12,11 +12,11 @@ import {
   loadProfile,
   saveProfile,
   computePlayerStats,
-} from './data.js?v=264cde13';
-import { SoundEngine } from './audio.js?v=264cde13';
-import { TrackSpline } from './track.js?v=264cde13';
-import { buildWorld } from './world.js?v=264cde13';
-import { createSkaterModel } from './skater.js?v=264cde13';
+} from './data.js?v=60cc8531';
+import { SoundEngine } from './audio.js?v=60cc8531';
+import { TrackSpline } from './track.js?v=60cc8531';
+import { buildWorld } from './world.js?v=60cc8531';
+import { createSkaterModel } from './skater.js?v=60cc8531';
 
 const $ = (id) => document.getElementById(id);
 
@@ -65,25 +65,30 @@ let activeGarageTab = 'upgrades';
 const tmpV1 = new T.Vector3();
 const tmpV2 = new T.Vector3();
 const tmpV3 = new T.Vector3();
+const UP_AXIS = new T.Vector3(0, 1, 0);
 const tmpMat = new T.Matrix4();
 const tmpQuat = new T.Quaternion();
 const camPos = new T.Vector3();
 const camLook = new T.Vector3();
 
-// Input state (Keyboard + iPad Touch Drag + Touch Buttons)
+// Input state (Keyboard + Wide Kid-Friendly Steering Slider + Canvas Drag + Multi-Touch Buttons)
 const keys = {};
 const touch = {
   dragging: false,
   pointerId: null,
   lastX: 0,
   steerInput: 0,
+  sliderActive: false,
+  sliderPointerId: null,
+  sliderVal: 0,
   drift: false,
   nitro: false,
+  nitroBurst: 0,
   jump: false,
   jumpJustPressed: false,
 };
 
-const TRICK_NAMES = ['КИКФЛИП 360°!', 'ТУРБО-СПИН!', 'СУПЕР-ГРЭБ!', 'МЕГА-ФЛИП!'];
+const TRICK_NAMES = ['СУПЕР-ПРЫЖОК!', 'КРУТОЙ ТРЮК!', 'МЕГА-ФЛИП!', 'УРА! ТРЮК!'];
 
 function showCallout(text, kind = '') {
   const el = $('callout');
@@ -152,7 +157,7 @@ function setupTrackScene(trackId) {
   clearScene();
   const trackCfg = TRACKS.find((t) => t.id === trackId) || TRACKS[0];
   spline = new TrackSpline(trackCfg);
-  world = buildWorld(scene, spline);
+  world = buildWorld(scene, spline, renderer);
   fxGroup = new T.Group();
   scene.add(fxGroup);
 
@@ -170,12 +175,14 @@ function setupTrackScene(trackId) {
     s: 4,
     x: 0,
     vx: 0,
+    heading: 0,
     y: 0,
     vy: 0,
     speed: 0,
     lean: 0,
     tuck: 0,
     drift: 0,
+    pushAmt: 0,
     nitro: 0.4,
     nitroActive: false,
     grounded: true,
@@ -200,14 +207,16 @@ function setupTrackScene(trackId) {
 
   // Spawn 7 competitive AI rivals across the wide 5-lane starting grid!
   const gridSlots = [
-    [-5.8, 10],
-    [5.8, 10],
-    [-3.2, 16],
-    [3.2, 16],
-    [-7.2, 22],
+    [-6.2, 10],
+    [6.2, 10],
+    [-3.4, 16],
+    [3.4, 16],
+    [-8.0, 22],
     [0, 22],
-    [7.2, 22],
+    [8.0, 22],
   ];
+  const rivalPants = ['#1e293b', '#334155', '#1d3557', '#27272a', '#263850'];
+  const rivalShoes = ['#111827', '#ef4444', '#0284c7', '#16a34a', '#7c3aed'];
   const startIdx = Math.floor(Math.random() * RIVAL_ROSTER.length);
   rivals = gridSlots.map(([gx, gs], idx) => {
     const rSpec = RIVAL_ROSTER[(startIdx + idx) % RIVAL_ROSTER.length];
@@ -221,13 +230,16 @@ function setupTrackScene(trackId) {
     };
     const rOutfit = {
       hoodie: rSpec.hoodie,
-      pants: '#1e293b',
+      pants: rivalPants[idx % rivalPants.length],
       helmet: rSpec.helmet,
       visor: '#0f172a',
       accent: '#ffffff',
       hair: rSpec.hair || '#261b16',
-      headgear: rSpec.headgear || 'cap',
-      shortSleeves: idx % 3 === 0,
+      headgear: rSpec.headgear || (idx % 4 === 0 ? 'hair' : idx % 4 === 1 ? 'cap' : idx % 4 === 2 ? 'beanie' : 'openHelmet'),
+      shortSleeves: idx % 2 === 0,
+      shorts: idx % 3 === 1,
+      shoeColor: rivalShoes[idx % rivalShoes.length],
+      number: String((idx + 1) * 11).slice(0, 2),
     };
     const m = createSkaterModel(rBoard, rOutfit);
     scene.add(m.root);
@@ -238,9 +250,11 @@ function setupTrackScene(trackId) {
       s: gs,
       x: gx,
       vx: 0,
+      heading: 0,
       y: 0,
       vy: 0,
       speed: 0,
+      pushAmt: 0,
       targetX: gx,
       laneTimer: 1 + Math.random() * 2,
       lean: 0,
@@ -265,6 +279,10 @@ function syncActorTransform(actor, dt, timeSec) {
   actor.model.root.position.copy(tmpV1);
   tmpMat.copy(spline.frameMatrix(actor.s));
   actor.model.root.quaternion.setFromRotationMatrix(tmpMat);
+  if (actor.heading) {
+    tmpQuat.setFromAxisAngle(UP_AXIS, -actor.heading);
+    actor.model.root.quaternion.multiply(tmpQuat);
+  }
 
   if (actor.wipeout > 0) {
     actor.model.setRagdoll(actor.wipeout);
@@ -280,6 +298,7 @@ function syncActorTransform(actor, dt, timeSec) {
       kickflip: actor.kickflip || 0,
       speed: actor.speed || 0,
       height: actor.y || 0,
+      pushAmt: actor.pushAmt || 0,
       time: timeSec,
       dt,
     });
@@ -310,14 +329,54 @@ function updateTrafficPositions(dt) {
   }
 }
 
+function updateSliderVisual(val) {
+  const slider = $('steer-slider');
+  const thumb = $('steer-thumb');
+  const fill = $('steer-fill');
+  if (!slider || !thumb || !fill) return;
+  const v = Math.max(-1, Math.min(1, val));
+  const span = 38;
+  thumb.style.left = `${(50 + v * span).toFixed(1)}%`;
+  if (v >= 0) {
+    fill.style.left = '50%';
+    fill.style.width = `${(v * span).toFixed(1)}%`;
+  } else {
+    fill.style.left = `${(50 + v * span).toFixed(1)}%`;
+    fill.style.width = `${(-v * span).toFixed(1)}%`;
+  }
+  slider.classList.toggle('active', touch.sliderActive);
+  slider.classList.toggle('steer-left', v < -0.1);
+  slider.classList.toggle('steer-right', v > 0.1);
+  slider.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+}
+
+function resetTouchInputs() {
+  touch.dragging = false;
+  touch.pointerId = null;
+  touch.steerInput = 0;
+  touch.sliderActive = false;
+  touch.sliderPointerId = null;
+  touch.sliderVal = 0;
+  touch.drift = false;
+  touch.nitro = false;
+  touch.nitroBurst = 0;
+  touch.jump = false;
+  touch.jumpJustPressed = false;
+  updateSliderVisual(0);
+  for (const id of ['btn-drift', 'btn-jump', 'btn-nitro']) {
+    $(id)?.classList.remove('pressed');
+  }
+}
+
 // --- RACE FLOW ---
 function startRace() {
   audio.unlock();
+  resetTouchInputs();
   hideDialogs();
   setupTrackScene(profile.selectedTrack);
   state = 'countdown';
   raceTime = 0;
-  countdownVal = 2.6;
+  countdownVal = 2.2;
   countdownStep = 4;
   hitStop = 0;
   camShake = 0;
@@ -325,10 +384,10 @@ function startRace() {
   $('menu-screen').classList.add('hidden');
   $('race-hud').classList.remove('hidden');
   $('race-bottom').classList.remove('hidden');
-  $('hud-track-name').textContent = spline.config.name;
   $('hud-coins').textContent = '0';
-  $('hud-time').textContent = '00:00.0';
   $('hud-combo').textContent = '';
+  $('hud-progress-fill').style.width = '0%';
+  if ($('hud-skater-pin')) $('hud-skater-pin').style.left = '0%';
 
   // Initialize camera smoothly behind player
   const fr = spline.sample(player.s);
@@ -338,19 +397,20 @@ function startRace() {
 
 function triggerWipeout(actor, isPlayer = false) {
   if (actor.wipeout > 0 || actor.invuln > 0) return;
-  actor.wipeout = 1.05;
-  actor.speed = Math.max(10, actor.speed * 0.25);
+  actor.wipeout = isPlayer ? 0.72 : 0.95;
+  actor.speed = Math.max(12, actor.speed * 0.35);
   actor.y = Math.max(actor.y, 0.3);
-  actor.vy = 5.5;
-  spawnBurst(actor.worldPos, '#ff5c7c', 18, 12, true);
+  actor.vy = 5.2;
+  spawnBurst(actor.worldPos, '#ff5c7c', 16, 11, true);
   spawnBurst(actor.worldPos, '#ffffff', 8, 7, false);
   if (isPlayer) {
-    hitStop = 0.11;
-    camShake = 0.95;
+    hitStop = 0.08;
+    camShake = 0.75;
     player.nitroActive = false;
+    touch.nitroBurst = 0;
     player.trickCount = 0;
     audio.playCrash();
-    showCallout('💥 ВАЙПАУТ!', 'danger');
+    showCallout('💥 ОЙ! ВПЕРЁД!', 'danger');
   }
 }
 
@@ -365,7 +425,7 @@ function updatePlayer(dt, timeSec) {
     if (p.coinComboTimer <= 0) p.coinCombo = 0;
   }
 
-  // Handle active wipeout recovery
+  // Handle active wipeout recovery (quick, forgiving bounce-back for 4-5yo kids!)
   if (p.wipeout > 0) {
     p.wipeout -= dt;
     p.s += p.speed * dt;
@@ -373,35 +433,46 @@ function updatePlayer(dt, timeSec) {
     p.vy -= 26 * dt;
     if (p.wipeout <= 0) {
       p.wipeout = 0;
-      p.invuln = 1.6;
+      p.invuln = 2.0;
       p.y = 0;
       p.vy = 0;
-      p.speed = Math.max(24, st.maxSpeed * 0.55);
+      p.heading = 0;
+      p.vx = 0;
+      p.speed = Math.max(26, st.maxSpeed * 0.6);
       p.x = Math.max(-spline.halfWidth + 2, Math.min(spline.halfWidth - 2, p.x));
     }
     syncActorTransform(p, dt, timeSec);
     return;
   }
 
-  // Gather steer input from keyboard + iPad touch drag
-  let steer = 0;
+  // Smooth spring-return of center slider when released
+  if (!touch.sliderActive && touch.sliderVal !== 0) {
+    touch.sliderVal *= Math.max(0, 1 - dt * 12);
+    if (Math.abs(touch.sliderVal) < 0.015) touch.sliderVal = 0;
+  }
+
+  // Gather steer input from smooth center slider + keyboard + canvas drag
+  let steer = touch.sliderVal;
   if (keys.ArrowLeft || keys.KeyA) steer -= 1;
   if (keys.ArrowRight || keys.KeyD) steer += 1;
   if (touch.dragging) {
-    steer += Math.max(-1.35, Math.min(1.35, touch.steerInput));
+    steer += Math.max(-1.25, Math.min(1.25, touch.steerInput));
     touch.steerInput *= Math.pow(0.75, dt * 60);
   }
   steer = Math.max(-1.25, Math.min(1.25, steer));
+  updateSliderVisual(touch.sliderActive ? touch.sliderVal : Math.max(-1, Math.min(1, steer)));
 
   const wantDrift = !!(keys.ArrowDown || keys.KeyS || touch.drift);
-  const wantNitro = !!(keys.ArrowUp || keys.KeyW || keys.ShiftLeft || keys.ShiftRight || touch.nitro);
+  if (touch.nitroBurst > 0) touch.nitroBurst = Math.max(0, touch.nitroBurst - dt);
+  const wantNitro = !!(keys.ArrowUp || keys.KeyW || keys.ShiftLeft || keys.ShiftRight || touch.nitro || touch.nitroBurst > 0);
   const wantJump = !!(keys.Space || touch.jump);
 
-  // Nitro activation & aero tuck
-  if (wantNitro && p.nitro > 0.08 && !p.finished) {
+  // Nitro activation & aero tuck (works with both 1-tap auto-burst AND hold!)
+  if (wantNitro && p.nitro > 0.05 && !p.finished) {
     if (!p.nitroActive) audio.playBoost();
     p.nitroActive = true;
     p.nitro = Math.max(0, p.nitro - st.nitroDrain * dt);
+    if (p.nitro <= 0.01) touch.nitroBurst = 0;
   } else {
     p.nitroActive = false;
   }
@@ -434,18 +505,38 @@ function updatePlayer(dt, timeSec) {
     p.speed = Math.max(targetSpeed, p.speed - 14 * dt);
   }
 
-  // Lateral steering + centrifugal force in sweeping turns
-  const centrifugal = fr.curvature * p.speed * p.speed * 0.032;
-  const isDrifting = p.grounded && wantDrift && Math.abs(steer) > 0.18 && p.speed > 20;
-  const lateralForce = steer * st.steerPower * (isDrifting ? 1.25 : 1.0) * (p.grounded ? 1 : 0.45);
-  p.vx += (lateralForce - centrifugal - p.vx * (p.grounded ? 4.4 : 1.8)) * dt;
+  // Kick-push animation at race launch & low-speed acceleration!
+  const targetPush = p.grounded && !p.finished && p.speed < 27 ? Math.max(0, 1 - p.speed / 27) : 0;
+  p.pushAmt += (targetPush - p.pushAmt) * Math.min(1, dt * 8);
+
+  // FREE DOWNHILL CARVING PHYSICS (genuine skateboard heading angle across road + wide sidewalks!)
+  const isDrifting = p.grounded && wantDrift && Math.abs(steer) > 0.18 && p.speed > 18;
+  const maxHeading = isDrifting ? 0.56 : 0.44;
+  const steerAgility = 0.72 + st.steerPower / 75;
+  if (Math.abs(steer) > 0.04) {
+    const targetH = Math.max(-maxHeading, Math.min(maxHeading, steer * maxHeading));
+    const turnRate = (p.grounded ? 4.4 : 1.55) * steerAgility * (isDrifting ? 1.2 : 1.0);
+    p.heading += (targetH - p.heading) * Math.min(1, dt * turnRate);
+  } else {
+    // Natural downhill gravity self-alignment (glides smoothly without feeling on-rails!)
+    const relax = p.grounded ? 2.15 : 0.65;
+    p.heading *= Math.max(0, 1 - relax * dt);
+  }
+
+  // Centrifugal pull in sweeping mountain bends + carve velocity from skateboard heading
+  const centrifugal = fr.curvature * p.speed * p.speed * 0.024;
+  const carveSpeed = Math.max(18, p.speed);
+  const desiredVx = carveSpeed * Math.sin(p.heading) - centrifugal;
+  p.vx += (desiredVx - p.vx) * Math.min(1, dt * (p.grounded ? 7.8 : 2.5));
   p.x += p.vx * dt;
 
-  // Wide sidewalk guardrail boundary
-  const maxX = spline.halfWidth + 1.1;
+  // Wide open navigable boundary: full 5-lane avenue + wide cobblestone sidewalks!
+  const maxX = spline.halfWidth + 3.4;
   if (Math.abs(p.x) > maxX) {
-    p.x = Math.sign(p.x) * maxX;
-    p.vx = -Math.sign(p.x) * Math.max(3, Math.abs(p.vx) * 0.35);
+    const sideSign = Math.sign(p.x);
+    p.x = sideSign * maxX;
+    p.heading = -sideSign * Math.max(0.12, Math.abs(p.heading) * 0.45);
+    p.vx = -sideSign * Math.max(4, Math.abs(p.vx) * 0.38);
     p.speed *= 0.94;
     if (Math.random() < 0.6) {
       spawnBurst(p.worldPos, '#ffd43b', 4, 6, true);
@@ -454,7 +545,8 @@ function updatePlayer(dt, timeSec) {
   }
 
   // Smooth lean & drift visuals + wheel sparks!
-  p.lean += (steer - p.lean) * Math.min(1, dt * 11);
+  const visualLean = Math.max(-1.25, Math.min(1.25, steer * 0.65 + (p.heading / maxHeading) * 0.6));
+  p.lean += (visualLean - p.lean) * Math.min(1, dt * 11);
   const targetDrift = isDrifting ? Math.sign(steer) : 0;
   p.drift += (targetDrift - p.drift) * Math.min(1, dt * 10);
   if (isDrifting) {
@@ -464,12 +556,12 @@ function updatePlayer(dt, timeSec) {
     }
   }
 
-  // Advance distance down the mountain
+  // Advance distance down the mountain following carving heading cosine!
   const prevS = p.s;
-  p.s += p.speed * dt;
+  p.s += Math.max(4, p.speed * Math.cos(p.heading)) * dt;
 
-  // --- LAUNCH RAMPS & JUMP / AIR TRICKS ---
-  let floorH = 0;
+  // --- RIDEABLE RAISED SIDEWALKS, LAUNCH RAMPS & JUMP / AIR TRICKS ---
+  let floorH = Math.abs(p.x) > spline.halfWidth ? 0.22 : 0;
   for (const ramp of world.ramps) {
     if (Math.abs(p.x - ramp.x) <= ramp.halfW && Math.abs(p.s - ramp.s) <= ramp.halfL) {
       const progress = Math.max(0, Math.min(1, (p.s - (ramp.s - ramp.halfL)) / (ramp.halfL * 2)));
@@ -715,7 +807,10 @@ function updateRivals(dt, timeSec) {
     const dx = r.targetX - r.x;
     r.vx += (Math.max(-14, Math.min(14, dx * 3.5)) - r.vx * 4.5) * dt;
     r.x = Math.max(-halfSafe, Math.min(halfSafe, r.x + r.vx * dt));
+    const rHeading = Math.atan2(r.vx, Math.max(16, r.speed));
+    r.heading += (rHeading - r.heading) * Math.min(1, dt * 8);
     r.lean += (Math.max(-1, Math.min(1, r.vx * 0.12)) - r.lean) * Math.min(1, dt * 8);
+    r.pushAmt = r.y < 0.15 && !r.finished && r.speed < 25 ? Math.max(0, 1 - r.speed / 25) : 0;
 
     // Rivals also launch off ramps!
     let floorH = 0;
@@ -841,7 +936,7 @@ function hideDialogs() {
 function updateMenuUI() {
   const league = getLeague(profile.cups);
   $('menu-coins').textContent = String(profile.coins);
-  $('menu-league-tag').textContent = `${league.icon} ${league.name} · ${profile.cups} 🏆`;
+  $('menu-league-tag').textContent = `${league.icon} ${profile.cups} 🏆`;
 
   const strip = $('track-strip');
   strip.replaceChildren(
@@ -850,12 +945,11 @@ function updateMenuUI() {
       btn.type = 'button';
       btn.className = 'track-card' + (t.id === profile.selectedTrack ? ' selected' : '');
       const medalIdx = profile.medals[t.id];
-      const medal = medalIdx === 1 ? '🥇' : medalIdx === 2 ? '🥈' : medalIdx === 3 ? '🥉' : '🏁';
-      const best = profile.bestTimes[t.id] ? fmtTime(profile.bestTimes[t.id]) : '—';
+      const medal = medalIdx === 1 ? '🥇' : medalIdx === 2 ? '🥈' : medalIdx === 3 ? '🥉' : '';
       btn.innerHTML = `
-        <span class="track-badge" style="color:${t.theme.accent}">${t.badge}</span>
-        <strong>${t.name}</strong>
-        <div class="track-meta"><span>${medal} ${best}</span><span>🪙 ${t.rewardBase}</span></div>
+        ${medal ? `<span class="track-medal-badge">${medal}</span>` : ''}
+        <span class="track-emoji" aria-hidden="true">${t.icon || '🏁'}</span>
+        <strong>${t.shortName || t.name}</strong>
       `;
       btn.onclick = () => {
         audio.unlock();
@@ -868,13 +962,10 @@ function updateMenuUI() {
       return btn;
     }),
   );
-
-  const cur = TRACKS.find((t) => t.id === profile.selectedTrack) || TRACKS[0];
-  $('selected-track-title').textContent = cur.name;
-  $('selected-track-desc').textContent = cur.subtitle;
 }
 
 function openMenu() {
+  resetTouchInputs();
   hideDialogs();
   state = 'menu';
   audio.silenceContinuous();
@@ -1075,6 +1166,10 @@ function toggleMute() {
 $('btn-mute-menu').onclick = toggleMute;
 $('btn-mute-hud').onclick = toggleMute;
 $('btn-play').onclick = startRace;
+$('btn-home-hud').onclick = () => {
+  audio.playClick();
+  openMenu();
+};
 $('btn-garage').onclick = () => {
   audio.unlock();
   audio.playClick();
@@ -1082,6 +1177,10 @@ $('btn-garage').onclick = () => {
   $('garage-dialog').showModal();
 };
 $('btn-close-garage').onclick = () => $('garage-dialog').close();
+$('btn-home-garage').onclick = () => {
+  audio.playClick();
+  openMenu();
+};
 
 for (const tab of document.querySelectorAll('.tab')) {
   tab.onclick = () => {
@@ -1099,9 +1198,14 @@ $('btn-leaderboard').onclick = () => {
   $('league-dialog').showModal();
 };
 $('btn-close-league').onclick = () => $('league-dialog').close();
+$('btn-home-league').onclick = () => {
+  audio.playClick();
+  openMenu();
+};
 
 function pauseRace() {
   if (state !== 'racing') return;
+  resetTouchInputs();
   state = 'paused';
   audio.silenceContinuous();
   $('pause-dialog').showModal();
@@ -1163,29 +1267,75 @@ const endDrag = (e) => {
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
-// Tactile thumb buttons (Drift, Jump/Trick, Nitro)
+// Wide Kid-Friendly Center Steering Slider (touch anywhere & drag smoothly left/right; auto-centers on release!)
+const steerSlider = $('steer-slider');
+
+function updateSliderFromClientX(clientX) {
+  const rect = steerSlider.getBoundingClientRect();
+  const halfUsable = Math.max(24, rect.width * 0.42);
+  let val = (clientX - (rect.left + rect.width * 0.5)) / halfUsable;
+  val = Math.max(-1, Math.min(1, val));
+  if (Math.abs(val) < 0.05) val = 0;
+  touch.sliderVal = val;
+  updateSliderVisual(val);
+}
+
+steerSlider.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  audio.unlock();
+  touch.sliderActive = true;
+  touch.sliderPointerId = e.pointerId;
+  steerSlider.setPointerCapture?.(e.pointerId);
+  updateSliderFromClientX(e.clientX);
+});
+steerSlider.addEventListener('pointermove', (e) => {
+  if (!touch.sliderActive || e.pointerId !== touch.sliderPointerId) return;
+  e.preventDefault();
+  updateSliderFromClientX(e.clientX);
+});
+const endSliderPtr = (e) => {
+  if (!touch.sliderActive || e.pointerId !== touch.sliderPointerId) return;
+  touch.sliderActive = false;
+  touch.sliderPointerId = null;
+  updateSliderVisual(touch.sliderVal);
+};
+steerSlider.addEventListener('pointerup', endSliderPtr);
+steerSlider.addEventListener('pointercancel', endSliderPtr);
+steerSlider.addEventListener('lostpointercapture', endSliderPtr);
+
+// Tactile multi-touch thumb buttons (Drift, Jump/Trick, One-Tap Auto-Turbo)
 function bindHoldBtn(id, prop, onDown = null) {
   const el = $(id);
+  const active = new Set();
   const start = (e) => {
     e.preventDefault();
     audio.unlock();
+    el.setPointerCapture?.(e.pointerId);
+    active.add(e.pointerId);
     touch[prop] = true;
     el.classList.add('pressed');
     onDown?.();
   };
   const stop = (e) => {
-    e.preventDefault();
-    touch[prop] = false;
-    el.classList.remove('pressed');
+    if (!active.has(e.pointerId)) return;
+    active.delete(e.pointerId);
+    if (active.size === 0) {
+      touch[prop] = false;
+      el.classList.remove('pressed');
+    }
   };
   el.addEventListener('pointerdown', start);
   el.addEventListener('pointerup', stop);
   el.addEventListener('pointercancel', stop);
-  el.addEventListener('pointerleave', stop);
+  el.addEventListener('lostpointercapture', stop);
 }
 
 bindHoldBtn('btn-drift', 'drift');
-bindHoldBtn('btn-nitro', 'nitro');
+bindHoldBtn('btn-nitro', 'nitro', () => {
+  if (player && player.nitro >= 0.12 && !player.finished) {
+    touch.nitroBurst = 2.6;
+  }
+});
 bindHoldBtn('btn-jump', 'jump', () => {
   touch.jumpJustPressed = true;
 });
@@ -1277,19 +1427,19 @@ function tick(now) {
 
   // State updates
   if (state === 'menu') {
-    // Hero close-up showcase orbit framing our sculpted human skater & sweeping wide downhill boulevard
+    // Hero close-up showcase orbit framing our FULL human skater + classic skateboard cleanly above menu buttons!
     const fr = spline.sample(player.s);
-    const orbit = Math.sin(timeSec * 0.45) * 0.52;
+    const orbit = Math.sin(timeSec * 0.45) * 0.5;
     tmpV1
       .copy(fr.pos)
-      .addScaledVector(fr.tangent, -4.3 * Math.cos(orbit))
-      .addScaledVector(fr.right, 3.8 * Math.sin(orbit))
-      .addScaledVector(fr.up, 2.25);
+      .addScaledVector(fr.tangent, -5.2 * Math.cos(orbit))
+      .addScaledVector(fr.right, 4.1 * Math.sin(orbit))
+      .addScaledVector(fr.up, 2.35);
     camera.position.copy(tmpV1);
     camera.up.set(0, 1, 0);
-    tmpV2.copy(fr.pos).addScaledVector(fr.tangent, 10).addScaledVector(fr.up, 1.15);
+    tmpV2.copy(fr.pos).addScaledVector(fr.tangent, 10).addScaledVector(fr.up, 0.72);
     camera.lookAt(tmpV2);
-    camera.fov = 54;
+    camera.fov = 52;
     camera.updateProjectionMatrix();
     player.model.setPose({ lean: Math.sin(timeSec * 1.4) * 0.16, time: timeSec, dt });
   } else if (state === 'countdown') {
@@ -1326,17 +1476,20 @@ function tick(now) {
     const speedRatio = player.speed / Math.max(1, player.stats.maxSpeed);
     audio.updateRide(speedRatio, player.grounded && player.wipeout <= 0, Math.abs(player.drift) > 0.3, player.nitroActive);
 
-    // HUD updates
+    // HUD updates (kid-friendly icons, live 🛹 progress pin toward 🏁)
     const kmh = Math.round(player.speed * 2.15);
+    const place = getPlayerPlace();
+    const placeIcon = place === 1 ? '🥇' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🛹';
+    const pct = Math.min(100, Math.max(0, (player.s / spline.length) * 100));
     $('hud-speed').innerHTML = `${kmh} <small>км/ч</small>`;
-    $('hud-pos').innerHTML = `${getPlayerPlace()}<small>/${rivals.length + 1}</small>`;
+    $('hud-pos').innerHTML = `${placeIcon} ${place}<small>/${rivals.length + 1}</small>`;
     $('hud-coins').textContent = String(player.coins);
-    $('hud-time').textContent = fmtTime(raceTime);
-    $('hud-progress-fill').style.width = `${Math.min(100, (player.s / spline.length) * 100).toFixed(1)}%`;
+    $('hud-progress-fill').style.width = `${pct.toFixed(1)}%`;
+    if ($('hud-skater-pin')) $('hud-skater-pin').style.left = `${Math.min(94, pct).toFixed(1)}%`;
     $('hud-nitro-fill').style.width = `${Math.round(player.nitro * 100)}%`;
-    $('btn-nitro').classList.toggle('ready', player.nitro >= 0.25);
-    $('btn-jump-lbl').textContent = player.grounded ? 'ПРЫЖОК' : 'ТРЮК!';
-    $('hud-combo').textContent = player.slipstream > 0.35 ? '💨 СЛИПСТРИМ!' : player.nitroActive ? '🔥 ТУРБО!' : '';
+    $('btn-nitro').classList.toggle('ready', player.nitro >= 0.22);
+    $('btn-jump-lbl').textContent = player.grounded ? 'ПРЫГ' : 'ТРЮК!';
+    $('hud-combo').textContent = player.nitroActive ? '🔥 ТУРБО!' : player.slipstream > 0.35 ? '💨 БЫСТРЕЕ!' : '';
 
     drawSpeedLines(Math.max(0, (speedRatio - 0.72) * 1.45 + (player.nitroActive ? 0.55 : 0)));
   }
@@ -1355,16 +1508,18 @@ function updateChaseCamera(dt) {
   const fr = spline.sample(p.s);
   const speedRatio = Math.min(1.5, p.speed / Math.max(1, p.stats.maxSpeed));
 
-  const backDist = 5.8 + speedRatio * 1.65 + (p.nitroActive ? 1.1 : 0);
-  const upDist = 3.15 + p.y * 0.44 - p.tuck * 0.25;
+  // Hero-scaled downhill chase camera — showcases our human skater, real skateboard & sweeping free-carve space!
+  const backDist = 4.65 + speedRatio * 1.45 + (p.nitroActive ? 0.95 : 0);
+  const upDist = 2.48 + p.y * 0.42 - p.tuck * 0.22;
+  const carveCamLag = -Math.sin(p.heading || 0) * 1.35;
 
   tmpV1
     .copy(fr.pos)
-    .addScaledVector(fr.right, p.x * 0.86)
+    .addScaledVector(fr.right, p.x * 0.92 + carveCamLag)
     .addScaledVector(fr.tangent, -backDist)
     .addScaledVector(fr.up, upDist);
 
-  camPos.lerp(tmpV1, Math.min(1, dt * 10));
+  camPos.lerp(tmpV1, Math.min(1, dt * 10.5));
 
   // Camera shake on collisions & boost
   if (camShake > 0) {
@@ -1376,19 +1531,20 @@ function updateChaseCamera(dt) {
   }
 
   // Dynamic camera horizon tilt into sweeping carves & road banking!
-  const roll = Math.max(-0.14, Math.min(0.14, -p.lean * 0.08 + fr.bank * 0.45));
+  const roll = Math.max(-0.15, Math.min(0.15, -p.lean * 0.075 + fr.bank * 0.45));
   camera.up.set(Math.sin(roll), Math.cos(roll), 0).normalize();
 
+  // Look ahead in the skater's carving direction for a genuinely open, free downhill feel!
   tmpV2
     .copy(fr.pos)
-    .addScaledVector(fr.right, p.x * 0.58)
-    .addScaledVector(fr.tangent, 24)
-    .addScaledVector(fr.up, 1.35 + p.y * 0.35);
+    .addScaledVector(fr.right, p.x * 0.72 + Math.sin(p.heading || 0) * 6.5)
+    .addScaledVector(fr.tangent, 22)
+    .addScaledVector(fr.up, 1.28 + p.y * 0.35);
   camLook.lerp(tmpV2, Math.min(1, dt * 12));
   camera.lookAt(camLook);
 
   // Dynamic FOV surge on high speed & Nitro!
-  const targetFov = 62 + speedRatio * 10 + (p.nitroActive ? 9 : 0);
+  const targetFov = 60 + speedRatio * 10 + (p.nitroActive ? 9 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
   camera.updateProjectionMatrix();
 }

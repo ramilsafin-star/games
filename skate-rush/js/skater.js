@@ -1,58 +1,32 @@
-import * as T from '../vendor/three/three.module.min.js?v=264cde13';
-import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=264cde13';
+import * as T from '../vendor/three/three.module.min.js?v=60cc8531';
+import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=60cc8531';
 
-function makeDeckTexture(board) {
+function makeGripTexture(board) {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 384;
   const ctx = c.getContext('2d');
 
-  // Rich grip-tape dark charcoal base with bold painted center racing graphic
-  ctx.fillStyle = '#1b2029';
+  // Authentic dark skateboard sandpaper grip tape
+  ctx.fillStyle = '#181a20';
   ctx.fillRect(0, 0, 128, 384);
-
-  // Subtle grip grain
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  for (let i = 0; i < 420; i++) {
-    ctx.fillRect((i * 53) % 128, (i * 97) % 384, 2, 2);
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.22)';
+    ctx.fillRect((i * 47) % 128, (i * 89) % 384, 2, 2);
   }
 
-  const grad = ctx.createLinearGradient(0, 20, 0, 364);
-  grad.addColorStop(0, board.primary);
-  grad.addColorStop(0.5, board.secondary);
-  grad.addColorStop(1, board.primary);
+  // Stylized grip-tape accent cutout near nose so board identity shines from chase cam
+  ctx.fillStyle = board.primary;
+  ctx.fillRect(0, 88, 128, 16);
+  ctx.fillStyle = board.secondary;
+  ctx.fillRect(0, 108, 128, 7);
 
-  // Center deck inlay / stripes
-  ctx.fillStyle = grad;
-  ctx.fillRect(46, 0, 36, 384);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(42, 0, 4, 384);
-  ctx.fillRect(82, 0, 4, 384);
-
-  if (board.pattern === 'bolt') {
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.moveTo(76, 60);
-    ctx.lineTo(38, 196);
-    ctx.lineTo(68, 196);
-    ctx.lineTo(48, 326);
-    ctx.lineTo(92, 178);
-    ctx.lineTo(62, 178);
-    ctx.closePath();
-    ctx.fill();
-  } else if (board.pattern === 'cyber') {
-    ctx.strokeStyle = '#00f5ff';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(14, 22, 100, 340);
-  } else if (board.pattern === 'gold') {
-    ctx.fillStyle = '#fff9db';
-    for (let y = 55; y < 340; y += 64) {
+  // 8 silver hardware bolts at front & rear truck mounts
+  ctx.fillStyle = '#cbd5e1';
+  for (const ty of [78, 104, 280, 306]) {
+    for (const tx of [48, 80]) {
       ctx.beginPath();
-      ctx.moveTo(64, y - 20);
-      ctx.lineTo(86, y);
-      ctx.lineTo(64, y + 20);
-      ctx.lineTo(42, y);
-      ctx.closePath();
+      ctx.arc(tx, ty, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -62,422 +36,488 @@ function makeDeckTexture(board) {
   return tex;
 }
 
-// Shared sculpted Pintail Downhill Longboard Geometry
-const deckGeo = (() => {
-  const s = new T.Shape();
-  s.moveTo(0, 1.08);
-  s.bezierCurveTo(0.24, 1.04, 0.35, 0.65, 0.34, 0.15);
-  s.bezierCurveTo(0.33, -0.45, 0.28, -0.92, 0, -1.06);
-  s.bezierCurveTo(-0.28, -0.92, -0.33, -0.45, -0.34, 0.15);
-  s.bezierCurveTo(-0.35, 0.65, -0.24, 1.04, 0, 1.08);
-  const g = new T.ExtrudeGeometry(s, {
-    depth: 0.055,
-    bevelEnabled: true,
-    bevelThickness: 0.015,
-    bevelSize: 0.015,
-    bevelSegments: 2,
-  });
-  g.rotateX(-Math.PI / 2);
-  g.center();
-  // Recompute planar top UVs so deck texture maps cleanly along length
-  const pos = g.attributes.position;
-  const uv = g.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    uv.setXY(i, (x + 0.36) / 0.72, (z + 1.1) / 2.2);
-  }
-  uv.needsUpdate = true;
+function makeBoardBottomTexture(board) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 384;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 128, 384);
+  g.addColorStop(0, board.primary);
+  g.addColorStop(0.5, board.secondary);
+  g.addColorStop(1, board.primary);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 384);
+
+  // Street graphic stripes & lightning emblem
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.moveTo(78, 86);
+  ctx.lineTo(36, 196);
+  ctx.lineTo(66, 196);
+  ctx.lineTo(48, 304);
+  ctx.lineTo(94, 178);
+  ctx.lineTo(64, 178);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
+function makeHoodieBackTexture(baseColor, accentColor, numText = '07') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseColor;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle fabric fold shading
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0, 'rgba(0,0,0,0.16)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+  g.addColorStop(1, 'rgba(0,0,0,0.16)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Sporty streetwear graphic band & jersey number on back
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(0, 186, 256, 16);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 74px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(numText, 128, 128);
+
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
+// Authentic curved popsicle / street-downhill skateboard geometry with real upward kicknose & kicktail!
+function buildSkateboardGeometry() {
+  const g = new T.Group();
   return g;
+}
+
+const wheelGeo = new T.CylinderGeometry(0.088, 0.088, 0.072, 16).rotateZ(Math.PI / 2);
+const bearingGeo = new T.CylinderGeometry(0.036, 0.036, 0.078, 12).rotateZ(Math.PI / 2);
+const thighGeo = new T.CapsuleGeometry(0.105, 0.28, 8, 14);
+const shinGeo = new T.CapsuleGeometry(0.082, 0.29, 8, 14);
+const upperArmGeo = new T.CapsuleGeometry(0.072, 0.23, 8, 12);
+const forearmGeo = new T.CapsuleGeometry(0.058, 0.23, 8, 12);
+
+// Sculpted athletic tapered torso (wider shoulders, slim athletic waist)
+const torsoGeo = (() => {
+  const pts = [
+    new T.Vector2(0.01, 0.0),
+    new T.Vector2(0.195, 0.02),
+    new T.Vector2(0.185, 0.14),
+    new T.Vector2(0.215, 0.34),
+    new T.Vector2(0.255, 0.5),
+    new T.Vector2(0.19, 0.59),
+    new T.Vector2(0.09, 0.62),
+    new T.Vector2(0.01, 0.63),
+  ];
+  const geo = new T.LatheGeometry(pts, 18);
+  geo.scale(1.06, 1.0, 0.68);
+  geo.computeVertexNormals();
+  return geo;
 })();
 
-const wheelGeo = new T.CylinderGeometry(0.135, 0.135, 0.145, 16).rotateZ(Math.PI / 2);
-const wheelCoreGeo = new T.CylinderGeometry(0.068, 0.068, 0.155, 12).rotateZ(Math.PI / 2);
-const thighGeo = new T.CapsuleGeometry(0.112, 0.3, 6, 12);
-const shinGeo = new T.CapsuleGeometry(0.09, 0.31, 6, 12);
-const upperArmGeo = new T.CapsuleGeometry(0.078, 0.24, 6, 10);
-const forearmGeo = new T.CapsuleGeometry(0.064, 0.24, 6, 10);
-const padGeo = new T.SphereGeometry(0.105, 10, 8);
-
-function buildSneaker(accentColor, soleColor = '#ffffff') {
+function buildSneaker(primaryColor, stripeColor = '#ffffff') {
   const g = new T.Group();
-  const soleMat = new T.MeshStandardMaterial({ color: soleColor, roughness: 0.6 });
-  const upperMat = new T.MeshStandardMaterial({ color: accentColor, roughness: 0.55 });
-  const laceMat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 });
+  const soleMat = new T.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.65 });
+  const upperMat = new T.MeshStandardMaterial({ color: primaryColor, roughness: 0.55 });
+  const stripeMat = new T.MeshStandardMaterial({ color: stripeColor, roughness: 0.5 });
 
-  const sole = new T.Mesh(new RoundedBoxGeometry(0.19, 0.06, 0.38, 2, 0.025), soleMat);
-  sole.position.set(0, 0.03, -0.04);
+  // Vulcanized flat skate sole
+  const sole = new T.Mesh(new RoundedBoxGeometry(0.155, 0.048, 0.33, 2, 0.02), soleMat);
+  sole.position.set(0, 0.024, -0.03);
   sole.castShadow = true;
   g.add(sole);
 
-  const upper = new T.Mesh(new RoundedBoxGeometry(0.175, 0.12, 0.32, 2, 0.05), upperMat);
-  upper.position.set(0, 0.1, -0.02);
+  // Sculpted low-top skate shoe body
+  const upper = new T.Mesh(new RoundedBoxGeometry(0.142, 0.095, 0.27, 2, 0.042), upperMat);
+  upper.position.set(0, 0.082, -0.01);
   upper.castShadow = true;
   g.add(upper);
 
-  const toe = new T.Mesh(new T.SphereGeometry(0.088, 10, 8), soleMat);
-  toe.scale.set(1.0, 0.65, 1.15);
-  toe.position.set(0, 0.075, -0.17);
+  // Rounded toe box
+  const toe = new T.Mesh(new T.SphereGeometry(0.072, 10, 8), soleMat);
+  toe.scale.set(0.98, 0.6, 1.15);
+  toe.position.set(0, 0.06, -0.145);
   g.add(toe);
 
-  const tongue = new T.Mesh(new RoundedBoxGeometry(0.11, 0.08, 0.12, 2, 0.02), laceMat);
-  tongue.position.set(0, 0.145, -0.06);
-  tongue.rotation.x = 0.25;
-  g.add(tongue);
-
+  // Classic skate sneaker side stripes
+  for (const sx of [-0.072, 0.072]) {
+    const st = new T.Mesh(new T.BoxGeometry(0.012, 0.032, 0.16), stripeMat);
+    st.position.set(sx, 0.082, -0.02);
+    g.add(st);
+  }
   return g;
 }
 
 export function createSkaterModel(boardSpec, outfitSpec) {
   const root = new T.Group();
 
-  // --- 1. SCULPTED LONGBOARD ---
+  // --- 1. AUTHENTIC CLASSIC SKATEBOARD (Real kicknose, kicktail, maple ply & tucked trucks!) ---
   const boardGroup = new T.Group();
   root.add(boardGroup);
 
-  const deckTex = makeDeckTexture(boardSpec);
-  const deckMat = new T.MeshPhysicalMaterial({
-    map: deckTex,
-    roughness: 0.36,
-    metalness: 0.1,
-    clearcoat: 0.75,
-  });
-  const sideMat = new T.MeshStandardMaterial({ color: boardSpec.primary, roughness: 0.35 });
-  const deck = new T.Mesh(deckGeo, [deckMat, sideMat]);
-  deck.position.y = 0.24;
-  deck.castShadow = true;
-  deck.receiveShadow = true;
-  boardGroup.add(deck);
+  const gripTex = makeGripTexture(boardSpec);
+  const bottomTex = makeBoardBottomTexture(boardSpec);
+  const gripMat = new T.MeshStandardMaterial({ map: gripTex, roughness: 0.92, metalness: 0.02 });
+  const bottomMat = new T.MeshPhysicalMaterial({ map: bottomTex, roughness: 0.25, clearcoat: 0.85, envMapIntensity: 1.2 });
+  const mapleMat = new T.MeshStandardMaterial({ color: '#e3ac6b', roughness: 0.6 });
 
-  // Reverse-kingpin trucks & wide downhill racing wheels
-  const truckMat = new T.MeshStandardMaterial({ color: '#d4dce6', metalness: 0.85, roughness: 0.24 });
+  const deckMats = [mapleMat, mapleMat, gripMat, bottomMat, mapleMat, mapleMat];
+  // Main flat concave platform (0.40m wide x 0.92m center)
+  const centerDeck = new T.Mesh(new T.BoxGeometry(0.41, 0.036, 0.9), deckMats);
+  centerDeck.position.y = 0.165;
+  centerDeck.castShadow = true;
+  centerDeck.receiveShadow = true;
+  boardGroup.add(centerDeck);
+
+  // Upward curved Kicknose (-Z) and Kicktail (+Z) with rounded ends!
+  const kickGeo = new T.CylinderGeometry(0.205, 0.205, 0.036, 16, 1, false, 0, Math.PI);
+  for (const dir of [-1, 1]) {
+    const kickPivot = new T.Group();
+    kickPivot.position.set(0, 0.165, dir * 0.445);
+    kickPivot.rotation.x = dir * 0.29; // Authentic ~17° skate kicktail & nose!
+    const rect = new T.Mesh(new T.BoxGeometry(0.41, 0.036, 0.12), deckMats);
+    rect.position.z = dir * 0.06;
+    rect.castShadow = true;
+    const tip = new T.Mesh(kickGeo, [mapleMat, gripMat, bottomMat]);
+    tip.position.z = dir * 0.115;
+    tip.rotation.y = dir < 0 ? -Math.PI / 2 : Math.PI / 2;
+    tip.castShadow = true;
+    kickPivot.add(rect, tip);
+    boardGroup.add(kickPivot);
+  }
+
+  // Compact metallic skateboard trucks tucked cleanly UNDER the deck
+  const truckMat = new T.MeshStandardMaterial({ color: '#dbe3ec', metalness: 0.88, roughness: 0.2, envMapIntensity: 1.3 });
   const isGlowWheel = boardSpec.id === 'cyber' || boardSpec.id === 'gold';
   const wheelMat = new T.MeshStandardMaterial({
     color: boardSpec.wheelColor,
     emissive: isGlowWheel ? boardSpec.wheelColor : '#000000',
     emissiveIntensity: isGlowWheel ? 1.15 : 0,
-    roughness: 0.28,
+    roughness: 0.3,
   });
-  const coreMat = new T.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.5 });
+  const bearingMat = new T.MeshStandardMaterial({ color: '#1e293b', metalness: 0.6, roughness: 0.35 });
 
   const wheels = [];
-  for (const z of [-0.72, 0.72]) {
-    const baseplate = new T.Mesh(new T.BoxGeometry(0.22, 0.08, 0.22), truckMat);
-    baseplate.position.set(0, 0.19, z);
-    boardGroup.add(baseplate);
-    const axle = new T.Mesh(new T.CylinderGeometry(0.036, 0.036, 0.74, 8).rotateZ(Math.PI / 2), truckMat);
-    axle.position.set(0, 0.135, z);
-    boardGroup.add(axle);
+  for (const z of [-0.39, 0.39]) {
+    const base = new T.Mesh(new T.BoxGeometry(0.12, 0.045, 0.14), truckMat);
+    base.position.set(0, 0.135, z);
+    boardGroup.add(base);
+    const hanger = new T.Mesh(new T.CylinderGeometry(0.026, 0.026, 0.39, 8).rotateZ(Math.PI / 2), truckMat);
+    hanger.position.set(0, 0.088, z);
+    boardGroup.add(hanger);
 
-    for (const sx of [-0.36, 0.36]) {
+    for (const sx of [-0.195, 0.195]) {
       const wg = new T.Group();
-      wg.position.set(sx, 0.135, z);
+      wg.position.set(sx, 0.088, z);
       const tire = new T.Mesh(wheelGeo, wheelMat);
       tire.castShadow = true;
-      const core = new T.Mesh(wheelCoreGeo, coreMat);
-      wg.add(tire, core);
+      const brg = new T.Mesh(bearingGeo, bearingMat);
+      wg.add(tire, brg);
       boardGroup.add(wg);
       wheels.push(wg);
     }
   }
 
-  // Twin Nitro flame jets behind rear wheels
-  const flameMat = new T.MeshBasicMaterial({
-    color: boardSpec.trailColor || '#38f9d7',
-    transparent: true,
-    opacity: 0.86,
-  });
+  // Sleek Nitro flames behind rear wheels (hidden until Nitro active)
+  const flameMat = new T.MeshBasicMaterial({ color: boardSpec.trailColor || '#38f9d7', transparent: true, opacity: 0.85 });
   const flameCoreMat = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 });
   const nitroFlames = new T.Group();
-  nitroFlames.position.set(0, 0.22, 1.18);
-  for (const sx of [-0.18, 0.18]) {
-    const f = new T.Mesh(new T.ConeGeometry(0.15, 1.35, 8).rotateX(Math.PI / 2), flameMat);
-    f.position.set(sx, 0, 0.62);
+  nitroFlames.position.set(0, 0.18, 0.78);
+  for (const sx of [-0.12, 0.12]) {
+    const f = new T.Mesh(new T.ConeGeometry(0.11, 1.15, 8).rotateX(Math.PI / 2), flameMat);
+    f.position.set(sx, 0, 0.54);
     nitroFlames.add(f);
-    const fc = new T.Mesh(new T.ConeGeometry(0.075, 0.85, 8).rotateX(Math.PI / 2), flameCoreMat);
-    fc.position.set(sx, 0, 0.42);
+    const fc = new T.Mesh(new T.ConeGeometry(0.055, 0.72, 8).rotateX(Math.PI / 2), flameCoreMat);
+    fc.position.set(sx, 0, 0.36);
     nitroFlames.add(fc);
   }
   nitroFlames.visible = false;
   boardGroup.add(nitroFlames);
 
-  // --- 2. ARTICULATED ATHLETIC 3D HUMAN SKATER ---
+  // --- 2. LIFELIKE SCULPTED 3D HUMAN SKATER ---
   const rider = new T.Group();
-  rider.position.y = 0.27;
+  rider.position.y = 0.185;
   root.add(rider);
 
-  // Authentic sideways skateboard stance group (~42° angled so right shoulder leads downhill!)
+  // Natural athletic sideways skateboarding stance (~48° angled!)
   const stanceGroup = new T.Group();
-  stanceGroup.rotation.y = 0.74;
+  stanceGroup.rotation.y = 0.84;
   rider.add(stanceGroup);
 
   const skinColor = outfitSpec.skin || '#f6be98';
   const hairColor = outfitSpec.hair || '#261b16';
-  const hoodieMat = new T.MeshStandardMaterial({ color: outfitSpec.hoodie, roughness: 0.62 });
-  const hoodieTrimMat = new T.MeshStandardMaterial({ color: outfitSpec.accent || '#ffffff', roughness: 0.55 });
-  const pantsMat = new T.MeshStandardMaterial({ color: outfitSpec.pants, roughness: 0.76 });
-  const skinMat = new T.MeshStandardMaterial({ color: skinColor, roughness: 0.62 });
-  const hairMat = new T.MeshStandardMaterial({ color: hairColor, roughness: 0.75 });
-  const padMat = new T.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.2 });
+  const jerseyNum = outfitSpec.number || '07';
+  const hoodieTex = makeHoodieBackTexture(outfitSpec.hoodie, outfitSpec.accent || '#ffffff', jerseyNum);
+  const hoodieMat = new T.MeshStandardMaterial({ map: hoodieTex, roughness: 0.66, envMapIntensity: 0.25 });
+  const hoodieSolidMat = new T.MeshStandardMaterial({ color: outfitSpec.hoodie, roughness: 0.66, envMapIntensity: 0.25 });
+  const pantsMat = new T.MeshStandardMaterial({ color: outfitSpec.pants, roughness: 0.8, envMapIntensity: 0.15 });
+  const sockMat = new T.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.75 });
+  const skinMat = new T.MeshStandardMaterial({ color: skinColor, roughness: 0.58, envMapIntensity: 0.2 });
+  const hairMat = new T.MeshStandardMaterial({ color: hairColor, roughness: 0.72, envMapIntensity: 0.25 });
+  const padMat = new T.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45 });
   const helmetMat = new T.MeshPhysicalMaterial({
     color: outfitSpec.helmet,
     roughness: 0.18,
-    metalness: 0.15,
+    metalness: 0.14,
     clearcoat: 0.92,
+    envMapIntensity: 1.35,
   });
   const visorMat = new T.MeshPhysicalMaterial({
     color: outfitSpec.visor || '#0f172a',
     roughness: 0.08,
-    metalness: 0.82,
+    metalness: 0.85,
     clearcoat: 1.0,
+    envMapIntensity: 1.4,
   });
 
-  // Pelvis / Hips root (drops dynamically during crouches & landings!)
+  // Pelvis / Athletic Hips
   const pelvis = new T.Group();
   pelvis.position.set(0, 0.86, 0);
   stanceGroup.add(pelvis);
 
-  const hipMesh = new T.Mesh(new RoundedBoxGeometry(0.46, 0.24, 0.28, 3, 0.1), pantsMat);
+  const hipMesh = new T.Mesh(new T.CapsuleGeometry(0.155, 0.16, 8, 12), pantsMat);
+  hipMesh.rotation.z = Math.PI / 2;
+  hipMesh.scale.set(0.85, 1.0, 0.82);
   hipMesh.castShadow = true;
   pelvis.add(hipMesh);
 
-  // Belt / hoodie hem
-  const hem = new T.Mesh(new RoundedBoxGeometry(0.49, 0.09, 0.31, 2, 0.04), hoodieTrimMat);
-  hem.position.y = 0.11;
-  pelvis.add(hem);
-
-  // Articulated Front (Right) & Back (Left) Human Legs
+  // Articulated Front (+X) & Back (-X) Human Legs with Shorts/Jeans & Cuffed Socks!
+  const isShorts = !!outfitSpec.shorts;
   function makeLeg(sideX, shoeAngle) {
     const hip = new T.Group();
-    hip.position.set(sideX, -0.05, 0);
+    hip.position.set(sideX, -0.04, 0);
     pelvis.add(hip);
 
     const thigh = new T.Mesh(thighGeo, pantsMat);
-    thigh.position.y = -0.22;
+    thigh.position.y = -0.21;
     thigh.castShadow = true;
     hip.add(thigh);
 
     const knee = new T.Group();
-    knee.position.set(0, -0.43, 0);
+    knee.position.set(0, -0.42, 0);
     hip.add(knee);
 
-    // Sporty knee pad
-    const kPad = new T.Mesh(padGeo, padMat);
-    kPad.scale.set(0.95, 1.05, 0.7);
-    kPad.position.set(0, 0, -0.075);
-    knee.add(kPad);
-
-    const shin = new T.Mesh(shinGeo, pantsMat);
-    shin.position.y = -0.21;
+    const shin = new T.Mesh(shinGeo, isShorts ? skinMat : pantsMat);
+    shin.position.y = -0.2;
     shin.castShadow = true;
     knee.add(shin);
+
+    // Crisp crew sock cuff right above skate sneaker!
+    const sock = new T.Mesh(new T.CylinderGeometry(0.068, 0.064, 0.14, 10), sockMat);
+    sock.position.y = -0.35;
+    knee.add(sock);
 
     const ankle = new T.Group();
     ankle.position.set(0, -0.42, 0);
     ankle.rotation.y = shoeAngle;
     knee.add(ankle);
 
-    const sneaker = buildSneaker(outfitSpec.hoodie, '#ffffff');
-    sneaker.position.y = -0.02;
+    const sneaker = buildSneaker(outfitSpec.shoeColor || outfitSpec.hoodie, outfitSpec.accent || '#ffffff');
     ankle.add(sneaker);
 
     return { hip, knee, ankle };
   }
 
-  // Front leg (+X -> forward on board), Back leg (-X -> tail on board)
-  const frontLeg = makeLeg(0.22, -0.42);
-  const backLeg = makeLeg(-0.22, 0.08);
+  const frontLeg = makeLeg(0.18, -0.52);
+  const backLeg = makeLeg(-0.18, 0.04);
 
-  // Sculpted Athletic Torso (Streetwear Hoodie / Racing Jacket)
+  // Sculpted Athletic Human Torso (NO boxy backpack — clean hoodie with draped hood & printed jersey back!)
   const torsoPivot = new T.Group();
-  torsoPivot.position.set(0, 0.14, 0);
+  torsoPivot.position.set(0, 0.08, 0);
   pelvis.add(torsoPivot);
 
-  const lowerTorso = new T.Mesh(new T.CylinderGeometry(0.24, 0.21, 0.34, 12), hoodieMat);
-  lowerTorso.scale.set(1.06, 1, 0.72);
-  lowerTorso.position.y = 0.16;
-  lowerTorso.castShadow = true;
-  torsoPivot.add(lowerTorso);
+  const torsoMesh = new T.Mesh(torsoGeo, hoodieMat);
+  torsoMesh.rotation.y = Math.PI; // Keeps wide shoulders along X and puts u=0.5 jersey print dead-center on back (+Z)!
+  torsoMesh.castShadow = true;
+  torsoPivot.add(torsoMesh);
 
-  const upperChest = new T.Mesh(new T.CapsuleGeometry(0.22, 0.22, 6, 12), hoodieMat);
-  upperChest.rotation.z = Math.PI / 2;
-  upperChest.scale.set(0.88, 1.02, 0.76);
-  upperChest.position.y = 0.44;
-  upperChest.castShadow = true;
-  torsoPivot.add(upperChest);
+  // Soft draped fabric hood resting organically on upper back / collar
+  const hoodCollar = new T.Mesh(new T.TorusGeometry(0.145, 0.062, 8, 16), hoodieSolidMat);
+  hoodCollar.rotation.x = Math.PI / 2 + 0.36;
+  hoodCollar.position.set(0, 0.56, 0.065);
+  hoodCollar.castShadow = true;
+  torsoPivot.add(hoodCollar);
 
-  // Bold chest/back racing stripe + draped fabric hood on upper back (super recognizable from chase camera!)
-  const stripe = new T.Mesh(new RoundedBoxGeometry(0.14, 0.46, 0.35, 2, 0.03), hoodieTrimMat);
-  stripe.position.set(0, 0.34, 0);
-  torsoPivot.add(stripe);
+  const hoodDrape = new T.Mesh(new T.SphereGeometry(0.155, 12, 10), hoodieSolidMat);
+  hoodDrape.scale.set(1.05, 0.72, 0.62);
+  hoodDrape.position.set(0, 0.51, 0.16);
+  hoodDrape.castShadow = true;
+  torsoPivot.add(hoodDrape);
 
-  const hoodFold = new T.Mesh(new T.TorusGeometry(0.17, 0.075, 8, 14), hoodieMat);
-  hoodFold.rotation.x = Math.PI / 2 + 0.35;
-  hoodFold.position.set(0, 0.56, 0.06);
-  hoodFold.castShadow = true;
-  torsoPivot.add(hoodFold);
-
-  // Subtle athletic drawstring pouch / sports pack strap accents
-  for (const sx of [-0.14, 0.14]) {
-    const strap = new T.Mesh(new T.BoxGeometry(0.055, 0.44, 0.36), padMat);
-    strap.position.set(sx, 0.35, 0.01);
-    torsoPivot.add(strap);
-  }
-  const slimPack = new T.Mesh(new RoundedBoxGeometry(0.28, 0.34, 0.12, 2, 0.05), padMat);
-  slimPack.position.set(0, 0.34, 0.21);
-  slimPack.castShadow = true;
-  torsoPivot.add(slimPack);
-  const packAccent = new T.Mesh(new RoundedBoxGeometry(0.2, 0.08, 0.03, 2, 0.015), new T.MeshBasicMaterial({ color: outfitSpec.helmet }));
-  packAccent.position.set(0, 0.42, 0.27);
-  torsoPivot.add(packAccent);
-
-  // Articulated 2-Segment Human Arms (Right = Leading front arm, Left = Trailing balance arm)
+  // Articulated 2-Segment Human Arms with natural skin forearms & fingers/hands!
+  const isShortSleeve = !!outfitSpec.shortSleeves;
   function makeArm(sideX) {
     const shoulder = new T.Group();
-    shoulder.position.set(sideX, 0.5, 0);
+    shoulder.position.set(sideX, 0.51, 0);
     torsoPivot.add(shoulder);
 
-    const delt = new T.Mesh(new T.SphereGeometry(0.095, 10, 8), hoodieMat);
+    const delt = new T.Mesh(new T.SphereGeometry(0.088, 10, 8), hoodieSolidMat);
     shoulder.add(delt);
 
-    const upper = new T.Mesh(upperArmGeo, hoodieMat);
-    upper.position.y = -0.17;
+    const upper = new T.Mesh(upperArmGeo, hoodieSolidMat);
+    upper.position.y = -0.16;
     upper.castShadow = true;
     shoulder.add(upper);
 
     const elbow = new T.Group();
-    elbow.position.set(0, -0.34, 0);
+    elbow.position.set(0, -0.32, 0);
     shoulder.add(elbow);
 
-    const ePad = new T.Mesh(new T.SphereGeometry(0.075, 8, 8), padMat);
-    ePad.position.set(0, 0, 0.04);
-    elbow.add(ePad);
-
-    const fore = new T.Mesh(forearmGeo, outfitSpec.shortSleeves ? skinMat : hoodieMat);
-    fore.position.y = -0.16;
+    const fore = new T.Mesh(forearmGeo, isShortSleeve ? skinMat : hoodieSolidMat);
+    fore.position.y = -0.15;
     fore.castShadow = true;
     elbow.add(fore);
 
-    // Downhill slide glove + palm puck!
-    const glove = new T.Mesh(new RoundedBoxGeometry(0.095, 0.12, 0.11, 2, 0.04), padMat);
-    glove.position.set(0, -0.34, 0);
-    elbow.add(glove);
-    const puck = new T.Mesh(new T.CylinderGeometry(0.042, 0.042, 0.025, 10), hoodieTrimMat);
-    puck.rotation.z = Math.PI / 2;
-    puck.position.set(-Math.sign(sideX) * 0.05, -0.35, 0);
-    elbow.add(puck);
+    // Sculpted human hand (skin palm + wrist cuff or fingerless glove)
+    const wrist = new T.Mesh(new T.SphereGeometry(0.048, 8, 8), skinMat);
+    wrist.position.y = -0.29;
+    elbow.add(wrist);
+
+    const hand = new T.Mesh(new RoundedBoxGeometry(0.072, 0.11, 0.048, 2, 0.022), outfitSpec.gloves ? padMat : skinMat);
+    hand.position.set(0, -0.35, 0);
+    elbow.add(hand);
 
     return { shoulder, elbow };
   }
 
-  const frontArm = makeArm(0.32);
-  const backArm = makeArm(-0.32);
+  const frontArm = makeArm(0.252);
+  const backArm = makeArm(-0.252);
 
-  // Sculpted Human Head + Hair / Cap / Beanie / Helmet
+  // Sculpted Human Head + Natural Neck, Jawline, Ears & Layered Hair / Cap / Helmet
   const headPivot = new T.Group();
-  headPivot.position.set(0, 0.64, -0.02);
-  // Counter-rotate head toward front-right shoulder so skater looks straight down the highway!
-  headPivot.rotation.y = -0.66;
+  headPivot.position.set(0, 0.62, -0.01);
+  // Look naturally down the road over the leading shoulder!
+  headPivot.rotation.y = -0.76;
   torsoPivot.add(headPivot);
 
-  const neck = new T.Mesh(new T.CylinderGeometry(0.075, 0.088, 0.15, 10), skinMat);
+  const neck = new T.Mesh(new T.CylinderGeometry(0.068, 0.082, 0.14, 10), skinMat);
   neck.position.y = 0.03;
   headPivot.add(neck);
 
-  const head = new T.Mesh(new T.SphereGeometry(0.185, 16, 14), skinMat);
-  head.scale.set(0.92, 1.08, 0.98);
-  head.position.set(0, 0.2, 0);
-  head.castShadow = true;
-  headPivot.add(head);
+  // Cranium + tapered jaw
+  const cranium = new T.Mesh(new T.SphereGeometry(0.168, 18, 14), skinMat);
+  cranium.scale.set(0.92, 1.06, 0.98);
+  cranium.position.set(0, 0.21, 0);
+  cranium.castShadow = true;
+  headPivot.add(cranium);
 
-  // Ears
-  for (const sx of [-0.17, 0.17]) {
-    const ear = new T.Mesh(new T.SphereGeometry(0.042, 8, 8), skinMat);
-    ear.scale.set(0.6, 1.1, 0.85);
-    ear.position.set(sx, 0.19, 0.01);
+  const jaw = new T.Mesh(new T.SphereGeometry(0.12, 12, 10), skinMat);
+  jaw.scale.set(0.85, 0.9, 0.92);
+  jaw.position.set(0, 0.13, -0.045);
+  headPivot.add(jaw);
+
+  // Subtle nose & ears (makes face unmistakably human from orbit/3/4 angles!)
+  const nose = new T.Mesh(new T.ConeGeometry(0.028, 0.065, 6), skinMat);
+  nose.rotation.x = -Math.PI / 2;
+  nose.position.set(0, 0.19, -0.175);
+  headPivot.add(nose);
+
+  for (const sx of [-0.155, 0.155]) {
+    const ear = new T.Mesh(new T.SphereGeometry(0.036, 8, 8), skinMat);
+    ear.scale.set(0.55, 1.15, 0.8);
+    ear.position.set(sx, 0.195, 0.01);
     headPivot.add(ear);
   }
 
+  // Stylized layered skater hair volume on back & sides (visible from chase cam!)
   const headgear = outfitSpec.headgear || 'cap';
-  if (headgear === 'aeroHelmet') {
-    // Sleek full-face downhill racing aero helmet with pointed tail & mirror visor
-    const shell = new T.Mesh(new T.SphereGeometry(0.225, 16, 14), helmetMat);
-    shell.scale.set(0.96, 1.02, 1.18);
-    shell.position.set(0, 0.22, 0.04);
-    shell.castShadow = true;
-    headPivot.add(shell);
+  if (headgear !== 'aeroHelmet') {
+    const hairBack = new T.Mesh(new T.SphereGeometry(0.175, 16, 12), hairMat);
+    hairBack.scale.set(0.98, 0.96, 1.02);
+    hairBack.position.set(0, 0.22, 0.035);
+    headPivot.add(hairBack);
 
-    const tail = new T.Mesh(new T.ConeGeometry(0.155, 0.34, 6), helmetMat);
-    tail.rotation.x = Math.PI / 2;
-    tail.position.set(0, 0.22, 0.32);
-    headPivot.add(tail);
+    // Swept tousled skater hair tufts at nape & sides
+    for (const [hx, hy, hz, sc] of [
+      [-0.08, 0.14, 0.135, 0.062],
+      [0, 0.13, 0.155, 0.068],
+      [0.08, 0.14, 0.135, 0.062],
+      [-0.12, 0.24, 0.08, 0.07],
+      [0.12, 0.24, 0.08, 0.07],
+    ]) {
+      const tuft = new T.Mesh(new T.SphereGeometry(sc, 8, 8), hairMat);
+      tuft.scale.set(1, 0.85, 1.25);
+      tuft.position.set(hx, hy, hz);
+      headPivot.add(tuft);
+    }
+  }
 
-    const visor = new T.Mesh(new T.SphereGeometry(0.21, 14, 10, 0, Math.PI, 0.35, 0.95), visorMat);
-    visor.rotation.y = Math.PI;
-    visor.position.set(0, 0.22, -0.04);
-    headPivot.add(visor);
-  } else if (headgear === 'openHelmet') {
-    // Stylish hair peeking under glossy open-face skate helmet + sport shades
-    const backHair = new T.Mesh(new T.SphereGeometry(0.18, 12, 10), hairMat);
-    backHair.scale.set(1.02, 0.9, 1.05);
-    backHair.position.set(0, 0.18, 0.04);
-    headPivot.add(backHair);
+  if (headgear === 'hair') {
+    // Full windswept surfer/skater hair crown + sunglasses (no hat!)
+    const topFlow = new T.Mesh(new T.SphereGeometry(0.16, 14, 10), hairMat);
+    topFlow.scale.set(1.05, 0.65, 1.2);
+    topFlow.position.set(0, 0.33, 0.01);
+    topFlow.rotation.x = 0.2;
+    headPivot.add(topFlow);
 
-    const dome = new T.Mesh(new T.SphereGeometry(0.215, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), helmetMat);
-    dome.position.set(0, 0.22, 0.01);
-    dome.castShadow = true;
-    headPivot.add(dome);
-
-    const shades = new T.Mesh(new RoundedBoxGeometry(0.32, 0.09, 0.12, 2, 0.03), visorMat);
-    shades.position.set(0, 0.21, -0.14);
+    const shades = new T.Mesh(new RoundedBoxGeometry(0.29, 0.075, 0.11, 2, 0.025), visorMat);
+    shades.position.set(0, 0.21, -0.135);
     headPivot.add(shades);
-  } else if (headgear === 'beanie') {
-    // Street knit beanie + sculpted hair bangs + sunglasses
-    const backHair = new T.Mesh(new T.SphereGeometry(0.175, 12, 10), hairMat);
-    backHair.position.set(0, 0.17, 0.04);
-    headPivot.add(backHair);
-
-    const beanie = new T.Mesh(new T.SphereGeometry(0.205, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), helmetMat);
-    beanie.scale.set(1.0, 1.15, 1.12);
-    beanie.position.set(0, 0.23, 0.03);
-    beanie.castShadow = true;
-    headPivot.add(beanie);
-
-    const cuff = new T.Mesh(new T.TorusGeometry(0.185, 0.04, 8, 16), hoodieTrimMat);
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.set(0, 0.25, 0.01);
-    headPivot.add(cuff);
-
-    const shades = new T.Mesh(new RoundedBoxGeometry(0.32, 0.085, 0.11, 2, 0.03), visorMat);
-    shades.position.set(0, 0.2, -0.14);
-    headPivot.add(shades);
-  } else {
-    // Default Street Skater: stylized swept hair + backwards baseball cap + sport sunglasses!
-    const hairBase = new T.Mesh(new T.SphereGeometry(0.192, 14, 12), hairMat);
-    hairBase.scale.set(1.0, 0.95, 1.04);
-    hairBase.position.set(0, 0.21, 0.03);
-    headPivot.add(hairBase);
-
-    const capDome = new T.Mesh(new T.SphereGeometry(0.202, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), helmetMat);
-    capDome.position.set(0, 0.23, 0.0);
+  } else if (headgear === 'cap') {
+    // Backwards snapback cap with real hair peeking out underneath!
+    const capDome = new T.Mesh(new T.SphereGeometry(0.184, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), helmetMat);
+    capDome.position.set(0, 0.245, 0.005);
     capDome.castShadow = true;
     headPivot.add(capDome);
 
-    // Backwards cap brim sticking stylishly out the back!
-    const brim = new T.Mesh(new RoundedBoxGeometry(0.25, 0.035, 0.24, 2, 0.015), hoodieMat);
-    brim.position.set(0, 0.24, 0.2);
-    brim.rotation.x = 0.12;
+    const brim = new T.Mesh(new RoundedBoxGeometry(0.22, 0.028, 0.22, 2, 0.012), hoodieSolidMat);
+    brim.position.set(0, 0.25, 0.195);
+    brim.rotation.x = 0.1;
     headPivot.add(brim);
 
-    const shades = new T.Mesh(new RoundedBoxGeometry(0.33, 0.085, 0.12, 2, 0.03), visorMat);
-    shades.position.set(0, 0.21, -0.145);
+    const shades = new T.Mesh(new RoundedBoxGeometry(0.29, 0.075, 0.11, 2, 0.025), visorMat);
+    shades.position.set(0, 0.21, -0.135);
     headPivot.add(shades);
+  } else if (headgear === 'beanie') {
+    const beanie = new T.Mesh(new T.SphereGeometry(0.188, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), helmetMat);
+    beanie.scale.set(1.0, 1.15, 1.12);
+    beanie.position.set(0, 0.25, 0.03);
+    beanie.castShadow = true;
+    headPivot.add(beanie);
+    const cuff = new T.Mesh(new T.TorusGeometry(0.172, 0.036, 8, 16), hoodieSolidMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, 0.255, 0.01);
+    headPivot.add(cuff);
+  } else if (headgear === 'openHelmet') {
+    const dome = new T.Mesh(new T.SphereGeometry(0.196, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), helmetMat);
+    dome.position.set(0, 0.24, 0.01);
+    dome.castShadow = true;
+    headPivot.add(dome);
+    const shades = new T.Mesh(new RoundedBoxGeometry(0.29, 0.078, 0.11, 2, 0.025), visorMat);
+    shades.position.set(0, 0.21, -0.135);
+    headPivot.add(shades);
+  } else {
+    // Pro full-face downhill aero helmet
+    const shell = new T.Mesh(new T.SphereGeometry(0.208, 16, 14), helmetMat);
+    shell.scale.set(0.96, 1.04, 1.18);
+    shell.position.set(0, 0.22, 0.04);
+    shell.castShadow = true;
+    headPivot.add(shell);
+    const tail = new T.Mesh(new T.ConeGeometry(0.145, 0.32, 6), helmetMat);
+    tail.rotation.x = Math.PI / 2;
+    tail.position.set(0, 0.22, 0.3);
+    headPivot.add(tail);
+    const visor = new T.Mesh(new T.SphereGeometry(0.196, 14, 10, 0, Math.PI, 0.35, 0.95), visorMat);
+    visor.rotation.y = Math.PI;
+    visor.position.set(0, 0.22, -0.035);
+    headPivot.add(visor);
   }
 
-  // Soft ground contact shadow under longboard
-  const shadowMat = new T.MeshBasicMaterial({ color: '#09111c', transparent: true, opacity: 0.38, depthWrite: false });
-  const shadow = new T.Mesh(new T.CircleGeometry(0.95, 18).rotateX(-Math.PI / 2), shadowMat);
-  shadow.scale.set(0.75, 1, 1.5);
+  // Contact shadow
+  const shadowMat = new T.MeshBasicMaterial({ color: '#09111c', transparent: true, opacity: 0.4, depthWrite: false });
+  const shadow = new T.Mesh(new T.CircleGeometry(0.82, 18).rotateX(-Math.PI / 2), shadowMat);
+  shadow.scale.set(0.7, 1, 1.35);
   shadow.position.y = 0.04;
   root.add(shadow);
 
@@ -505,97 +545,95 @@ export function createSkaterModel(boardSpec, outfitSpec) {
       kickflip = 0,
       speed = 0,
       height = 0,
+      pushAmt = 0,
       time = 0,
       dt = 0.016,
     }) {
-      for (const w of wheels) w.rotation.x -= speed * dt * 2.5;
+      for (const w of wheels) w.rotation.x -= speed * dt * 3.4;
 
-      // Board tilt, drift slide angle & kickflip rotation
-      boardGroup.rotation.y = drift * 0.58 + airSpin;
-      boardGroup.rotation.z = -lean * 0.36 + kickflip;
+      // Board carve bank, drift yaw, and kickflip!
+      boardGroup.rotation.y = drift * 0.56 + airSpin;
+      boardGroup.rotation.z = -lean * 0.34 + kickflip;
       boardGroup.rotation.x = 0;
 
-      // Rider overall carving tilt & air spin
-      rider.rotation.y = drift * 0.38 + airSpin;
-      rider.rotation.z = -lean * 0.42;
-      rider.position.y = 0.27;
+      rider.rotation.y = drift * 0.36 + airSpin;
+      rider.rotation.z = -lean * 0.4;
+      rider.position.y = 0.185;
 
-      // Natural kinetic knee-bend crouch (deep downhill aero tuck or carve!)
-      const airTuck = height > 0.4 ? Math.min(0.65, height * 0.14) : 0;
-      const carveCrouch = Math.abs(drift) * 0.45 + Math.abs(lean) * 0.18;
+      // Natural kinetic crouch & pump
+      const airTuck = height > 0.35 ? Math.min(0.75, height * 0.16) : 0;
+      const carveCrouch = Math.abs(drift) * 0.48 + Math.abs(lean) * 0.18;
       const crouch = Math.min(1.0, Math.max(tuck, carveCrouch, airTuck));
 
-      pelvis.position.y = 0.86 - crouch * 0.24 + Math.sin(time * 7) * (height < 0.1 ? 0.015 : 0);
+      pelvis.position.y = 0.85 - crouch * 0.25 + Math.sin(time * 6.5) * (height < 0.1 ? 0.014 : 0);
 
-      // Realistic articulated leg bends (feet stay planted over deck!)
-      const hipBend = 0.28 + crouch * 0.72;
-      const kneeBend = -0.42 - crouch * 1.05;
-      frontLeg.hip.rotation.x = hipBend;
-      frontLeg.hip.rotation.z = 0.18 + crouch * 0.12;
+      // Front leg firmly planted over front truck bolts
+      const hipBend = 0.26 + crouch * 0.72;
+      const kneeBend = -0.38 - crouch * 1.05;
+      frontLeg.hip.rotation.set(hipBend, 0, 0.16 + crouch * 0.1);
       frontLeg.knee.rotation.x = kneeBend;
-      frontLeg.ankle.rotation.x = -(hipBend + kneeBend) * 0.75;
+      frontLeg.ankle.rotation.x = -(hipBend + kneeBend) * 0.72;
 
-      backLeg.hip.rotation.x = hipBend * 0.85;
-      backLeg.hip.rotation.z = -0.22 - crouch * 0.14;
-      backLeg.knee.rotation.x = kneeBend * 0.92;
-      backLeg.ankle.rotation.x = -(hipBend * 0.85 + kneeBend * 0.92) * 0.75;
-
-      // Forward aerodynamic torso fold in stance space
-      torsoPivot.rotation.z = -0.14 - tuck * 0.72 - Math.abs(drift) * 0.22;
-      torsoPivot.rotation.x = -0.12 - tuck * 0.38;
-
-      // Head stays level looking down the road ahead!
-      headPivot.rotation.z = 0.1 + tuck * 0.58 + Math.abs(drift) * 0.15;
-      headPivot.rotation.x = 0.08 + tuck * 0.22;
-      headPivot.rotation.y = -0.66 - lean * 0.16;
-
-      // Expressive skater arms (balance spread vs aero tuck vs low slide-glove carve!)
-      const isCarving = Math.abs(drift) > 0.25;
-      if (tuck > 0.45) {
-        // Pro aero tuck: arms tucked tightly back along torso!
-        frontArm.shoulder.rotation.set(0.55, 0, 0.25);
-        frontArm.elbow.rotation.set(-1.15, 0, 0);
-        backArm.shoulder.rotation.set(0.85, 0, -0.35);
-        backArm.elbow.rotation.set(-1.1, 0, 0);
-      } else if (isCarving) {
-        // Low downhill drift carve: drop rear slide-glove hand toward asphalt!
-        frontArm.shoulder.rotation.set(-0.3, 0, 0.95);
-        frontArm.elbow.rotation.set(-0.5, 0, 0);
-        backArm.shoulder.rotation.set(-0.75, 0, -0.65);
-        backArm.elbow.rotation.set(-0.3, 0, 0);
+      // Back leg: realistic SKATEBOARD KICK-PUSH when accelerating from low speed, or tail stance at cruise!
+      if (pushAmt > 0.05 && height < 0.15) {
+        const kick = Math.sin(time * 9.5);
+        backLeg.hip.rotation.set(0.3 + kick * 0.65 * pushAmt, 0, -0.32 * pushAmt);
+        backLeg.knee.rotation.x = -0.45 - Math.max(0, -kick) * 0.7 * pushAmt;
+        backLeg.ankle.rotation.x = 0.15;
       } else {
-        // Athletic surf-style downhill carving balance pose
-        const sway = Math.sin(time * 5.2) * 0.06;
-        frontArm.shoulder.rotation.set(-0.22 + sway, 0, 0.55 + Math.abs(lean) * 0.35 + airTuck * 0.55);
-        frontArm.elbow.rotation.set(-0.65, 0, 0);
-        backArm.shoulder.rotation.set(0.28 - sway, 0, -0.62 - Math.abs(lean) * 0.38 - airTuck * 0.55);
-        backArm.elbow.rotation.set(-0.48, 0, 0);
+        backLeg.hip.rotation.set(hipBend * 0.86, 0, -0.2 - crouch * 0.12);
+        backLeg.knee.rotation.x = kneeBend * 0.92;
+        backLeg.ankle.rotation.x = -(hipBend * 0.86 + kneeBend * 0.92) * 0.72;
       }
 
-      // Nitro flames flicker
+      // Natural human torso fold & counter-rotated head looking down the avenue
+      torsoPivot.rotation.z = -0.12 - tuck * 0.7 - Math.abs(drift) * 0.2;
+      torsoPivot.rotation.x = -0.1 - tuck * 0.34;
+      headPivot.rotation.z = 0.08 + tuck * 0.55 + Math.abs(drift) * 0.15;
+      headPivot.rotation.x = 0.06 + tuck * 0.2;
+      headPivot.rotation.y = -0.76 - lean * 0.18;
+
+      // Expressive arms: relaxed surf-balance, tight aero tuck, or low hand carve!
+      const isCarving = Math.abs(drift) > 0.25;
+      if (tuck > 0.45) {
+        frontArm.shoulder.rotation.set(0.5, 0, 0.22);
+        frontArm.elbow.rotation.set(-1.15, 0, 0);
+        backArm.shoulder.rotation.set(0.8, 0, -0.3);
+        backArm.elbow.rotation.set(-1.1, 0, 0);
+      } else if (isCarving) {
+        frontArm.shoulder.rotation.set(-0.28, 0, 0.92);
+        frontArm.elbow.rotation.set(-0.48, 0, 0);
+        backArm.shoulder.rotation.set(-0.72, 0, -0.6);
+        backArm.elbow.rotation.set(-0.28, 0, 0);
+      } else {
+        const sway = Math.sin(time * 5.0) * 0.06 + (pushAmt > 0.05 ? Math.sin(time * 9.5) * 0.45 * pushAmt : 0);
+        frontArm.shoulder.rotation.set(-0.22 + sway, 0, 0.48 + Math.abs(lean) * 0.34 + airTuck * 0.5);
+        frontArm.elbow.rotation.set(-0.62, 0, 0);
+        backArm.shoulder.rotation.set(0.24 - sway, 0, -0.54 - Math.abs(lean) * 0.36 - airTuck * 0.5);
+        backArm.elbow.rotation.set(-0.46, 0, 0);
+      }
+
       nitroFlames.visible = nitro;
       if (nitro) {
         const s = 0.85 + Math.sin(time * 42) * 0.25;
         nitroFlames.scale.set(1, 1, s);
       }
 
-      // Contact shadow clings to road
-      shadow.position.y = -height + 0.045;
-      const shScale = Math.max(0.4, 1 - height * 0.08);
-      shadow.scale.set(0.75 * shScale, 1, 1.5 * shScale);
-      shadowMat.opacity = Math.max(0.08, 0.38 - height * 0.05);
+      shadow.position.y = -height + 0.04;
+      const shScale = Math.max(0.42, 1 - height * 0.08);
+      shadow.scale.set(0.7 * shScale, 1, 1.35 * shScale);
+      shadowMat.opacity = Math.max(0.08, 0.4 - height * 0.05);
     },
     setRagdoll(t) {
-      // Dynamic multi-limb tumble wipeout!
       rider.rotation.x = t * 8.5;
       rider.rotation.z = t * 5.5;
-      rider.position.y = 0.45 + Math.abs(Math.sin(t * 6.5)) * 0.7;
+      rider.position.y = 0.4 + Math.abs(Math.sin(t * 6.5)) * 0.65;
       frontArm.shoulder.rotation.z = 1.6 + Math.sin(t * 14) * 0.8;
       backArm.shoulder.rotation.z = -1.6 - Math.cos(t * 14) * 0.8;
       frontLeg.hip.rotation.x = Math.sin(t * 12) * 1.1;
       backLeg.hip.rotation.x = -Math.sin(t * 12) * 1.1;
-      boardGroup.position.set(Math.sin(t * 5) * 1.2, 0.4 + Math.abs(Math.cos(t * 7)) * 0.7, -0.8);
-      boardGroup.rotation.set(t * 12, t * 9, t * 7);
+      boardGroup.position.set(Math.sin(t * 5) * 1.1, 0.38 + Math.abs(Math.cos(t * 7)) * 0.65, -0.7);
+      boardGroup.rotation.set(t * 13, t * 9, t * 8);
       nitroFlames.visible = false;
     },
   };

@@ -1,5 +1,57 @@
-import * as T from '../vendor/three/three.module.min.js?v=264cde13';
-import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=264cde13';
+import * as T from '../vendor/three/three.module.min.js?v=60cc8531';
+import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=60cc8531';
+
+const texLoader = new T.TextureLoader();
+const assetTexCache = new Map();
+const envMapCache = new Map();
+
+function loadAssetTexture(url, repeatX = 1, repeatY = 1, clampS = false) {
+  const key = `${url}|${repeatX}|${repeatY}|${clampS ? 1 : 0}`;
+  if (assetTexCache.has(key)) return assetTexCache.get(key);
+  const tex = texLoader.load(url);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = clampS ? T.ClampToEdgeWrapping : T.RepeatWrapping;
+  tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 8;
+  assetTexCache.set(key, tex);
+  return tex;
+}
+
+function getSkyEnvironment(renderer, trackId, theme) {
+  if (!renderer) return null;
+  if (envMapCache.has(trackId)) return envMapCache.get(trackId);
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, theme.skyTop);
+  g.addColorStop(0.38, theme.skyMid);
+  g.addColorStop(0.54, theme.skyHorizon);
+  g.addColorStop(0.68, theme.hemiGround);
+  g.addColorStop(1, theme.night ? '#0b0d1e' : '#2f4550');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Bright sun / moon specular reflection hotspot
+  const rg = ctx.createRadialGradient(78, 36, 2, 78, 36, 30);
+  rg.addColorStop(0, theme.night ? 'rgba(240,171,252,0.95)' : 'rgba(255,252,224,1)');
+  rg.addColorStop(0.45, theme.night ? 'rgba(0,245,255,0.45)' : 'rgba(255,232,165,0.55)');
+  rg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(42, 4, 72, 68);
+
+  const srcTex = new T.CanvasTexture(c);
+  srcTex.colorSpace = T.SRGBColorSpace;
+  srcTex.mapping = T.EquirectangularReflectionMapping;
+  const pmrem = new T.PMREMGenerator(renderer);
+  const envRT = pmrem.fromEquirectangular(srcTex);
+  srcTex.dispose();
+  pmrem.dispose();
+  envMapCache.set(trackId, envRT.texture);
+  return envRT.texture;
+}
 
 function makeRng(seedStr) {
   let h = 2166136261 >>> 0;
@@ -493,13 +545,20 @@ function buildTrafficVehicle(type, colorHex) {
   const g = new T.Group();
   const bodyMat = new T.MeshPhysicalMaterial({
     color: colorHex,
-    roughness: 0.22,
-    metalness: 0.16,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.16,
+    roughness: 0.2,
+    metalness: 0.18,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.3,
   });
-  const darkMat = new T.MeshStandardMaterial({ color: '#1e293b', roughness: 0.65 });
-  const glassMat = new T.MeshStandardMaterial({ color: '#274c6b', roughness: 0.16, metalness: 0.5 });
+  const darkMat = new T.MeshStandardMaterial({ color: '#1e293b', roughness: 0.65, envMapIntensity: 0.25 });
+  const glassMat = new T.MeshPhysicalMaterial({
+    color: '#224768',
+    roughness: 0.08,
+    metalness: 0.45,
+    clearcoat: 1.0,
+    envMapIntensity: 1.45,
+  });
   const headMat = new T.MeshStandardMaterial({ color: '#fff8c5', emissive: '#ffe066', emissiveIntensity: 1.4 });
   const tailMat = new T.MeshStandardMaterial({ color: '#ff3b5c', emissive: '#ff1f4b', emissiveIntensity: 1.6 });
   const wheelGeo = new T.CylinderGeometry(0.42, 0.42, 0.32, 14).rotateZ(Math.PI / 2);
@@ -643,12 +702,16 @@ function buildArch(spline, s, titleType, theme, checkerTex) {
   return g;
 }
 
-export function buildWorld(scene, spline) {
+export function buildWorld(scene, spline, renderer = null) {
   const track = spline.config;
   const theme = track.theme;
-  const rand = makeRng(`world-v2:${track.id}`);
+  const rand = makeRng(`world-v3:${track.id}`);
   const root = new T.Group();
   scene.add(root);
+
+  // Subtle sky-based IBL environment for glossy clearcoat cars, helmets, coins & water
+  const envTex = getSkyEnvironment(renderer, track.id, theme);
+  if (envTex) scene.environment = envTex;
 
   // 1. Sky Dome + Glowing Sun / Moon + Volumetric Clouds
   const skyTex = makeSkyTexture(theme);
@@ -702,50 +765,82 @@ export function buildWorld(scene, spline) {
 
   scene.fog = new T.Fog(theme.fogColor, 120, 420);
 
-  // 2. GRAND WIDE 5-LANE BOULEVARD + RAISED SIDEWALKS + SOLID GUARDRAILS
+  // 2. GRAND WIDE 5-LANE BOULEVARD + WIDE RIDEABLE COBBLESTONE SIDEWALKS + GUARDRAILS
   const hw = spline.halfWidth;
-  const swW = 3.8; // Wide sunlit sidewalk on both edges!
+  const swW = 4.4; // Wide sunlit cobblestone sidewalk you can freely carve onto!
 
-  const roadTex = makeRoadTexture(theme);
+  const roadTex = theme.night
+    ? makeRoadTexture(theme)
+    : loadAssetTexture('./assets/road-albedo.jpg', 1, 1, true);
+  const roadTint =
+    track.id === 'canyon' ? '#f5e4d2' : track.id === 'alpine' ? '#f2f6fb' : '#ffffff';
   const roadMesh = new T.Mesh(
-    buildRibbon(spline, 4, -hw, hw, 0.0, 0.052),
-    new T.MeshStandardMaterial({ map: roadTex, roughness: 0.72, metalness: 0.06 }),
+    buildRibbon(spline, 4, -hw, hw, 0.0, theme.night ? 0.052 : 0.044),
+    new T.MeshStandardMaterial({
+      map: roadTex,
+      color: theme.night ? '#ffffff' : roadTint,
+      roughness: theme.night ? 0.66 : 0.78,
+      metalness: 0.05,
+      envMapIntensity: 0.18,
+    }),
   );
   roadMesh.receiveShadow = true;
   root.add(roadMesh);
 
-  // Raised tiled sidewalks on Left & Right
-  const swTex = makeSidewalkTexture(theme);
-  const swMat = new T.MeshStandardMaterial({ map: swTex, roughness: 0.78 });
-  const swL = new T.Mesh(buildRibbon(spline, 6, -(hw + swW), -hw + 0.05, 0.24, 0.14), swMat);
-  const swR = new T.Mesh(buildRibbon(spline, 6, hw - 0.05, hw + swW, 0.24, 0.14), swMat);
+  // Raised tiled Nano Banana cobblestone sidewalks on Left & Right
+  const swTex = loadAssetTexture('./assets/sidewalk-paving.jpg', 1, 1, false);
+  const swTint =
+    theme.night ? '#3d4f7a' : track.id === 'canyon' ? '#f0cfb2' : track.id === 'alpine' ? '#e8ecef' : '#fffaf2';
+  const swMat = new T.MeshStandardMaterial({
+    map: swTex,
+    color: swTint,
+    roughness: 0.82,
+    envMapIntensity: 0.16,
+  });
+  const swL = new T.Mesh(buildRibbon(spline, 6, -(hw + swW), -hw + 0.05, 0.22, 0.21), swMat);
+  const swR = new T.Mesh(buildRibbon(spline, 6, hw - 0.05, hw + swW, 0.22, 0.21), swMat);
   swL.receiveShadow = true;
   swR.receiveShadow = true;
   root.add(swL, swR);
 
   // Curb drop face + Outer guardrail wall
-  const curbFaceMat = new T.MeshStandardMaterial({ color: theme.night ? '#38bdf8' : '#b8c2cc', roughness: 0.65, side: T.DoubleSide });
+  const curbFaceMat = new T.MeshStandardMaterial({
+    color: theme.night ? '#38bdf8' : '#b8c2cc',
+    roughness: 0.65,
+    envMapIntensity: 0.2,
+    side: T.DoubleSide,
+  });
   const railMat = new T.MeshStandardMaterial({
     color: theme.guardColor,
     roughness: 0.35,
-    metalness: 0.25,
+    metalness: 0.28,
     emissive: theme.night ? theme.curbB : '#000000',
     emissiveIntensity: theme.night ? 0.75 : 0,
+    envMapIntensity: 0.5,
     side: T.DoubleSide,
   });
   for (const side of [-1, 1]) {
-    root.add(new T.Mesh(buildVerticalWall(spline, side, hw, 0.0, 0.25, 6), curbFaceMat));
-    root.add(new T.Mesh(buildVerticalWall(spline, side, hw + swW - 0.15, 0.5, 1.05, 6), railMat));
+    root.add(new T.Mesh(buildVerticalWall(spline, side, hw, 0.0, 0.23, 6), curbFaceMat));
+    root.add(new T.Mesh(buildVerticalWall(spline, side, hw + swW - 0.12, 0.45, 1.02, 6), railMat));
     // Solid road embankment wall down into terrain
-    root.add(new T.Mesh(buildVerticalWall(spline, side, hw + swW, -6.5, 0.26, 8), curbFaceMat));
+    root.add(new T.Mesh(buildVerticalWall(spline, side, hw + swW, -6.5, 0.24, 8), curbFaceMat));
   }
 
-  // 3. TEXTURED SWEEPING TERRAIN & OCEAN VALLEY
-  const terrainTex = makeTerrainTexture(track.id, theme);
+  // 3. NANO BANANA TEXTURED SWEEPING TERRAIN & TURQUOISE OCEAN BAY
+  let terrainTex;
+  if (track.id === 'canyon') {
+    terrainTex = loadAssetTexture('./assets/canyon-rock.jpg', 5, 110, false);
+  } else if (track.id === 'neon') {
+    terrainTex = makeTerrainTexture(track.id, theme);
+  } else {
+    terrainTex = loadAssetTexture('./assets/grass-terrain.jpg', 8, 175, false);
+  }
   const terrainMat = new T.MeshStandardMaterial({
     map: terrainTex,
-    roughness: 0.86,
-    metalness: 0.03,
+    color: track.id === 'alpine' ? '#e7f7e4' : '#ffffff',
+    roughness: 0.88,
+    metalness: 0.02,
+    envMapIntensity: 0.14,
   });
 
   let oceanTex = null;
@@ -755,12 +850,44 @@ export function buildWorld(scene, spline) {
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, -1, edgeX, 95, -0.3, 18, 5, rand), terrainMat));
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, 1, edgeX, 55, -0.3, -12, 4, rand), terrainMat));
 
-    oceanTex = makeOceanTexture();
+    oceanTex = loadAssetTexture('./assets/ocean-water.jpg', 7, 1.4, false);
     const bayMesh = new T.Mesh(
-      buildRibbon(spline, 10, edgeX + 28, edgeX + 190, -14, 0.012),
-      new T.MeshStandardMaterial({ map: oceanTex, roughness: 0.24, metalness: 0.12 }),
+      buildRibbon(spline, 10, edgeX + 26, edgeX + 215, -14, 0.036),
+      new T.MeshStandardMaterial({
+        map: oceanTex,
+        roughness: 0.18,
+        metalness: 0.15,
+        envMapIntensity: 0.95,
+      }),
     );
     root.add(bayMesh);
+
+    // Distant coastal mountain headland & bright white skyline silhouette across the sparkling bay!
+    const farRidgeMat = new T.MeshStandardMaterial({ color: '#5fa8b8', roughness: 0.92, flatShading: true, envMapIntensity: 0.15 });
+    const skylineMat = new T.MeshStandardMaterial({ color: '#eaf6ff', roughness: 0.55, envMapIntensity: 0.3 });
+    const farPeakGeo = new T.ConeGeometry(42, 48, 6);
+    for (let s = 80; s < spline.length + 120; s += 165) {
+      const fr = spline.sample(s);
+      const ridge = new T.Mesh(farPeakGeo, farRidgeMat);
+      const sc = 0.9 + rand() * 1.1;
+      ridge.position.copy(fr.pos).addScaledVector(fr.right, edgeX + 205 + rand() * 35).addScaledVector(fr.up, 4 * sc - 10);
+      ridge.scale.set(sc * 1.4, sc * 0.85, sc * 1.6);
+      ridge.rotation.y = rand() * Math.PI;
+      root.add(ridge);
+
+      // Distant bright waterfront towers along the far shoreline
+      for (let t = 0; t < 3; t++) {
+        const th = 14 + rand() * 28;
+        const tw = 6 + rand() * 6;
+        const tower = new T.Mesh(new T.BoxGeometry(tw, th, tw), skylineMat);
+        tower.position
+          .copy(fr.pos)
+          .addScaledVector(fr.right, edgeX + 165 + rand() * 24)
+          .addScaledVector(fr.tangent, (t - 1) * 18)
+          .addScaledVector(fr.up, th * 0.5 - 14);
+        root.add(tower);
+      }
+    }
   } else if (track.id === 'alpine') {
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, -1, edgeX, 100, -0.3, 30, 8, rand), terrainMat));
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, 1, edgeX, 100, -0.3, -16, 6, rand), terrainMat));
@@ -772,32 +899,32 @@ export function buildWorld(scene, spline) {
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, 1, edgeX, 110, -1.2, -10, 2, rand), terrainMat));
   }
 
-  // 4. CONTINUOUS STREETLAMPS & CURVE CHEVRON SIGNS ALONG THE ENTIRE BOULEVARD
+  // 4. CONTINUOUS STREETLAMPS & CURVE CHEVRON SIGNS (placed at outer railing edge so sidewalk is wide & rideable!)
   const dummy = new T.Object3D();
-  const poleMat = new T.MeshStandardMaterial({ color: theme.night ? '#334155' : '#475569', roughness: 0.45, metalness: 0.55 });
+  const poleMat = new T.MeshStandardMaterial({ color: theme.night ? '#334155' : '#475569', roughness: 0.42, metalness: 0.55, envMapIntensity: 0.6 });
   const lampGlowMat = new T.MeshBasicMaterial({ color: theme.night ? '#00f5ff' : '#fff8c5' });
 
   const lampCount = Math.floor(spline.length / 32) * 2;
-  const lampPoles = new T.InstancedMesh(new T.CylinderGeometry(0.11, 0.16, 6.2, 7), poleMat, lampCount);
-  const lampArms = new T.InstancedMesh(new T.BoxGeometry(1.8, 0.14, 0.14), poleMat, lampCount);
+  const lampPoles = new T.InstancedMesh(new T.CylinderGeometry(0.11, 0.16, 6.4, 7), poleMat, lampCount);
+  const lampArms = new T.InstancedMesh(new T.BoxGeometry(2.1, 0.14, 0.14), poleMat, lampCount);
   const lampBulbs = new T.InstancedMesh(new T.BoxGeometry(0.75, 0.18, 0.35), lampGlowMat, lampCount);
   let li = 0;
   for (let s = 20; s < spline.length - 20 && li + 1 < lampCount; s += 32) {
     if (spline.isInTunnel(s)) continue;
     const fr = spline.sample(s);
     for (const side of [-1, 1]) {
-      const px = side * (hw + swW - 0.65);
-      dummy.position.copy(fr.pos).addScaledVector(fr.right, px).addScaledVector(fr.up, 3.2);
+      const px = side * (edgeX - 0.2);
+      dummy.position.copy(fr.pos).addScaledVector(fr.right, px).addScaledVector(fr.up, 3.3);
       dummy.rotation.set(0, fr.yaw, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       lampPoles.setMatrixAt(li, dummy.matrix);
 
-      dummy.position.copy(fr.pos).addScaledVector(fr.right, px - side * 0.85).addScaledVector(fr.up, 6.15);
+      dummy.position.copy(fr.pos).addScaledVector(fr.right, px - side * 0.98).addScaledVector(fr.up, 6.35);
       dummy.updateMatrix();
       lampArms.setMatrixAt(li, dummy.matrix);
 
-      dummy.position.copy(fr.pos).addScaledVector(fr.right, px - side * 1.55).addScaledVector(fr.up, 6.02);
+      dummy.position.copy(fr.pos).addScaledVector(fr.right, px - side * 1.8).addScaledVector(fr.up, 6.22);
       dummy.updateMatrix();
       lampBulbs.setMatrixAt(li, dummy.matrix);
       li++;
@@ -874,36 +1001,40 @@ export function buildWorld(scene, spline) {
     }
   }
 
-  // 6. RICH BIOME ARCHITECTURE & ORGANIC LUSH TREES
+  // 6. RICH BIOME ARCHITECTURE, PALMS, STREET PENNANTS & ORGANIC LUSH TREES
   if (track.id === 'cityhill') {
-    // Colorful San-Francisco / Mediterranean hillside townhouses, cafes, awnings, leafy trees & bay yachts!
-    const wallPalette = ['#ffd97d', '#ff9b85', '#8ce0ff', '#a8f0b8', '#ffd1a3', '#f5b8da', '#fff3d6'];
-    const roofPalette = ['#ef4444', '#2563eb', '#f97316', '#0d9488', '#7c3aed'];
-    const wallMats = wallPalette.map((c) => new T.MeshStandardMaterial({ map: makeBuildingFacadeTexture(c, false), roughness: 0.7 }));
-    const roofMats = roofPalette.map((c) => new T.MeshStandardMaterial({ color: c, roughness: 0.55 }));
-    const awningMat = new T.MeshStandardMaterial({ color: '#ff4757', roughness: 0.5 });
+    // Nano Banana textured Mediterranean / San Francisco hillside townhouses, striped cafe awnings, palms & bay yachts!
+    const facadeTex = loadAssetTexture('./assets/building-facade.jpg', 1, 1, false);
+    const tintPalette = ['#ffffff', '#e4f4ff', '#e8ffec', '#ffeaef', '#fff6d8', '#f2e8ff', '#ffe9d6'];
+    const roofPalette = ['#d9483b', '#2563eb', '#e8682c', '#0d9488', '#c8553d'];
+    const wallMats = tintPalette.map(
+      (c) => new T.MeshStandardMaterial({ map: facadeTex, color: c, roughness: 0.74, envMapIntensity: 0.18 }),
+    );
+    const roofMats = roofPalette.map((c) => new T.MeshStandardMaterial({ color: c, roughness: 0.58, envMapIntensity: 0.2 }));
+    const awningMats = ['#ff4757', '#0ea5e9', '#f59e0b', '#10b981'].map(
+      (c) => new T.MeshStandardMaterial({ color: c, roughness: 0.52, envMapIntensity: 0.18 }),
+    );
 
-    for (let s = 18; s < spline.length - 40; s += 20) {
+    for (let s = 16; s < spline.length - 40; s += 19) {
       if (spline.isOnBridge(s)) continue;
       const fr = spline.sample(s);
       for (const side of [-1, 1]) {
-        // Right side leaves open scenic bay vistas on alternating stretches!
-        if (side > 0 && Math.sin(s * 0.011) > 0.15) continue;
-        const w = 9 + rand() * 5;
-        const h = 11 + rand() * 14;
-        const d = 10 + rand() * 4;
-        const dist = edgeX + 1.5 + w * 0.5 + rand() * 4;
+        // Right side opens dramatic panoramic turquoise bay vistas on alternating stretches!
+        if (side > 0 && Math.sin(s * 0.011) > 0.1) continue;
+        const w = 9 + rand() * 5.5;
+        const h = 11.5 + rand() * 14.5;
+        const d = 10 + rand() * 4.5;
+        const dist = edgeX + 1.8 + w * 0.5 + rand() * 4.2;
         const bg = new T.Group();
-        bg.position.copy(fr.pos).addScaledVector(fr.right, side * dist).addScaledVector(fr.up, h * 0.42 - 3.5);
+        bg.position.copy(fr.pos).addScaledVector(fr.right, side * dist).addScaledVector(fr.up, h * 0.42 - 3.4);
         bg.rotation.y = fr.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
 
         const body = new T.Mesh(new T.BoxGeometry(d, h, w), wallMats[Math.floor(rand() * wallMats.length)]);
-        body.castShadow = false;
         body.receiveShadow = true;
         bg.add(body);
 
         const rMat = roofMats[Math.floor(rand() * roofMats.length)];
-        if (rand() < 0.65) {
+        if (rand() < 0.62) {
           const roof = new T.Mesh(new T.ConeGeometry(Math.max(w, d) * 0.72, 4.4, 4), rMat);
           roof.position.y = h * 0.5 + 2.1;
           roof.rotation.y = Math.PI / 4;
@@ -914,38 +1045,68 @@ export function buildWorld(scene, spline) {
           bg.add(parapet);
         }
 
-        // Shop awning facing the sidewalk
-        const awning = new T.Mesh(new T.BoxGeometry(d * 0.7, 0.45, 1.8), awningMat);
-        awning.position.set(0, -h * 0.42 + 6.4, w * 0.5 + 0.8);
-        awning.rotation.x = 0.25;
+        // Colorful shop/cafe awning facing the avenue
+        const awning = new T.Mesh(new T.BoxGeometry(d * 0.72, 0.45, 2.0), awningMats[Math.floor(rand() * awningMats.length)]);
+        awning.position.set(0, -h * 0.42 + 6.5, w * 0.5 + 0.85);
+        awning.rotation.x = 0.28;
         bg.add(awning);
 
         root.add(bg);
       }
     }
 
-    // Lush organic multi-puff leafy street trees along both sidewalks!
-    const tTrunkGeo = new T.CylinderGeometry(0.26, 0.36, 4.2, 7);
-    const leafGeo = new T.SphereGeometry(1.9, 10, 8);
+    // Lush organic multi-puff leafy trees & tall California Palms planted right outside the rideable sidewalk!
+    const tTrunkGeo = new T.CylinderGeometry(0.26, 0.38, 4.4, 7);
+    const leafGeo = new T.SphereGeometry(1.95, 10, 8);
     const tCount = 190;
-    const tTrunks = new T.InstancedMesh(tTrunkGeo, new T.MeshStandardMaterial({ color: '#7c4d2c', roughness: 0.85 }), tCount);
-    const tLeafA = new T.InstancedMesh(leafGeo, new T.MeshStandardMaterial({ color: '#2eb84d', roughness: 0.72 }), tCount);
-    const tLeafB = new T.InstancedMesh(leafGeo, new T.MeshStandardMaterial({ color: '#5be065', roughness: 0.68 }), tCount);
+    const tTrunks = new T.InstancedMesh(tTrunkGeo, new T.MeshStandardMaterial({ color: '#7c4d2c', roughness: 0.85, envMapIntensity: 0.14 }), tCount);
+    const tLeafA = new T.InstancedMesh(leafGeo, new T.MeshStandardMaterial({ color: '#27a948', roughness: 0.72, envMapIntensity: 0.15 }), tCount);
+    const tLeafB = new T.InstancedMesh(leafGeo, new T.MeshStandardMaterial({ color: '#55db60', roughness: 0.68, envMapIntensity: 0.15 }), tCount);
+    const palmTrunkMat = new T.MeshStandardMaterial({ color: '#9c6f44', roughness: 0.85, envMapIntensity: 0.14 });
+    const palmLeafMat = new T.MeshStandardMaterial({ color: '#2eb84d', roughness: 0.62, side: T.DoubleSide, envMapIntensity: 0.18 });
+    const palmFrondGeo = new T.ConeGeometry(0.75, 4.4, 4);
+    palmFrondGeo.scale(1, 1, 0.25);
+
     let ti = 0;
-    for (let s = 14; s < spline.length - 20 && ti + 1 < tCount; s += 22) {
+    for (let s = 14; s < spline.length - 20 && ti + 1 < tCount; s += 20) {
       if (spline.isOnBridge(s)) continue;
       const fr = spline.sample(s);
       for (const side of [-1, 1]) {
-        const dist = edgeX - 1.3;
-        const sc = 0.85 + rand() * 0.4;
-        dummy.position.copy(fr.pos).addScaledVector(fr.right, side * dist).addScaledVector(fr.up, 1.8 * sc);
+        const dist = edgeX + 0.75;
+        if ((Math.floor(s / 20) + (side > 0 ? 1 : 0)) % 3 === 0) {
+          // Tall sunlit California Palm Tree!
+          const palm = new T.Group();
+          palm.position.copy(fr.pos).addScaledVector(fr.right, side * (dist + 0.5)).addScaledVector(fr.up, -0.3);
+          const hPalm = 8.5 + rand() * 3.2;
+          const trunk = new T.Mesh(new T.CylinderGeometry(0.18, 0.36, hPalm, 7), palmTrunkMat);
+          trunk.position.y = hPalm * 0.5;
+          trunk.rotation.z = -side * 0.08;
+          palm.add(trunk);
+          const crown = new T.Group();
+          crown.position.set(side * 0.45, hPalm, 0);
+          for (let f = 0; f < 8; f++) {
+            const ang = (f / 8) * Math.PI * 2 + rand() * 0.25;
+            const frondPivot = new T.Group();
+            frondPivot.rotation.y = ang;
+            const frond = new T.Mesh(palmFrondGeo, palmLeafMat);
+            frond.position.set(0, -0.35, 2.05);
+            frond.rotation.x = 1.82;
+            frondPivot.add(frond);
+            crown.add(frondPivot);
+          }
+          palm.add(crown);
+          root.add(palm);
+          continue;
+        }
+        const sc = 0.85 + rand() * 0.42;
+        dummy.position.copy(fr.pos).addScaledVector(fr.right, side * dist).addScaledVector(fr.up, 1.9 * sc);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
         dummy.scale.setScalar(sc);
         dummy.updateMatrix();
         tTrunks.setMatrixAt(ti, dummy.matrix);
 
-        dummy.position.addScaledVector(fr.up, 2.5 * sc);
-        dummy.scale.set(sc * 1.1, sc * 0.92, sc * 1.1);
+        dummy.position.addScaledVector(fr.up, 2.55 * sc);
+        dummy.scale.set(sc * 1.12, sc * 0.92, sc * 1.12);
         dummy.updateMatrix();
         tLeafA.setMatrixAt(ti, dummy.matrix);
 
@@ -960,6 +1121,33 @@ export function buildWorld(scene, spline) {
     tLeafA.count = ti;
     tLeafB.count = ti;
     root.add(tTrunks, tLeafA, tLeafB);
+
+    // Festive colorful overhead street pennants across the sunny boulevard!
+    const flagColors = ['#ff4757', '#fde047', '#38bdf8', '#4ade80', '#f97316', '#e879f9'];
+    const flagMats = flagColors.map((c) => new T.MeshStandardMaterial({ color: c, roughness: 0.48, side: T.DoubleSide }));
+    const flagGeo = new T.ConeGeometry(0.45, 0.95, 3);
+    flagGeo.rotateX(Math.PI);
+    const wireMat = new T.MeshBasicMaterial({ color: '#334155' });
+    for (let s = 110; s < spline.length - 120; s += 165) {
+      if (spline.isInTunnel(s) || spline.isOnBridge(s)) continue;
+      const fr = spline.sample(s);
+      const fg = new T.Group();
+      fg.position.copy(fr.pos);
+      fg.quaternion.setFromRotationMatrix(spline.frameMatrix(s));
+      const span = edgeX * 2 + 1.2;
+      const wire = new T.Mesh(new T.BoxGeometry(span, 0.08, 0.08), wireMat);
+      wire.position.set(0, 8.8, 0);
+      fg.add(wire);
+      for (let k = 0; k < 14; k++) {
+        const t = (k + 0.5) / 14;
+        const fx = (t - 0.5) * (span - 2);
+        const sag = Math.sin(t * Math.PI) * 1.1;
+        const fl = new T.Mesh(flagGeo, flagMats[k % flagMats.length]);
+        fl.position.set(fx, 8.3 - sag, 0);
+        fg.add(fl);
+      }
+      root.add(fg);
+    }
 
     // Colorful street festival overhead billboards & bay sailboats
     const bbLabels = [
@@ -1062,9 +1250,10 @@ export function buildWorld(scene, spline) {
       }
     }
 
-    // Wooden Alpine Chalets along the hillside
-    const chaletMat = new T.MeshStandardMaterial({ map: makeBuildingFacadeTexture('#f2d6ae', false), roughness: 0.78 });
-    const chaletRoof = new T.MeshStandardMaterial({ color: '#dc2626', roughness: 0.58 });
+    // Wooden Alpine Chalets along the hillside (textured with Nano Banana architectural facade)
+    const chaletFacade = loadAssetTexture('./assets/building-facade.jpg', 1, 1, false);
+    const chaletMat = new T.MeshStandardMaterial({ map: chaletFacade, color: '#f3d8b4', roughness: 0.78, envMapIntensity: 0.16 });
+    const chaletRoof = new T.MeshStandardMaterial({ color: '#dc2626', roughness: 0.58, envMapIntensity: 0.2 });
     for (let s = 90; s < spline.length - 100; s += 140) {
       if (spline.isInTunnel(s) || spline.isOnBridge(s)) continue;
       const fr = spline.sample(s);
@@ -1084,8 +1273,9 @@ export function buildWorld(scene, spline) {
       root.add(h);
     }
   } else if (track.id === 'canyon') {
-    const spireGeo = new T.ConeGeometry(6.8, 28, 6);
-    const spireMat = new T.MeshStandardMaterial({ color: '#c4492b', roughness: 0.85, flatShading: true });
+    const rockTex = loadAssetTexture('./assets/canyon-rock.jpg', 2, 2, false);
+    const spireGeo = new T.ConeGeometry(6.8, 28, 7);
+    const spireMat = new T.MeshStandardMaterial({ map: rockTex, color: '#f5ccb0', roughness: 0.85, envMapIntensity: 0.15 });
     const count = 120;
     const spires = new T.InstancedMesh(spireGeo, spireMat, count);
     let si = 0;
@@ -1104,7 +1294,7 @@ export function buildWorld(scene, spline) {
     spires.count = si;
     root.add(spires);
 
-    const cacMat = new T.MeshStandardMaterial({ color: '#2ea043', roughness: 0.7 });
+    const cacMat = new T.MeshStandardMaterial({ color: '#2ea043', roughness: 0.7, envMapIntensity: 0.18 });
     for (let s = 35; s < spline.length; s += 32) {
       if (spline.isOnBridge(s)) continue;
       const fr = spline.sample(s);
@@ -1122,16 +1312,16 @@ export function buildWorld(scene, spline) {
       root.add(cg);
     }
 
-    const archMat = new T.MeshStandardMaterial({ color: '#b84227', roughness: 0.85, flatShading: true });
+    const archMat = new T.MeshStandardMaterial({ map: rockTex, color: '#e6b89c', roughness: 0.84, envMapIntensity: 0.16 });
     for (const s of [360, 920, 1740]) {
       const fr = spline.sample(s);
-      const arch = new T.Mesh(new T.TorusGeometry(edgeX + 4.5, 3.0, 7, 18, Math.PI), archMat);
+      const arch = new T.Mesh(new T.TorusGeometry(edgeX + 4.5, 3.0, 8, 20, Math.PI), archMat);
       arch.position.copy(fr.pos);
       arch.quaternion.setFromRotationMatrix(spline.frameMatrix(s));
       root.add(arch);
     }
   } else {
-    // Neon Metropolis: glowing speed rings + dense illuminated skyscrapers + holo billboards!
+    // Neon Metropolis: glowing speed rings + Nano Banana illuminated cyberpunk skyscrapers + holo billboards!
     const ringMatA = new T.MeshBasicMaterial({ color: '#00f5ff' });
     const ringMatB = new T.MeshBasicMaterial({ color: '#ff2e93' });
     for (let s = 90; s < spline.length - 80; s += 115) {
@@ -1146,13 +1336,15 @@ export function buildWorld(scene, spline) {
       root.add(hoop);
     }
 
-    const winTex = makeBuildingFacadeTexture('#141232', true);
+    const neonTex = loadAssetTexture('./assets/neon-facade.jpg', 1, 2, false);
     const bMat = new T.MeshStandardMaterial({
-      map: winTex,
-      emissiveMap: winTex,
+      map: neonTex,
+      emissiveMap: neonTex,
       emissive: '#ffffff',
-      emissiveIntensity: 0.9,
-      roughness: 0.35,
+      emissiveIntensity: 0.92,
+      roughness: 0.28,
+      metalness: 0.35,
+      envMapIntensity: 0.75,
     });
     const count = 160;
     const towers = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), bMat, count);
@@ -1203,7 +1395,7 @@ export function buildWorld(scene, spline) {
   }
 
   // 8. WIDE MEGA-RAMPS (5.4m wide across our 5 generous lanes!)
-  const lanes = [-7.8, -3.9, 0, 3.9, 7.8];
+  const lanes = [-8.6, -4.3, 0, 4.3, 8.6];
   const rampTex = makeRampTexture();
   rampTex.wrapS = T.ClampToEdgeWrapping;
   rampTex.wrapT = T.RepeatWrapping;
