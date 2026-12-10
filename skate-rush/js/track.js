@@ -1,49 +1,49 @@
-import * as T from '../vendor/three/three.module.min.js?v=38bfc491';
+import * as T from '../vendor/three/three.module.min.js?v=264cde13';
 
 const STEP = 2.0;
 const PRE_LEN = 40;
 const POST_LEN = 120;
 
 const TRACK_CURVES = {
+  cityhill: (s) => {
+    const k = s / 1000;
+    return (
+      Math.sin(k * 4.4) * 0.56 +
+      Math.sin(k * 9.6 + 0.6) * 0.28 +
+      Math.cos(k * 2.3 - 0.4) * 0.38
+    );
+  },
   alpine: (s) => {
     const k = s / 1000;
     return (
-      Math.sin(k * 5.2) * 0.62 +
-      Math.sin(k * 11.4 + 0.8) * 0.34 +
-      Math.cos(k * 2.7 - 0.5) * 0.45
+      Math.sin(k * 5.0) * 0.6 +
+      Math.sin(k * 10.8 + 0.8) * 0.32 +
+      Math.cos(k * 2.6 - 0.5) * 0.42
     );
   },
   canyon: (s) => {
     const k = s / 1000;
     return (
-      Math.sin(k * 6.1 + 0.4) * 0.72 +
-      Math.sin(k * 13.8 - 1.1) * 0.38 +
-      Math.cos(k * 3.4) * 0.52
-    );
-  },
-  coast: (s) => {
-    const k = s / 1000;
-    return (
-      Math.sin(k * 4.6 + 1.2) * 0.58 +
-      Math.sin(k * 9.8 + 0.3) * 0.36 +
-      Math.sin(k * 2.2) * 0.42
+      Math.sin(k * 5.8 + 0.4) * 0.68 +
+      Math.sin(k * 12.6 - 1.1) * 0.35 +
+      Math.cos(k * 3.1) * 0.48
     );
   },
   neon: (s) => {
     const k = s / 1000;
     return (
-      Math.sin(k * 6.8) * 0.74 +
-      Math.sin(k * 15.2 + 0.6) * 0.42 +
-      Math.cos(k * 3.9 + 1.4) * 0.5
+      Math.sin(k * 6.2) * 0.7 +
+      Math.sin(k * 13.8 + 0.6) * 0.38 +
+      Math.cos(k * 3.5 + 1.4) * 0.46
     );
   },
 };
 
 const TRACK_SLOPES = {
-  alpine: (s, base) => base + Math.sin(s * 0.011) * 0.042 + Math.cos(s * 0.023) * 0.022,
-  canyon: (s, base) => base + Math.sin(s * 0.013 + 0.7) * 0.055 + Math.sin(s * 0.029) * 0.024,
-  coast: (s, base) => base + Math.sin(s * 0.01 + 1.3) * 0.038 + Math.cos(s * 0.021) * 0.02,
-  neon: (s, base) => base + Math.sin(s * 0.015) * 0.052 + Math.cos(s * 0.031) * 0.028,
+  cityhill: (s, base) => base + Math.sin(s * 0.012) * 0.062 + Math.cos(s * 0.024) * 0.028,
+  alpine: (s, base) => base + Math.sin(s * 0.011 + 0.4) * 0.055 + Math.cos(s * 0.023) * 0.025,
+  canyon: (s, base) => base + Math.sin(s * 0.013 + 0.7) * 0.062 + Math.sin(s * 0.028) * 0.028,
+  neon: (s, base) => base + Math.sin(s * 0.014) * 0.058 + Math.cos(s * 0.03) * 0.03,
 };
 
 export class TrackSpline {
@@ -57,37 +57,34 @@ export class TrackSpline {
     this.maxS = this.length + POST_LEN;
     this.count = Math.ceil((this.maxS - this.minS) / STEP) + 1;
 
-    const curveFn = TRACK_CURVES[trackConfig.id] || TRACK_CURVES.alpine;
-    const slopeFn = TRACK_SLOPES[trackConfig.id] || TRACK_SLOPES.alpine;
+    const curveFn = TRACK_CURVES[trackConfig.id] || TRACK_CURVES.cityhill;
+    const slopeFn = TRACK_SLOPES[trackConfig.id] || TRACK_SLOPES.cityhill;
 
     this.points = new Array(this.count);
     const pos = new T.Vector3(0, 0, 0);
     const worldUp = new T.Vector3(0, 1, 0);
 
-    // Integrate backward? Easier: start at minS and shift so s=0 sits at origin (0,0,0)
     const raw = new Array(this.count);
     let prevYaw = 0;
     for (let i = 0; i < this.count; i++) {
       const s = this.minS + i * STEP;
-      // Keep starting chute and finish apron straight for clean camera & start grid
       const startBlend = Math.min(1, Math.max(0, (s - 18) / 55));
-      const endBlend = Math.min(1, Math.max(0, (this.length - 35 - s) / 55));
+      const endBlend = Math.min(1, Math.max(0, (this.length - 40 - s) / 55));
       const blend = startBlend * endBlend;
 
       const yaw = curveFn(Math.max(0, s)) * blend;
       const dYaw = i === 0 ? 0 : (yaw - prevYaw) / STEP;
       prevYaw = yaw;
 
-      const slope = Math.max(0.04, slopeFn(Math.max(0, s), trackConfig.slopeBase) * (0.45 + 0.55 * blend));
+      const slope = Math.max(0.05, slopeFn(Math.max(0, s), trackConfig.slopeBase) * (0.5 + 0.5 * blend));
       const pitch = -Math.atan(slope);
-      const bank = Math.max(-0.22, Math.min(0.22, -dYaw * 24));
+      const bank = Math.max(-0.18, Math.min(0.18, -dYaw * 20));
 
       const cosP = Math.cos(pitch);
       const tangent = new T.Vector3(Math.sin(yaw) * cosP, Math.sin(pitch), -Math.cos(yaw) * cosP).normalize();
       const flatRight = new T.Vector3().crossVectors(tangent, worldUp).normalize();
       const flatUp = new T.Vector3().crossVectors(flatRight, tangent).normalize();
 
-      // Bank around tangent axis
       const cb = Math.cos(bank);
       const sb = Math.sin(bank);
       const right = flatRight.clone().multiplyScalar(cb).addScaledVector(flatUp, sb).normalize();
@@ -115,24 +112,23 @@ export class TrackSpline {
       this.points[i] = raw[i];
     }
 
-    // Tunnel & bridge spans per track (deterministic scenic set-pieces)
     this.tunnels =
       trackConfig.id === 'alpine'
-        ? [{ start: 960, end: 1120 }]
+        ? [{ start: 1020, end: 1180 }]
         : trackConfig.id === 'neon'
           ? [
-              { start: 620, end: 780 },
-              { start: 1620, end: 1800 },
+              { start: 640, end: 800 },
+              { start: 1680, end: 1850 },
             ]
           : [];
 
     this.bridges =
-      trackConfig.id === 'alpine'
-        ? [{ start: 460, end: 640 }]
-        : trackConfig.id === 'canyon'
-          ? [{ start: 1180, end: 1380 }]
-          : trackConfig.id === 'coast'
-            ? [{ start: 820, end: 1020 }]
+      trackConfig.id === 'cityhill'
+        ? [{ start: 1120, end: 1340 }]
+        : trackConfig.id === 'alpine'
+          ? [{ start: 480, end: 660 }]
+          : trackConfig.id === 'canyon'
+            ? [{ start: 1200, end: 1400 }]
             : [];
   }
 
@@ -166,15 +162,8 @@ export class TrackSpline {
     return res;
   }
 
-  toWorld(s, lateralX = 0, heightY = 0, target = new T.Vector3()) {
-    const fr = this.sample(s);
-    target.copy(fr.pos).addScaledVector(fr.right, lateralX).addScaledVector(fr.up, heightY);
-    return target;
-  }
-
   frameMatrix(s, outMat = new T.Matrix4()) {
     const fr = this.sample(s);
-    // Local -Z points along tangent (forward), +X along right, +Y along up
     const back = fr.tangent.clone().negate();
     outMat.makeBasis(fr.right, fr.up, back);
     return outMat;

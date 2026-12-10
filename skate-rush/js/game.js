@@ -1,4 +1,4 @@
-import * as T from '../vendor/three/three.module.min.js?v=38bfc491';
+import * as T from '../vendor/three/three.module.min.js?v=264cde13';
 import {
   TRACKS,
   BOARDS,
@@ -12,11 +12,11 @@ import {
   loadProfile,
   saveProfile,
   computePlayerStats,
-} from './data.js?v=38bfc491';
-import { SoundEngine } from './audio.js?v=38bfc491';
-import { TrackSpline } from './track.js?v=38bfc491';
-import { buildWorld } from './world.js?v=38bfc491';
-import { createSkaterModel } from './skater.js?v=38bfc491';
+} from './data.js?v=264cde13';
+import { SoundEngine } from './audio.js?v=264cde13';
+import { TrackSpline } from './track.js?v=264cde13';
+import { buildWorld } from './world.js?v=264cde13';
+import { createSkaterModel } from './skater.js?v=264cde13';
 
 const $ = (id) => document.getElementById(id);
 
@@ -198,13 +198,15 @@ function setupTrackScene(trackId) {
     worldPos: new T.Vector3(),
   };
 
-  // Spawn 5 competitive AI rivals on the starting grid!
+  // Spawn 7 competitive AI rivals across the wide 5-lane starting grid!
   const gridSlots = [
-    [-3.6, 10],
-    [3.6, 10],
-    [-2.4, 16],
-    [2.4, 16],
-    [0, 21],
+    [-5.8, 10],
+    [5.8, 10],
+    [-3.2, 16],
+    [3.2, 16],
+    [-7.2, 22],
+    [0, 22],
+    [7.2, 22],
   ];
   const startIdx = Math.floor(Math.random() * RIVAL_ROSTER.length);
   rivals = gridSlots.map(([gx, gs], idx) => {
@@ -223,10 +225,13 @@ function setupTrackScene(trackId) {
       helmet: rSpec.helmet,
       visor: '#0f172a',
       accent: '#ffffff',
+      hair: rSpec.hair || '#261b16',
+      headgear: rSpec.headgear || 'cap',
+      shortSleeves: idx % 3 === 0,
     };
     const m = createSkaterModel(rBoard, rOutfit);
     scene.add(m.root);
-    const skill = 0.88 + idx * 0.048;
+    const skill = 0.87 + idx * 0.036;
     return {
       name: rSpec.name,
       model: m,
@@ -239,7 +244,7 @@ function setupTrackScene(trackId) {
       targetX: gx,
       laneTimer: 1 + Math.random() * 2,
       lean: 0,
-      baseTop: (48 + trackCfg.difficulty * 7.5) * skill,
+      baseTop: (52 + trackCfg.difficulty * 7.5) * skill,
       wipeout: 0,
       bumpCd: 0,
       finished: false,
@@ -262,13 +267,7 @@ function syncActorTransform(actor, dt, timeSec) {
   actor.model.root.quaternion.setFromRotationMatrix(tmpMat);
 
   if (actor.wipeout > 0) {
-    // Tumbling wipeout animation: rider spins, board flips off slightly!
-    actor.model.rider.rotation.x = actor.wipeout * 9.5;
-    actor.model.rider.rotation.z = actor.wipeout * 5.2;
-    actor.model.rider.position.y = 0.4 + Math.abs(Math.sin(actor.wipeout * 6)) * 0.6;
-    actor.model.boardGroup.position.set(Math.sin(actor.wipeout * 5) * 0.9, 0.35 + Math.abs(Math.cos(actor.wipeout * 7)) * 0.5, -0.7);
-    actor.model.boardGroup.rotation.set(actor.wipeout * 11, actor.wipeout * 8, 0);
-    actor.model.nitroFlames.visible = false;
+    actor.model.setRagdoll(actor.wipeout);
   } else {
     actor.model.rider.rotation.x = 0;
     actor.model.boardGroup.position.set(0, 0, 0);
@@ -442,8 +441,8 @@ function updatePlayer(dt, timeSec) {
   p.vx += (lateralForce - centrifugal - p.vx * (p.grounded ? 4.4 : 1.8)) * dt;
   p.x += p.vx * dt;
 
-  // Guardrail bounce & spark scrape
-  const maxX = spline.halfWidth - 1.05;
+  // Wide sidewalk guardrail boundary
+  const maxX = spline.halfWidth + 1.1;
   if (Math.abs(p.x) > maxX) {
     p.x = Math.sign(p.x) * maxX;
     p.vx = -Math.sign(p.x) * Math.max(3, Math.abs(p.vx) * 0.35);
@@ -774,8 +773,8 @@ function onPlayerFinish() {
   const colors = ['#ff4757', '#fde047', '#4ade80', '#38bdf8', '#e879f9'];
   for (const col of colors) spawnBurst(player.worldPos.clone().add(new T.Vector3(0, 2, 0)), col, 14, 14, true);
 
-  const placePrizes = [1.0, 0.7, 0.45, 0.3, 0.2, 0.15];
-  const cupAwards = [100, 65, 40, 20, 10, 5];
+  const placePrizes = [1.0, 0.75, 0.55, 0.4, 0.3, 0.22, 0.18, 0.15];
+  const cupAwards = [100, 70, 50, 35, 20, 12, 8, 5];
   const prizeCoins = Math.round(track.rewardBase * (placePrizes[place - 1] || 0.15));
   const totalCoins = prizeCoins + player.coins;
   const cupsEarned = cupAwards[place - 1] || 5;
@@ -1278,20 +1277,21 @@ function tick(now) {
 
   // State updates
   if (state === 'menu') {
-    // Showcase orbit camera overlooking player & sweeping downhill mountain highway
+    // Hero close-up showcase orbit framing our sculpted human skater & sweeping wide downhill boulevard
     const fr = spline.sample(player.s);
-    const orbit = Math.sin(timeSec * 0.45) * 0.42;
+    const orbit = Math.sin(timeSec * 0.45) * 0.52;
     tmpV1
       .copy(fr.pos)
-      .addScaledVector(fr.tangent, -5.8 * Math.cos(orbit))
-      .addScaledVector(fr.right, 5.2 * Math.sin(orbit))
-      .addScaledVector(fr.up, 2.75);
+      .addScaledVector(fr.tangent, -4.3 * Math.cos(orbit))
+      .addScaledVector(fr.right, 3.8 * Math.sin(orbit))
+      .addScaledVector(fr.up, 2.25);
     camera.position.copy(tmpV1);
-    tmpV2.copy(fr.pos).addScaledVector(fr.tangent, 12).addScaledVector(fr.up, 1.0);
+    camera.up.set(0, 1, 0);
+    tmpV2.copy(fr.pos).addScaledVector(fr.tangent, 10).addScaledVector(fr.up, 1.15);
     camera.lookAt(tmpV2);
-    camera.fov = 56;
+    camera.fov = 54;
     camera.updateProjectionMatrix();
-    player.model.setPose({ lean: Math.sin(timeSec * 1.4) * 0.14, time: timeSec, dt });
+    player.model.setPose({ lean: Math.sin(timeSec * 1.4) * 0.16, time: timeSec, dt });
   } else if (state === 'countdown') {
     countdownVal -= dt;
     const step = Math.ceil(countdownVal);
@@ -1355,12 +1355,12 @@ function updateChaseCamera(dt) {
   const fr = spline.sample(p.s);
   const speedRatio = Math.min(1.5, p.speed / Math.max(1, p.stats.maxSpeed));
 
-  const backDist = 5.4 + speedRatio * 1.45 + (p.nitroActive ? 1.0 : 0);
-  const upDist = 2.85 + p.y * 0.42 - p.tuck * 0.22;
+  const backDist = 5.8 + speedRatio * 1.65 + (p.nitroActive ? 1.1 : 0);
+  const upDist = 3.15 + p.y * 0.44 - p.tuck * 0.25;
 
   tmpV1
     .copy(fr.pos)
-    .addScaledVector(fr.right, p.x * 0.84)
+    .addScaledVector(fr.right, p.x * 0.86)
     .addScaledVector(fr.tangent, -backDist)
     .addScaledVector(fr.up, upDist);
 
@@ -1375,16 +1375,20 @@ function updateChaseCamera(dt) {
     camera.position.copy(camPos);
   }
 
+  // Dynamic camera horizon tilt into sweeping carves & road banking!
+  const roll = Math.max(-0.14, Math.min(0.14, -p.lean * 0.08 + fr.bank * 0.45));
+  camera.up.set(Math.sin(roll), Math.cos(roll), 0).normalize();
+
   tmpV2
     .copy(fr.pos)
-    .addScaledVector(fr.right, p.x * 0.55)
-    .addScaledVector(fr.tangent, 18)
-    .addScaledVector(fr.up, 1.4 + p.y * 0.35);
+    .addScaledVector(fr.right, p.x * 0.58)
+    .addScaledVector(fr.tangent, 24)
+    .addScaledVector(fr.up, 1.35 + p.y * 0.35);
   camLook.lerp(tmpV2, Math.min(1, dt * 12));
   camera.lookAt(camLook);
 
   // Dynamic FOV surge on high speed & Nitro!
-  const targetFov = 60 + speedRatio * 10 + (p.nitroActive ? 9 : 0);
+  const targetFov = 62 + speedRatio * 10 + (p.nitroActive ? 9 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
   camera.updateProjectionMatrix();
 }
