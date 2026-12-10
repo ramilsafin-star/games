@@ -238,6 +238,7 @@ export const OUTFITS = [
   {
     id: 'street',
     name: 'Стрит-Райдер',
+    modelKey: 'skater_casual_boy',
     price: 0,
     hoodie: '#ef4444',
     pants: '#253958',
@@ -256,6 +257,7 @@ export const OUTFITS = [
   {
     id: 'aqua',
     name: 'Калифорния',
+    modelKey: 'skater_beach_boy',
     price: 200,
     hoodie: '#06b6d4',
     pants: '#c8a97e',
@@ -273,7 +275,8 @@ export const OUTFITS = [
   },
   {
     id: 'drive',
-    name: 'Скейт-Парк',
+    name: 'Скейт-Девушка',
+    modelKey: 'skater_casual_girl',
     price: 400,
     hoodie: '#22c55e',
     pants: '#1e293b',
@@ -291,7 +294,8 @@ export const OUTFITS = [
   },
   {
     id: 'royal',
-    name: 'Неон-Про',
+    name: 'Стрит-Панк',
+    modelKey: 'skater_punk_boy',
     price: 750,
     hoodie: '#8b5cf6',
     pants: '#17153b',
@@ -310,6 +314,7 @@ export const OUTFITS = [
   {
     id: 'gold',
     name: 'Чемпион Лиги',
+    modelKey: 'skater_punk_boy',
     price: 1300,
     hoodie: '#f59e0b',
     pants: '#111827',

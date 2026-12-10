@@ -10,13 +10,21 @@
   <title>Турбо Спуск — 3D Гонки на скейте</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="./style.css?v=60cc8531">
-  <script type="module" src="./js/game.js?v=60cc8531"></script>
+  <link rel="stylesheet" href="./style.css?v=9a9667f2">
+  <script type="module" src="./js/game.js?v=9a9667f2"></script>
 </head>
 <body>
 <div id="app">
   <canvas id="scene"></canvas>
   <canvas id="speedlines" aria-hidden="true"></canvas>
+
+  <!-- Friendly fast 3D model loading screen (auto-hides once CC0 GLBs finish loading) -->
+  <div id="loader-overlay" class="loader-overlay">
+    <div class="loader-card">
+      <div class="loader-ico">🛹</div>
+      <div class="loader-bar"><div id="loader-fill"></div></div>
+    </div>
+  </div>
 
   <!-- Floating action callout -->
   <div id="callout" aria-live="polite"></div>

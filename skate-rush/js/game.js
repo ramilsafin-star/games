@@ -1,4 +1,8 @@
-import * as T from '../vendor/three/three.module.min.js?v=60cc8531';
+import * as T from '../vendor/three/three.module.min.js?v=9a9667f2';
+import { EffectComposer } from '../vendor/three/postprocessing/EffectComposer.js?v=9a9667f2';
+import { RenderPass } from '../vendor/three/postprocessing/RenderPass.js?v=9a9667f2';
+import { UnrealBloomPass } from '../vendor/three/postprocessing/UnrealBloomPass.js?v=9a9667f2';
+import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js?v=9a9667f2';
 import {
   TRACKS,
   BOARDS,
@@ -12,11 +16,12 @@ import {
   loadProfile,
   saveProfile,
   computePlayerStats,
-} from './data.js?v=60cc8531';
-import { SoundEngine } from './audio.js?v=60cc8531';
-import { TrackSpline } from './track.js?v=60cc8531';
-import { buildWorld } from './world.js?v=60cc8531';
-import { createSkaterModel } from './skater.js?v=60cc8531';
+} from './data.js?v=9a9667f2';
+import { SoundEngine } from './audio.js?v=9a9667f2';
+import { TrackSpline } from './track.js?v=9a9667f2';
+import { preloadAllAssets } from './assets.js?v=9a9667f2';
+import { buildWorld } from './world.js?v=9a9667f2';
+import { createSkaterModel } from './skater.js?v=9a9667f2';
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,10 +44,134 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.96;
 
 const scene = new T.Scene();
-const camera = new T.PerspectiveCamera(62, 1, 0.25, 650);
+const camera = new T.PerspectiveCamera(62, 1, 0.25, 950);
+
+// Subtle cinematic post-processing (Bloom + ACES OutputPass; auto-fallback to direct render if unsupported)
+let composer = null;
+let bloomPass = null;
+try {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new T.Vector2(window.innerWidth, window.innerHeight), 0.16, 0.4, 0.92);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+} catch (err) {
+  console.warn('[postfx] fallback to direct render:', err);
+  composer = null;
+  bloomPass = null;
+}
+
+function renderFrame() {
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
+}
+
+function wrapAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+// Fast local projection from real 3D world (wx, wz) onto nearest track coordinate (s, lateralX)
+function projectToSpline(wx, wz, hintS) {
+  const minS = Math.max(spline.minS + 1, hintS - 28);
+  const maxS = Math.min(spline.maxS - 1, hintS + 44);
+  let bestS = hintS;
+  let bestD2 = Infinity;
+  for (let s = minS; s <= maxS; s += 2.0) {
+    const fr = spline.sample(s);
+    const dx = wx - fr.pos.x;
+    const dz = wz - fr.pos.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestS = s;
+    }
+  }
+  const refMin = Math.max(spline.minS + 1, bestS - 2.2);
+  const refMax = Math.min(spline.maxS - 1, bestS + 2.2);
+  for (let s = refMin; s <= refMax; s += 0.25) {
+    const fr = spline.sample(s);
+    const dx = wx - fr.pos.x;
+    const dz = wz - fr.pos.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestS = s;
+    }
+  }
+  const fr = spline.sample(bestS);
+  const rx = wx - fr.pos.x;
+  const rz = wz - fr.pos.z;
+  const lateralX = rx * fr.right.x + rz * fr.right.z;
+  return { s: bestS, x: lateralX, fr };
+}
+
+// Forgiving 2D OBB collision resolution against real buildings, cafe patios & parked cars!
+function resolveWorldColliders(p) {
+  if (!world?.colliders) return false;
+  const radius = 0.65;
+  let hitAny = false;
+  for (const c of world.colliders) {
+    const dx = p.wx - c.cx;
+    const dz = p.wz - c.cz;
+    const maxR = c.hx + c.hz + 2.5;
+    if (Math.abs(dx) > maxR || Math.abs(dz) > maxR) continue;
+
+    // Transform into collider local box coordinates
+    const lx = dx * c.cosY - dz * c.sinY;
+    const lz = dx * c.sinY + dz * c.cosY;
+    const clx = Math.max(-c.hx, Math.min(c.hx, lx));
+    const clz = Math.max(-c.hz, Math.min(c.hz, lz));
+    const ex = lx - clx;
+    const ez = lz - clz;
+    const d2 = ex * ex + ez * ez;
+    if (d2 < radius * radius) {
+      let nxL = 0;
+      let nzL = 0;
+      let pen = 0;
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        nxL = ex / d;
+        nzL = ez / d;
+        pen = radius - d;
+      } else {
+        const px = c.hx - Math.abs(lx);
+        const pz = c.hz - Math.abs(lz);
+        if (px < pz) {
+          nxL = lx >= 0 ? 1 : -1;
+          pen = px + radius;
+        } else {
+          nzL = lz >= 0 ? 1 : -1;
+          pen = pz + radius;
+        }
+      }
+      // Rotate normal back into world space (+yaw)
+      const nxW = nxL * c.cosY + nzL * c.sinY;
+      const nzW = -nxL * c.sinY + nzL * c.cosY;
+      p.wx += nxW * (pen + 0.08);
+      p.wz += nzW * (pen + 0.08);
+
+      // Smoothly slide worldYaw along wall tangent so kids never get stuck facing a building!
+      const fx = Math.sin(p.worldYaw);
+      const fz = -Math.cos(p.worldYaw);
+      const dot = fx * nxW + fz * nzW;
+      if (dot < 0) {
+        const sx = fx - nxW * dot * 1.25;
+        const sz = fz - nzW * dot * 1.25;
+        if (sx * sx + sz * sz > 0.01) {
+          p.worldYaw = Math.atan2(sx, -sz);
+        }
+      }
+      p.speed *= 0.88;
+      hitAny = true;
+    }
+  }
+  return hitAny;
+}
 
 // --- STATE ---
 let state = 'menu'; // menu | countdown | racing | paused | finished
@@ -158,6 +287,17 @@ function setupTrackScene(trackId) {
   const trackCfg = TRACKS.find((t) => t.id === trackId) || TRACKS[0];
   spline = new TrackSpline(trackCfg);
   world = buildWorld(scene, spline, renderer);
+  if (bloomPass) {
+    if (trackCfg.theme.night) {
+      bloomPass.strength = 0.46;
+      bloomPass.radius = 0.52;
+      bloomPass.threshold = 0.62;
+    } else {
+      bloomPass.strength = 0.14;
+      bloomPass.radius = 0.35;
+      bloomPass.threshold = 0.96;
+    }
+  }
   fxGroup = new T.Group();
   scene.add(fxGroup);
 
@@ -168,12 +308,17 @@ function setupTrackScene(trackId) {
   const model = createSkaterModel(boardSpec, outfitSpec);
   scene.add(model.root);
 
+  const startFr = spline.sample(4);
   player = {
     model,
     boardSpec,
     stats,
+    useWorldPos: true,
     s: 4,
     x: 0,
+    wx: startFr.pos.x,
+    wz: startFr.pos.z,
+    worldYaw: startFr.yaw,
     vx: 0,
     heading: 0,
     y: 0,
@@ -182,6 +327,8 @@ function setupTrackScene(trackId) {
     lean: 0,
     tuck: 0,
     drift: 0,
+    grinding: false,
+    grindTimer: 0,
     pushAmt: 0,
     nitro: 0.4,
     nitroActive: false,
@@ -202,10 +349,10 @@ function setupTrackScene(trackId) {
     slipstream: 0,
     finished: false,
     finishTime: 0,
-    worldPos: new T.Vector3(),
+    worldPos: new T.Vector3(startFr.pos.x, startFr.pos.y, startFr.pos.z),
   };
 
-  // Spawn 7 competitive AI rivals across the wide 5-lane starting grid!
+  // Spawn 7 diverse rigged human AI rivals across the wide 5-lane starting grid!
   const gridSlots = [
     [-6.2, 10],
     [6.2, 10],
@@ -215,6 +362,7 @@ function setupTrackScene(trackId) {
     [0, 22],
     [8.0, 22],
   ];
+  const rivalModels = ['skater_casual_boy', 'skater_punk_boy', 'skater_casual_girl', 'skater_beach_boy'];
   const rivalPants = ['#1e293b', '#334155', '#1d3557', '#27272a', '#263850'];
   const rivalShoes = ['#111827', '#ef4444', '#0284c7', '#16a34a', '#7c3aed'];
   const startIdx = Math.floor(Math.random() * RIVAL_ROSTER.length);
@@ -229,17 +377,14 @@ function setupTrackScene(trackId) {
       pattern: 'stripes',
     };
     const rOutfit = {
+      modelKey: rivalModels[idx % rivalModels.length],
       hoodie: rSpec.hoodie,
       pants: rivalPants[idx % rivalPants.length],
       helmet: rSpec.helmet,
       visor: '#0f172a',
       accent: '#ffffff',
       hair: rSpec.hair || '#261b16',
-      headgear: rSpec.headgear || (idx % 4 === 0 ? 'hair' : idx % 4 === 1 ? 'cap' : idx % 4 === 2 ? 'beanie' : 'openHelmet'),
-      shortSleeves: idx % 2 === 0,
-      shorts: idx % 3 === 1,
       shoeColor: rivalShoes[idx % rivalShoes.length],
-      number: String((idx + 1) * 11).slice(0, 2),
     };
     const m = createSkaterModel(rBoard, rOutfit);
     scene.add(m.root);
@@ -274,13 +419,18 @@ function setupTrackScene(trackId) {
 
 function syncActorTransform(actor, dt, timeSec) {
   const fr = spline.sample(actor.s);
-  tmpV1.copy(fr.pos).addScaledVector(fr.right, actor.x).addScaledVector(fr.up, actor.y);
+  if (actor.useWorldPos) {
+    tmpV1.set(actor.wx, fr.pos.y + fr.right.y * actor.x + fr.up.y * actor.y, actor.wz);
+  } else {
+    tmpV1.copy(fr.pos).addScaledVector(fr.right, actor.x).addScaledVector(fr.up, actor.y);
+  }
   actor.worldPos.copy(tmpV1);
   actor.model.root.position.copy(tmpV1);
   tmpMat.copy(spline.frameMatrix(actor.s));
   actor.model.root.quaternion.setFromRotationMatrix(tmpMat);
-  if (actor.heading) {
-    tmpQuat.setFromAxisAngle(UP_AXIS, -actor.heading);
+  const relHeading = actor.useWorldPos ? wrapAngle(actor.worldYaw - fr.yaw) : actor.heading || 0;
+  if (relHeading) {
+    tmpQuat.setFromAxisAngle(UP_AXIS, -relHeading);
     actor.model.root.quaternion.multiply(tmpQuat);
   }
 
@@ -294,6 +444,7 @@ function syncActorTransform(actor, dt, timeSec) {
       tuck: actor.tuck || 0,
       drift: actor.drift || 0,
       nitro: !!actor.nitroActive,
+      grinding: !!actor.grinding,
       airSpin: actor.airSpin || 0,
       kickflip: actor.kickflip || 0,
       speed: actor.speed || 0,
@@ -428,7 +579,11 @@ function updatePlayer(dt, timeSec) {
   // Handle active wipeout recovery (quick, forgiving bounce-back for 4-5yo kids!)
   if (p.wipeout > 0) {
     p.wipeout -= dt;
-    p.s += p.speed * dt;
+    p.wx += Math.sin(p.worldYaw) * p.speed * dt;
+    p.wz += -Math.cos(p.worldYaw) * p.speed * dt;
+    const projW = projectToSpline(p.wx, p.wz, p.s);
+    p.s = projW.s;
+    p.x = projW.x;
     p.y = Math.max(0, p.y + p.vy * dt);
     p.vy -= 26 * dt;
     if (p.wipeout <= 0) {
@@ -436,10 +591,16 @@ function updatePlayer(dt, timeSec) {
       p.invuln = 2.0;
       p.y = 0;
       p.vy = 0;
+      p.grinding = false;
       p.heading = 0;
       p.vx = 0;
       p.speed = Math.max(26, st.maxSpeed * 0.6);
-      p.x = Math.max(-spline.halfWidth + 2, Math.min(spline.halfWidth - 2, p.x));
+      const safeX = Math.max(-spline.halfWidth + 2.5, Math.min(spline.halfWidth - 2.5, p.x));
+      const fRec = spline.sample(p.s);
+      p.wx = fRec.pos.x + fRec.right.x * safeX;
+      p.wz = fRec.pos.z + fRec.right.z * safeX;
+      p.x = safeX;
+      p.worldYaw = fRec.yaw;
     }
     syncActorTransform(p, dt, timeSec);
     return;
@@ -509,43 +670,75 @@ function updatePlayer(dt, timeSec) {
   const targetPush = p.grounded && !p.finished && p.speed < 27 ? Math.max(0, 1 - p.speed / 27) : 0;
   p.pushAmt += (targetPush - p.pushAmt) * Math.min(1, dt * 8);
 
-  // FREE DOWNHILL CARVING PHYSICS (genuine skateboard heading angle across road + wide sidewalks!)
-  const isDrifting = p.grounded && wantDrift && Math.abs(steer) > 0.18 && p.speed > 18;
-  const maxHeading = isDrifting ? 0.56 : 0.44;
-  const steerAgility = 0.72 + st.steerPower / 75;
+  // --- TRUE FREE 3D WORLD MOVEMENT (wx, wz, worldYaw) + OPEN CITY PLAZAS & COLLISIONS! ---
+  const groundInfo = world.getGroundInfo(p.s, p.x);
+  const isDrifting = p.grounded && !p.grinding && wantDrift && Math.abs(steer) > 0.18 && p.speed > 18;
+  // Wide roaming turn cone: up to ±60° inside open urban plazas/cross-streets, ±42° on main boulevard!
+  const maxRelYaw = groundInfo.inPlaza ? 1.05 : isDrifting ? 0.78 : 0.68;
+  const steerAgility = 0.76 + st.steerPower / 72;
+
+  let relYaw = wrapAngle(p.worldYaw - fr.yaw);
   if (Math.abs(steer) > 0.04) {
-    const targetH = Math.max(-maxHeading, Math.min(maxHeading, steer * maxHeading));
-    const turnRate = (p.grounded ? 4.4 : 1.55) * steerAgility * (isDrifting ? 1.2 : 1.0);
-    p.heading += (targetH - p.heading) * Math.min(1, dt * turnRate);
+    // Free responsive yaw turn rate (feels natural & momentum-based, never on rails!)
+    const turnVel = (p.grounded ? 2.55 : 1.15) * steerAgility * (isDrifting ? 1.25 : 1.0);
+    relYaw += steer * turnVel * dt;
+    relYaw = Math.max(-maxRelYaw, Math.min(maxRelYaw, relYaw));
   } else {
-    // Natural downhill gravity self-alignment (glides smoothly without feeling on-rails!)
-    const relax = p.grounded ? 2.15 : 0.65;
-    p.heading *= Math.max(0, 1 - relax * dt);
+    // Gentle downhill gravity alignment when hands are off the slider
+    const relax = p.grounded ? 1.55 : 0.45;
+    relYaw *= Math.max(0, 1 - relax * dt);
+  }
+  p.worldYaw = fr.yaw + relYaw;
+  p.heading = relYaw;
+
+  // Integrate true 3D world position (wx, wz) in the skater's heading direction!
+  const prevS = p.s;
+  const moveSpd = Math.max(4, p.speed);
+  p.wx += Math.sin(p.worldYaw) * moveSpd * dt;
+  p.wz += -Math.cos(p.worldYaw) * moveSpd * dt;
+
+  // Resolve real 3D building, cafe parasol & parked-car collisions with forgiving smooth wall-slide!
+  if (resolveWorldColliders(p)) {
+    if (Math.random() < 0.7) {
+      spawnBurst(p.worldPos, '#ffd43b', 5, 7, true);
+      audio.playBump();
+    }
   }
 
-  // Centrifugal pull in sweeping mountain bends + carve velocity from skateboard heading
-  const centrifugal = fr.curvature * p.speed * p.speed * 0.024;
-  const carveSpeed = Math.max(18, p.speed);
-  const desiredVx = carveSpeed * Math.sin(p.heading) - centrifugal;
-  p.vx += (desiredVx - p.vx) * Math.min(1, dt * (p.grounded ? 7.8 : 2.5));
-  p.x += p.vx * dt;
+  // Project true world (wx, wz) onto nearest track coordinate (s, x) for elevation, open-zone bounds & ranking!
+  const proj = projectToSpline(p.wx, p.wz, p.s);
+  p.s = proj.s;
+  p.x = proj.x;
+  const frNow = proj.fr;
+  const gInfo = world.getGroundInfo(p.s, p.x);
 
-  // Wide open navigable boundary: full 5-lane avenue + wide cobblestone sidewalks!
-  const maxX = spline.halfWidth + 3.4;
-  if (Math.abs(p.x) > maxX) {
-    const sideSign = Math.sign(p.x);
-    p.x = sideSign * maxX;
-    p.heading = -sideSign * Math.max(0.12, Math.abs(p.heading) * 0.45);
-    p.vx = -sideSign * Math.max(4, Math.abs(p.vx) * 0.38);
+  // Soft outer city district boundary (wide ±16.6m on avenues, opening up to ±34m in plazas & boardwalks!)
+  if (p.x < -gInfo.maxLeft) {
+    p.x = -gInfo.maxLeft;
+    p.wx = frNow.pos.x + frNow.right.x * p.x;
+    p.wz = frNow.pos.z + frNow.right.z * p.x;
+    p.worldYaw = frNow.yaw + Math.max(0.14, Math.abs(relYaw) * 0.4);
     p.speed *= 0.94;
-    if (Math.random() < 0.6) {
+    if (Math.random() < 0.55) {
+      spawnBurst(p.worldPos, '#ffd43b', 4, 6, true);
+      audio.playBump();
+    }
+  } else if (p.x > gInfo.maxRight) {
+    p.x = gInfo.maxRight;
+    p.wx = frNow.pos.x + frNow.right.x * p.x;
+    p.wz = frNow.pos.z + frNow.right.z * p.x;
+    p.worldYaw = frNow.yaw - Math.max(0.14, Math.abs(relYaw) * 0.4);
+    p.speed *= 0.94;
+    if (Math.random() < 0.55) {
       spawnBurst(p.worldPos, '#ffd43b', 4, 6, true);
       audio.playBump();
     }
   }
 
+  p.vx = Math.sin(relYaw) * p.speed;
+
   // Smooth lean & drift visuals + wheel sparks!
-  const visualLean = Math.max(-1.25, Math.min(1.25, steer * 0.65 + (p.heading / maxHeading) * 0.6));
+  const visualLean = Math.max(-1.25, Math.min(1.25, steer * 0.65 + (relYaw / maxRelYaw) * 0.6));
   p.lean += (visualLean - p.lean) * Math.min(1, dt * 11);
   const targetDrift = isDrifting ? Math.sign(steer) : 0;
   p.drift += (targetDrift - p.drift) * Math.min(1, dt * 10);
@@ -556,12 +749,35 @@ function updatePlayer(dt, timeSec) {
     }
   }
 
-  // Advance distance down the mountain following carving heading cosine!
-  const prevS = p.s;
-  p.s += Math.max(4, p.speed * Math.cos(p.heading)) * dt;
+  // --- RIDEABLE SIDEWALKS/PLAZAS, GRIND RAILS, LAUNCH RAMPS & JUMP / AIR TRICKS ---
+  let floorH = gInfo.floorY;
 
-  // --- RIDEABLE RAISED SIDEWALKS, LAUNCH RAMPS & JUMP / AIR TRICKS ---
-  let floorH = Math.abs(p.x) > spline.halfWidth ? 0.22 : 0;
+  // Spark-showering Skatepark Rail Grind check!
+  let onRail = false;
+  if (world.rails && p.vy <= 2.5) {
+    for (const rail of world.rails) {
+      if (p.s >= rail.sStart && p.s <= rail.sEnd && Math.abs(p.x - rail.x) <= rail.halfW && p.y >= rail.y - 0.65 && p.y <= rail.y + 0.9) {
+        onRail = true;
+        floorH = Math.max(floorH, rail.y);
+        if (!p.grinding) {
+          p.grinding = true;
+          p.grindTimer = 0;
+          audio.playTrick();
+          showCallout('⚡ ГРАЙНД ПО ПЕРИЛАМ!', 'good');
+        }
+        p.grindTimer += dt;
+        p.nitro = Math.min(1, p.nitro + dt * 0.25);
+        if (Math.random() < 0.75) spawnBurst(p.worldPos, '#fde047', 2, 6, true);
+        if (p.grindTimer > 0.45) {
+          p.grindTimer = 0;
+          p.coins += 10;
+          audio.playCoin(3);
+        }
+        break;
+      }
+    }
+  }
+  if (!onRail) p.grinding = false;
   for (const ramp of world.ramps) {
     if (Math.abs(p.x - ramp.x) <= ramp.halfW && Math.abs(p.s - ramp.s) <= ramp.halfL) {
       const progress = Math.max(0, Math.min(1, (p.s - (ramp.s - ramp.halfL)) / (ramp.halfL * 2)));
@@ -712,8 +928,10 @@ function updatePlayer(dt, timeSec) {
       // Side graze vs full square impact!
       if (dx > car.halfW - 0.15 || p.invuln > 0) {
         const pushDir = p.x >= car.x ? 1 : -1;
-        p.vx = pushDir * 14;
-        p.x = car.x + pushDir * (car.halfW + 0.75);
+        p.x = car.x + pushDir * (car.halfW + 0.78);
+        p.wx = frNow.pos.x + frNow.right.x * p.x;
+        p.wz = frNow.pos.z + frNow.right.z * p.x;
+        p.worldYaw = frNow.yaw + pushDir * 0.24;
         p.speed *= 0.85;
         camShake = Math.max(camShake, 0.45);
         audio.playBump();
@@ -740,7 +958,9 @@ function updatePlayer(dt, timeSec) {
       r.bumpCd = 0.45;
       const pushDir = r.x >= p.x ? 1 : -1;
       r.vx += pushDir * 15;
-      p.vx -= pushDir * 7;
+      p.wx -= frNow.right.x * pushDir * 0.45;
+      p.wz -= frNow.right.z * pushDir * 0.45;
+      p.worldYaw -= pushDir * 0.12;
       audio.playBump();
       camShake = Math.max(camShake, 0.3);
       spawnBurst(p.worldPos, '#38bdf8', 10, 8, true);
@@ -1344,7 +1564,14 @@ bindHoldBtn('btn-jump', 'jump', () => {
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
+  if (composer) {
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
+  }
+  if (bloomPass) bloomPass.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   speedCanvas.width = w;
@@ -1365,7 +1592,7 @@ function tick(now) {
   // Hit-stop slow-mo on heavy impacts
   if (hitStop > 0) {
     hitStop = Math.max(0, hitStop - rawDt);
-    renderer.render(scene, camera);
+    renderFrame();
     return;
   }
   const dt = state === 'paused' ? 0 : rawDt;
@@ -1427,21 +1654,24 @@ function tick(now) {
 
   // State updates
   if (state === 'menu') {
-    // Hero close-up showcase orbit framing our FULL human skater + classic skateboard cleanly above menu buttons!
+    // Hero close-up showcase orbit framing our FULL rigged human skater + authentic skateboard cleanly above menu cards!
     const fr = spline.sample(player.s);
-    const orbit = Math.sin(timeSec * 0.45) * 0.5;
+    const orbit = Math.sin(timeSec * 0.45) * 0.48;
     tmpV1
       .copy(fr.pos)
-      .addScaledVector(fr.tangent, -5.2 * Math.cos(orbit))
-      .addScaledVector(fr.right, 4.1 * Math.sin(orbit))
-      .addScaledVector(fr.up, 2.35);
+      .addScaledVector(fr.tangent, -5.8 * Math.cos(orbit))
+      .addScaledVector(fr.right, 4.2 * Math.sin(orbit))
+      .addScaledVector(fr.up, 2.55);
     camera.position.copy(tmpV1);
     camera.up.set(0, 1, 0);
-    tmpV2.copy(fr.pos).addScaledVector(fr.tangent, 10).addScaledVector(fr.up, 0.72);
+    tmpV2.copy(fr.pos).addScaledVector(fr.tangent, 10).addScaledVector(fr.up, 0.48);
     camera.lookAt(tmpV2);
     camera.fov = 52;
     camera.updateProjectionMatrix();
     player.model.setPose({ lean: Math.sin(timeSec * 1.4) * 0.16, time: timeSec, dt });
+    for (let i = 0; i < rivals.length; i++) {
+      rivals[i].model.setPose({ lean: Math.sin(timeSec * 1.3 + i) * 0.14, time: timeSec + i, dt });
+    }
   } else if (state === 'countdown') {
     countdownVal -= dt;
     const step = Math.ceil(countdownVal);
@@ -1489,18 +1719,32 @@ function tick(now) {
     $('hud-nitro-fill').style.width = `${Math.round(player.nitro * 100)}%`;
     $('btn-nitro').classList.toggle('ready', player.nitro >= 0.22);
     $('btn-jump-lbl').textContent = player.grounded ? 'ПРЫГ' : 'ТРЮК!';
-    $('hud-combo').textContent = player.nitroActive ? '🔥 ТУРБО!' : player.slipstream > 0.35 ? '💨 БЫСТРЕЕ!' : '';
+    const offRoadHint =
+      player.x < -(spline.halfWidth + 5.5)
+        ? '➡️ НА ТРАССУ'
+        : player.x > spline.halfWidth + 5.5
+          ? '⬅️ НА ТРАССУ'
+          : '';
+    $('hud-combo').textContent = player.grinding
+      ? '⚡ ГРАЙНД!'
+      : player.nitroActive
+        ? '🔥 ТУРБО!'
+        : offRoadHint || (player.slipstream > 0.35 ? '💨 БЫСТРЕЕ!' : '');
 
     drawSpeedLines(Math.max(0, (speedRatio - 0.72) * 1.45 + (player.nitroActive ? 0.55 : 0)));
   }
 
-  // Keep sky dome and shadow light centered on player
+  // Keep sky dome and shadow light synced to player & physical sun direction
   world.skyDome.position.copy(camera.position);
-  world.sun.position.copy(player.worldPos).add(new T.Vector3(-24, 48, -18));
+  if (world.sunDir) {
+    world.sun.position.copy(player.worldPos).addScaledVector(world.sunDir, 68);
+  } else {
+    world.sun.position.copy(player.worldPos).add(new T.Vector3(-24, 48, -18));
+  }
   world.sun.target.position.copy(player.worldPos);
   world.sun.target.updateMatrixWorld();
 
-  renderer.render(scene, camera);
+  renderFrame();
 }
 
 function updateChaseCamera(dt) {
@@ -1508,16 +1752,28 @@ function updateChaseCamera(dt) {
   const fr = spline.sample(p.s);
   const speedRatio = Math.min(1.5, p.speed / Math.max(1, p.stats.maxSpeed));
 
-  // Hero-scaled downhill chase camera — showcases our human skater, real skateboard & sweeping free-carve space!
-  const backDist = 4.65 + speedRatio * 1.45 + (p.nitroActive ? 0.95 : 0);
-  const upDist = 2.48 + p.y * 0.42 - p.tuck * 0.22;
-  const carveCamLag = -Math.sin(p.heading || 0) * 1.35;
+  // Free-world sweeping chase camera following the skater's actual heading into plazas & avenues!
+  const backDist = 4.6 + speedRatio * 1.45 + (p.nitroActive ? 0.95 : 0);
+  const upDist = 2.45 + p.y * 0.42 - p.tuck * 0.22;
+  const camYaw = fr.yaw + wrapAngle(p.worldYaw - fr.yaw) * 0.58;
+  const fwdX = Math.sin(camYaw);
+  const fwdZ = -Math.cos(camYaw);
 
-  tmpV1
-    .copy(fr.pos)
-    .addScaledVector(fr.right, p.x * 0.92 + carveCamLag)
-    .addScaledVector(fr.tangent, -backDist)
-    .addScaledVector(fr.up, upDist);
+  const groundY = fr.pos.y + fr.right.y * p.x;
+  tmpV1.set(
+    p.wx - fwdX * backDist,
+    groundY + upDist,
+    p.wz - fwdZ * backDist,
+  );
+
+  // Keep camera cleanly inside the playable corridor/plaza so it NEVER clips behind a building wall!
+  const camProj = projectToSpline(tmpV1.x, tmpV1.z, Math.max(spline.minS + 2, p.s - backDist));
+  const camG = world.getGroundInfo(camProj.s, camProj.x);
+  const clampedCamX = Math.max(-(camG.maxLeft - 1.2), Math.min(camG.maxRight - 1.2, camProj.x));
+  if (Math.abs(clampedCamX - camProj.x) > 0.05) {
+    tmpV1.x = camProj.fr.pos.x + camProj.fr.right.x * clampedCamX;
+    tmpV1.z = camProj.fr.pos.z + camProj.fr.right.z * clampedCamX;
+  }
 
   camPos.lerp(tmpV1, Math.min(1, dt * 10.5));
 
@@ -1534,12 +1790,12 @@ function updateChaseCamera(dt) {
   const roll = Math.max(-0.15, Math.min(0.15, -p.lean * 0.075 + fr.bank * 0.45));
   camera.up.set(Math.sin(roll), Math.cos(roll), 0).normalize();
 
-  // Look ahead in the skater's carving direction for a genuinely open, free downhill feel!
-  tmpV2
-    .copy(fr.pos)
-    .addScaledVector(fr.right, p.x * 0.72 + Math.sin(p.heading || 0) * 6.5)
-    .addScaledVector(fr.tangent, 22)
-    .addScaledVector(fr.up, 1.28 + p.y * 0.35);
+  // Look ahead along the skater's free travel direction!
+  tmpV2.set(
+    p.wx + fwdX * 19,
+    groundY + 1.25 + p.y * 0.35 - fr.slope * 10,
+    p.wz + fwdZ * 19,
+  );
   camLook.lerp(tmpV2, Math.min(1, dt * 12));
   camera.lookAt(camLook);
 
@@ -1549,9 +1805,20 @@ function updateChaseCamera(dt) {
   camera.updateProjectionMatrix();
 }
 
-// --- BOOT ---
+// --- ASYNC BOOT (Preload CC0 3D GLBs then reveal live 3D menu!) ---
 if (location.search.includes('nohud=1')) document.body.classList.add('nohud');
 resize();
 syncMuteButtons();
-openMenu();
-requestAnimationFrame(tick);
+
+preloadAllAssets((frac) => {
+  const fill = $('loader-fill');
+  if (fill) fill.style.width = `${Math.max(10, Math.round(frac * 100))}%`;
+}).then(() => {
+  openMenu();
+  const veil = $('loader-overlay');
+  if (veil) {
+    veil.classList.add('done');
+    setTimeout(() => veil.remove(), 320);
+  }
+  requestAnimationFrame(tick);
+});

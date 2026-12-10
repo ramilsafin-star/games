@@ -1,0 +1,10 @@
+3D Models License Attribution — CC0 1.0 Universal (Public Domain)
+=================================================================
+
+- Rigged human characters (models/skaters/*.glb), modular city buildings
+  (models/city/bldg_*.glb), and street furniture (traffic_light.glb,
+  streetlight.glb, sign_stop.glb) by Quaternius (quaternius.com) — CC0 1.0.
+
+- Skateboard & skatepark props (models/skate/*.glb), vehicles (models/cars/*.glb),
+  skyscrapers & cafe parasols (models/city/skyscraper_*.glb, parasol_*.glb),
+  and trees/nature (models/nature/*.glb) by Kenney (kenney.nl) — CC0 1.0.
