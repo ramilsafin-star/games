@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#19b5fe"/>
+      <stop offset="100%" stop-color="#ff5e3a"/>
+    </linearGradient>
+    <linearGradient id="deck" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffcf33"/>
+      <stop offset="50%" stop-color="#ff5e3a"/>
+      <stop offset="100%" stop-color="#ff2e63"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <path d="M18 96 Q64 78 110 98 L110 118 Q64 106 18 118 Z" fill="#1d2b3a" opacity="0.88"/>
+  <path d="M36 96 L94 96" stroke="#ffe066" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round"/>
+  <g transform="rotate(-14 64 62)">
+    <rect x="20" y="54" width="88" height="20" rx="10" fill="url(#deck)" stroke="#fff" stroke-width="3"/>
+    <circle cx="38" cy="79" r="9" fill="#1e293b" stroke="#38bdf8" stroke-width="3.5"/>
+    <circle cx="90" cy="79" r="9" fill="#1e293b" stroke="#38bdf8" stroke-width="3.5"/>
+    <path d="M50 38 L76 38 L66 52 L82 52 L54 68 L62 54 L46 54 Z" fill="#fff7c2" stroke="#ff7a00" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>

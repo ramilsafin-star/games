@@ -1,6 +1,14 @@
 // Список игр портала. Новая игра — одна новая запись здесь и одна в build.mjs.
 const GAMES = [
   {
+    id: "skate-rush",
+    title: "Турбо Спуск",
+    url: "skate-rush/",
+    cover: "covers/skate-rush.jpg",
+    description: "3D-гонки на лонгборде: крутые спуски, трамплины, трюки, столкновения, трафик, апгрейды досок и лиги.",
+    color: "#ff5e3a",
+  },
+  {
     id: "traffic",
     title: "Город без пробок",
     url: "traffic/",
