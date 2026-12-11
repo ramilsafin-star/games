@@ -1,4 +1,4 @@
-import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
+import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 
 const STEP = 2.0;
 const PRE_LEN = 40;

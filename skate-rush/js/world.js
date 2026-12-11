@@ -1,6 +1,6 @@
-import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
-import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=7e35a4d3';
-import { cloneProp } from './assets.js?v=7e35a4d3';
+import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
+import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=072a6ec7';
+import { cloneProp } from './assets.js?v=072a6ec7';
 
 const texLoader = new T.TextureLoader();
 const assetTexCache = new Map();
@@ -102,6 +102,8 @@ function buildSkyAndEnvironment(scene, renderer, trackId, theme) {
     new T.SphereGeometry(560, 28, 18),
     new T.MeshBasicMaterial({ map: skyTex, side: T.BackSide, depthWrite: false, fog: false }),
   );
+  dome.frustumCulled = false;
+  dome.renderOrder = -100;
   skyGroup.add(dome);
 
   const sunOrb = new T.Mesh(
@@ -139,17 +141,21 @@ function buildSkyAndEnvironment(scene, renderer, trackId, theme) {
   }
 
   if (renderer) {
-    if (!envMapCache.has(trackId)) {
-      const pmrem = new T.PMREMGenerator(renderer);
-      const envTex = skyTex.clone();
-      envTex.mapping = T.EquirectangularReflectionMapping;
-      envTex.needsUpdate = true;
-      const rt = pmrem.fromEquirectangular(envTex);
-      envTex.dispose();
-      pmrem.dispose();
-      envMapCache.set(trackId, rt.texture);
+    try {
+      if (!envMapCache.has(trackId)) {
+        const pmrem = new T.PMREMGenerator(renderer);
+        const envTex = skyTex.clone();
+        envTex.mapping = T.EquirectangularReflectionMapping;
+        envTex.needsUpdate = true;
+        const rt = pmrem.fromEquirectangular(envTex);
+        envTex.dispose();
+        pmrem.dispose();
+        envMapCache.set(trackId, rt.texture);
+      }
+      scene.environment = envMapCache.get(trackId);
+    } catch (err) {
+      console.warn('[world] PMREM envMap skipped:', err);
     }
-    scene.environment = envMapCache.get(trackId);
   }
 
   scene.add(skyGroup);
@@ -1269,7 +1275,7 @@ export function buildWorld(scene, spline, renderer = null) {
       map: neonTex,
       emissiveMap: neonTex,
       emissive: '#ffffff',
-      emissiveIntensity: 1.05,
+      emissiveIntensity: 1.28,
       roughness: 0.25,
       metalness: 0.35,
       envMapIntensity: 0.85,

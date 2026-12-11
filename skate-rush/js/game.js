@@ -1,8 +1,4 @@
-import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
-import { EffectComposer } from '../vendor/three/postprocessing/EffectComposer.js?v=7e35a4d3';
-import { RenderPass } from '../vendor/three/postprocessing/RenderPass.js?v=7e35a4d3';
-import { UnrealBloomPass } from '../vendor/three/postprocessing/UnrealBloomPass.js?v=7e35a4d3';
-import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js?v=7e35a4d3';
+import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 import {
   TRACKS,
   BOARDS,
@@ -16,12 +12,12 @@ import {
   loadProfile,
   saveProfile,
   computePlayerStats,
-} from './data.js?v=7e35a4d3';
-import { SoundEngine } from './audio.js?v=7e35a4d3';
-import { TrackSpline } from './track.js?v=7e35a4d3';
-import { preloadAllAssets } from './assets.js?v=7e35a4d3';
-import { buildWorld } from './world.js?v=7e35a4d3';
-import { createSkaterModel } from './skater.js?v=7e35a4d3';
+} from './data.js?v=072a6ec7';
+import { SoundEngine } from './audio.js?v=072a6ec7';
+import { TrackSpline } from './track.js?v=072a6ec7';
+import { preloadAllAssets } from './assets.js?v=072a6ec7';
+import { buildWorld } from './world.js?v=072a6ec7';
+import { createSkaterModel } from './skater.js?v=072a6ec7';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,48 +40,19 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.96;
+renderer.toneMappingExposure = 0.98;
+renderer.setClearColor('#68d2ff', 1);
+
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+});
 
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(62, 1, 0.25, 950);
 
-// Subtle cinematic post-processing: skip HalfFloatType UnrealBloomPass on iOS/iPadOS Safari WebKit
-// where half-float MRT render targets can produce black frames during particle/alpha draws!
-let composer = null;
-let bloomPass = null;
-const ua = navigator.userAgent || '';
-const isAppleTouchWebKit =
-  /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const glCtx = renderer.getContext();
-const hasHalfFloatRT =
-  renderer.capabilities.isWebGL2 &&
-  !!(glCtx.getExtension('EXT_color_buffer_float') || glCtx.getExtension('EXT_color_buffer_half_float'));
-
-if (!isAppleTouchWebKit && hasHalfFloatRT) {
-  try {
-    composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new T.Vector2(window.innerWidth, window.innerHeight), 0.14, 0.35, 0.96);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-  } catch (err) {
-    console.warn('[postfx] fallback to direct render:', err);
-    composer = null;
-    bloomPass = null;
-  }
-}
-
+// Direct hardware-MSAA WebGL rendering (no HalfFloatType EffectComposer/UnrealBloomPass,
+// which can poison the entire framebuffer to black on macOS Metal / Safari / iPad GPUs).
 function renderFrame() {
-  if (composer) {
-    try {
-      composer.render();
-      return;
-    } catch (err) {
-      console.warn('[postfx] runtime fallback to direct render:', err);
-      composer = null;
-      bloomPass = null;
-    }
-  }
   renderer.render(scene, camera);
 }
 
@@ -317,19 +284,9 @@ function clearScene() {
 function setupTrackScene(trackId) {
   clearScene();
   const trackCfg = TRACKS.find((t) => t.id === trackId) || TRACKS[0];
+  renderer.setClearColor(trackCfg.theme.fogColor || '#68d2ff', 1);
   spline = new TrackSpline(trackCfg);
   world = buildWorld(scene, spline, renderer);
-  if (bloomPass) {
-    if (trackCfg.theme.night) {
-      bloomPass.strength = 0.46;
-      bloomPass.radius = 0.52;
-      bloomPass.threshold = 0.62;
-    } else {
-      bloomPass.strength = 0.14;
-      bloomPass.radius = 0.35;
-      bloomPass.threshold = 0.96;
-    }
-  }
   fxGroup = new T.Group();
   scene.add(fxGroup);
 
@@ -571,6 +528,9 @@ function startRace() {
   $('hud-combo').textContent = '';
   $('hud-progress-fill').style.width = '0%';
   if ($('hud-skater-pin')) $('hud-skater-pin').style.left = '0%';
+
+  // Clear any leftover speedlines overlay on race start
+  speedCtx.clearRect(0, 0, speedCanvas.width, speedCanvas.height);
 
   // Initialize elevated chase camera smoothly behind player
   const fr = spline.sample(player.s);
@@ -1228,6 +1188,7 @@ function openMenu() {
   $('race-bottom').classList.add('hidden');
   $('countdown').classList.add('hidden');
   $('menu-screen').classList.remove('hidden');
+  speedCtx.clearRect(0, 0, speedCanvas.width, speedCanvas.height);
   setupTrackScene(profile.selectedTrack);
   updateMenuUI();
 }
@@ -1602,11 +1563,6 @@ function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
-  if (composer) {
-    composer.setPixelRatio(dpr);
-    composer.setSize(w, h);
-  }
-  if (bloomPass) bloomPass.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   speedCanvas.width = w;
@@ -1790,13 +1746,16 @@ function updateChaseCamera(dt) {
   // Tightly locked longitudinally so the larger hero skater NEVER shrinks away on Nitro,
   // and tracks vertical jump height (p.y) cleanly so the skater NEVER leaves the frame on mega-ramps!
   const targetYaw = fr.yaw + wrapAngle(p.worldYaw - fr.yaw) * 0.52;
+  if (!Number.isFinite(camSmoothYaw)) camSmoothYaw = targetYaw;
   camSmoothYaw += wrapAngle(targetYaw - camSmoothYaw) * Math.min(1, dt * 8.5);
   const fwdX = Math.sin(camSmoothYaw);
   const fwdZ = -Math.cos(camSmoothYaw);
 
-  const backDist = 6.1 + speedRatio * 0.72 + (p.nitroActive ? 0.55 : 0) + Math.min(2.4, p.y * 0.24);
+  const safePy = Number.isFinite(p.y) ? Math.max(0, Math.min(28, p.y)) : 0;
+  const backDist = 6.1 + speedRatio * 0.72 + (p.nitroActive ? 0.55 : 0) + Math.min(2.4, safePy * 0.24);
   const groundY = fr.pos.y + fr.right.y * p.x;
-  const targetCamY = groundY + 5.05 + p.y * 0.88 - p.tuck * 0.18;
+  const targetCamY = groundY + 5.05 + safePy * 0.88 - p.tuck * 0.18;
+  if (!Number.isFinite(camSmoothY)) camSmoothY = targetCamY;
   camSmoothY += (targetCamY - camSmoothY) * Math.min(1, dt * 11);
 
   tmpV1.set(
@@ -1837,10 +1796,12 @@ function updateChaseCamera(dt) {
   // Elevated look-ahead angled downward from above so FULL hero skater, skateboard & golden ring sit cleanly ABOVE the bottom slider!
   tmpV2.set(
     p.wx + fwdX * 12.5,
-    groundY - 0.45 + p.y * 0.85 - fr.slope * 7.8,
+    groundY - 0.45 + safePy * 0.85 - fr.slope * 7.8,
     p.wz + fwdZ * 12.5,
   );
-  camLook.lerp(tmpV2, Math.min(1, dt * 16));
+  if (Number.isFinite(tmpV2.x) && Number.isFinite(tmpV2.y) && Number.isFinite(tmpV2.z)) {
+    camLook.lerp(tmpV2, Math.min(1, dt * 16));
+  }
   camera.lookAt(camLook);
 
   // Clean punchy FOV (never stretches so wide that the hero skater looks tiny!)

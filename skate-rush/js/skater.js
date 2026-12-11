@@ -1,5 +1,5 @@
-import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
-import { cloneProp, cloneSkinnedCharacter } from './assets.js?v=7e35a4d3';
+import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
+import { cloneProp, cloneSkinnedCharacter } from './assets.js?v=072a6ec7';
 
 const SKATER_MODELS = [
   'skater_casual_boy',

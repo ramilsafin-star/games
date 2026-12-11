@@ -749,6 +749,7 @@ body.nohud #countdown {
     -2px 0 0 rgba(15, 23, 42, 0.95),
     0 4px 12px rgba(0, 0, 0, 0.8);
   opacity: 0;
+  will-change: transform, opacity;
   transition: opacity .15s ease, transform .18s cubic-bezier(.22, 1.35, .42, 1);
   white-space: nowrap;
 }
