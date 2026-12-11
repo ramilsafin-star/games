@@ -1,6 +1,14 @@
 // Список игр портала. Новая игра — одна новая запись здесь и одна в build.mjs.
 const GAMES = [
   {
+    id: "snezhok",
+    title: "Снежный ком",
+    url: "snezhok/",
+    cover: "covers/snezhok-v2.jpg",
+    description: "Кати ком через ворота ×2 и ×3, обгоняй лавину и круши ледяные крепости.",
+    color: "#2f7fd8",
+  },
+  {
     id: "skate-rush",
     title: "Турбо Спуск",
     url: "skate-rush/",
@@ -239,14 +247,6 @@ const GAMES = [
     cover: "covers/vihr-v2.jpg",
     description: "Втяни всё, что меньше тебя, обгони соперников и брось вызов Урагану-великану.",
     color: "#7a5cf0",
-  },
-  {
-    id: "snezhok",
-    title: "Снежный ком",
-    url: "snezhok/",
-    cover: "covers/snezhok-v2.jpg",
-    description: "Кати ком через ворота ×2 и ×3, обгоняй лавину и круши ледяные крепости.",
-    color: "#2f7fd8",
   },
   {
     id: "fonariki-web",

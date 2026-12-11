@@ -1,197 +1,167 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#168df2">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Турбо Спуск">
-  <title>Турбо Спуск — 3D Гонки на скейте</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="./style.css?v=072a6ec7">
-  <script type="module" src="./js/game.js?v=072a6ec7"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Турбо Спуск — 3D гонки на лонгборде</title>
+  <meta name="description" content="3D-гонки на лонгборде: крутые спуски, трамплины, трюки, реалистичный трафик, 5 трасс и свободная езда за пределами дорог." />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<div id="app">
-  <canvas id="scene"></canvas>
-  <canvas id="speedlines" aria-hidden="true"></canvas>
+  <div id="canvas-wrap" aria-label="3D-сцена Турбо Спуск"></div>
 
-  <!-- Friendly fast 3D model loading screen (auto-hides once CC0 GLBs finish loading) -->
-  <div id="loader-overlay" class="loader-overlay">
-    <div class="loader-card">
-      <div class="loader-ico">🛹</div>
-      <div class="loader-bar"><div id="loader-fill"></div></div>
+  <!-- TITLE OVERLAY (Live 3D San Francisco downhill showcase behind!) -->
+  <div id="title-overlay" class="overlay title-overlay">
+    <header class="title-top">
+      <div class="title-top-left">
+        <a class="nav-chip" href="../">← Игры</a>
+        <span id="title-league" class="league-chip">Бронзовая лига</span>
+        <span class="coin-chip">🪙 <strong id="title-coins">160</strong></span>
+      </div>
+
+      <div class="title-logo-wrap" aria-label="Турбо Спуск">
+        <svg class="title-svg" viewBox="0 0 460 98" width="380" height="82" role="img" aria-label="ТУРБО СПУСК">
+          <defs>
+            <linearGradient id="srGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fff4a3" />
+              <stop offset="48%" stop-color="#ff9914" />
+              <stop offset="100%" stop-color="#e63900" />
+            </linearGradient>
+          </defs>
+          <g transform="skewX(-10) translate(16, 4)">
+            <text x="220" y="54" text-anchor="middle" font-family="Rubik, sans-serif" font-weight="900" font-size="52"
+              fill="#0f1e36" stroke="#0f1e36" stroke-width="14" stroke-linejoin="round">ТУРБО СПУСК</text>
+            <text x="220" y="54" text-anchor="middle" font-family="Rubik, sans-serif" font-weight="900" font-size="52"
+              fill="url(#srGrad)" stroke="#ffffff" stroke-width="3" paint-order="stroke">ТУРБО СПУСК</text>
+            <text x="220" y="80" text-anchor="middle" font-family="Rubik, sans-serif" font-weight="800" font-size="14"
+              letter-spacing="3.5" fill="#ffffff" stroke="#0f1e36" stroke-width="4" paint-order="stroke">ЛОНГБОРД · 5 ТРАСС · ОТКРЫТЫЙ МИР</text>
+          </g>
+        </svg>
+      </div>
+    </header>
+
+    <section class="title-dock">
+      <div class="dock-row-top">
+        <div class="mode-switch" role="group" aria-label="Режим игры">
+          <button type="button" id="btn-mode-race" class="mode-btn active">🏁 Гонка</button>
+          <button type="button" id="btn-mode-free" class="mode-btn">🌎 Свободный мир</button>
+        </div>
+
+        <div class="dock-actions">
+          <button type="button" id="btn-garage" class="btn-secondary">🛹 Гараж</button>
+          <button type="button" id="btn-play" class="btn-primary" data-start="true">ПОЕХАЛИ!</button>
+        </div>
+      </div>
+
+      <div id="track-list" class="track-list" aria-label="Выбор трассы"></div>
+
+      <div class="controls-strip">
+        <span><strong>← → / A D</strong> карвинг</span>
+        <span><strong>Пробел</strong> прыжок / трюк</span>
+        <span><strong>Q E Z X</strong> трюки</span>
+        <span><strong>Shift</strong> нитро</span>
+        <span><strong>Вне трассы:</strong> съезжай в разрывы или прыгай через отбойник!</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hud" hidden>
+    <div class="hud-top">
+      <div class="hud-left-cluster">
+        <div class="hud-place-box">
+          <span class="hud-label">МЕСТО</span>
+          <strong id="hud-place">1 / 5</strong>
+        </div>
+        <div class="hud-track-box">
+          <div id="hud-track-name" class="hud-track-name">Холмы Залива</div>
+          <div class="progress-bar"><div id="hud-progress-fill" class="progress-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-center-cluster">
+        <div id="hud-surface-badge" class="surface-badge" hidden>ВНЕ ТРАССЫ</div>
+        <div id="hud-compass" class="compass-chip" hidden>← Трасса слева</div>
+      </div>
+
+      <div class="hud-right-cluster">
+        <div class="hud-stat-chip">🪙 <strong id="hud-coins">0</strong></div>
+        <div class="hud-stat-chip">★ <strong id="hud-score">0</strong></div>
+        <button type="button" id="btn-mute" class="icon-btn" aria-label="Звук">🔊</button>
+        <button type="button" id="btn-pause" class="icon-btn" aria-label="Пауза">⏸</button>
+      </div>
+    </div>
+
+    <div id="hud-feed" class="hud-feed" aria-live="polite"></div>
+
+    <div class="hud-bottom">
+      <div class="speed-card">
+        <div class="speed-num-row">
+          <strong id="hud-speed">0</strong>
+          <span>км/ч</span>
+        </div>
+        <div class="nitro-row">
+          <span class="nitro-label">НИТРО</span>
+          <div class="nitro-bar"><div id="hud-nitro-fill" class="nitro-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="touch-controls">
+        <button type="button" id="touch-jump" class="touch-btn">ПРЫЖОК / ТРЮК</button>
+        <button type="button" id="touch-turbo" class="touch-btn touch-nitro">НИТРО</button>
+      </div>
     </div>
   </div>
 
-  <!-- Floating action callout -->
-  <div id="callout" aria-live="polite"></div>
-
-  <!-- Countdown overlay -->
-  <div id="countdown" class="hidden" aria-live="assertive"></div>
-
-  <!-- LIVE RACE HUD (Kid-friendly: instant Home button, big icons, skater progress track) -->
-  <header id="race-hud" class="hidden">
-    <div class="hud-left">
-      <button id="btn-home-hud" class="home-pill-btn" type="button" aria-label="Главное меню">
-        <span class="hp-ico">🏠</span>
-        <span class="hp-lbl">МЕНЮ</span>
-      </button>
-      <div class="stat-chip pos-chip">
-        <strong id="hud-pos">🥇 1<small>/8</small></strong>
-      </div>
-      <div class="stat-chip speed-chip">
-        <strong id="hud-speed">0 <small>км/ч</small></strong>
-      </div>
-    </div>
-
-    <div class="hud-center">
-      <div class="progress-wrap">
-        <div class="progress-bar">
-          <div id="hud-progress-fill"></div>
-          <span id="hud-skater-pin" class="skater-pin" aria-hidden="true">🛹</span>
-          <span class="finish-flag" aria-hidden="true">🏁</span>
+  <!-- GARAGE MODAL -->
+  <div id="garage-modal" class="modal-backdrop" hidden>
+    <div class="modal-card garage-card" role="dialog" aria-modal="true" aria-label="Гараж лонгбордов">
+      <div class="modal-head">
+        <h2>🛹 Гараж и апгрейды</h2>
+        <div class="modal-head-right">
+          <span class="coin-chip">🪙 <strong id="garage-coins">160</strong></span>
+          <button type="button" id="btn-garage-close" class="icon-btn" aria-label="Закрыть">✕</button>
         </div>
       </div>
-    </div>
-
-    <div class="hud-right">
-      <div class="stat-chip coin-chip">🪙 <strong id="hud-coins">0</strong></div>
-      <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Звук">🔊</button>
-      <button id="btn-pause" class="icon-btn" type="button" aria-label="Пауза">⏸</button>
-    </div>
-  </header>
-
-  <!-- BOTTOM CONTROLS: DRIFT + WIDE KID-FRIENDLY STEERING SLIDER + JUMP & ONE-TAP TURBO -->
-  <div id="race-bottom" class="hidden">
-    <div class="touch-col left-col">
-      <button id="btn-drift" class="touch-btn drift-btn" type="button" aria-label="Занос">
-        <span class="tb-ico">💨</span>
-        <span class="tb-lbl">ДРИФТ</span>
-      </button>
-    </div>
-
-    <div class="center-controls">
-      <div class="nitro-bar-box">
-        <div class="nitro-label"><span>🔥 ТУРБО</span><span id="hud-combo"></span></div>
-        <div class="nitro-track"><div id="hud-nitro-fill"></div></div>
+      <div class="garage-grid">
+        <div>
+          <h3 class="section-heading">Лонгборды</h3>
+          <div id="garage-boards" class="garage-list"></div>
+        </div>
+        <div>
+          <h3 class="section-heading">Прокачка</h3>
+          <div id="garage-upgrades" class="garage-list"></div>
+        </div>
       </div>
-      <div id="steer-slider" class="steer-slider" role="slider" aria-label="Руль влево и вправо" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
-        <span class="slider-arrow left-arrow" aria-hidden="true">◀</span>
-        <span class="slider-center-dot" aria-hidden="true"></span>
-        <div id="steer-fill" class="steer-fill"></div>
-        <div id="steer-thumb" class="steer-thumb">🛹</div>
-        <span class="slider-arrow right-arrow" aria-hidden="true">▶</span>
-      </div>
-    </div>
-
-    <div class="touch-col right-col">
-      <button id="btn-jump" class="touch-btn jump-btn" type="button" aria-label="Прыжок">
-        <span class="tb-ico">🚀</span>
-        <span class="tb-lbl" id="btn-jump-lbl">ПРЫГ</span>
-      </button>
-      <button id="btn-nitro" class="touch-btn nitro-btn" type="button" aria-label="Турбо">
-        <span class="tb-ico">🔥</span>
-        <span class="tb-lbl">ТУРБО</span>
-      </button>
     </div>
   </div>
 
-  <!-- MAIN MENU OVERLAY (Simple, bright & picture-first for kids 4-5 years old) -->
-  <section id="menu-screen" class="overlay-screen">
-    <div class="menu-top">
-      <div class="menu-left">
-        <nav class="home-slot"><a class="round" href="../" aria-label="Все игры">🎮</a></nav>
-        <div class="brand-badge">
-          <h1>🛹 ТУРБО СПУСК</h1>
-          <span id="menu-league-tag" class="league-pill">🏆 0</span>
-        </div>
-      </div>
-      <div class="menu-right">
-        <div class="wallet-pill">🪙 <strong id="menu-coins">150</strong></div>
-        <button id="btn-garage" class="pill-btn accent-pill" type="button">🛹 ГАРАЖ</button>
-        <button id="btn-leaderboard" class="pill-btn trophy-pill" type="button" aria-label="Кубки">🏆</button>
-        <button id="btn-mute-menu" class="icon-btn" type="button" aria-label="Звук">🔊</button>
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-overlay" class="modal-backdrop" hidden>
+    <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-label="Пауза">
+      <h2>ПАУЗА</h2>
+      <div class="modal-btn-stack">
+        <button type="button" id="btn-resume" class="btn-primary">Продолжить</button>
+        <button type="button" id="btn-restart-pause" class="btn-secondary">Заново</button>
+        <button type="button" id="btn-menu-pause" class="btn-secondary">Выбор трассы</button>
       </div>
     </div>
+  </div>
 
-    <div class="menu-bottom">
-      <div class="track-strip" id="track-strip" role="listbox" aria-label="Выбор трассы"></div>
-      <div class="menu-play-wrap">
-        <button id="btn-play" class="play-btn" type="button">▶ ИГРАТЬ!</button>
+  <!-- FINISH OVERLAY -->
+  <div id="finish-overlay" class="modal-backdrop" hidden>
+    <div class="modal-card compact-card finish-card" role="dialog" aria-modal="true" aria-label="Финиш">
+      <h2 id="finish-title">ФИНИШ!</h2>
+      <div id="finish-stars" class="finish-stars">★★★</div>
+      <div id="finish-stats" class="finish-stats"></div>
+      <div class="modal-btn-stack">
+        <button type="button" id="btn-next-track" class="btn-primary">Следующая трасса →</button>
+        <button type="button" id="btn-retry" class="btn-secondary">Ещё раз</button>
+        <button type="button" id="btn-menu-finish" class="btn-secondary">В меню</button>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- GARAGE & UPGRADES MODAL (with big Home/Menu exit button) -->
-  <dialog id="garage-dialog" aria-labelledby="garage-title">
-    <div class="modal-head">
-      <button id="btn-home-garage" class="home-pill-btn modal-home-btn" type="button">
-        <span class="hp-ico">🏠</span>
-        <span class="hp-lbl">МЕНЮ</span>
-      </button>
-      <div class="modal-title-wrap">
-        <h2 id="garage-title">🛹 Гараж</h2>
-        <div class="modal-sub">🪙 <strong id="garage-coins">0</strong></div>
-      </div>
-      <button id="btn-close-garage" class="icon-btn" type="button" aria-label="Закрыть">✕</button>
-    </div>
-    <div class="tabs" role="tablist">
-      <button class="tab active" data-tab="upgrades" type="button">⚡ БЫСТРЕЕ</button>
-      <button class="tab" data-tab="boards" type="button">🛹 СКЕЙТЫ</button>
-      <button class="tab" data-tab="outfits" type="button">🧢 ГЕРОИ</button>
-    </div>
-    <div id="garage-content" class="garage-grid"></div>
-  </dialog>
-
-  <!-- LEAGUES & TROPHIES MODAL (with big Home/Menu exit button) -->
-  <dialog id="league-dialog" aria-labelledby="league-title">
-    <div class="modal-head">
-      <button id="btn-home-league" class="home-pill-btn modal-home-btn" type="button">
-        <span class="hp-ico">🏠</span>
-        <span class="hp-lbl">МЕНЮ</span>
-      </button>
-      <div class="modal-title-wrap">
-        <h2 id="league-title">🏆 Кубки</h2>
-        <div class="modal-sub" id="league-progress-text">Бронзовая лига</div>
-      </div>
-      <button id="btn-close-league" class="icon-btn" type="button" aria-label="Закрыть">✕</button>
-    </div>
-    <div class="league-tiers" id="league-tiers"></div>
-    <div class="lb-list" id="lb-list"></div>
-    <div class="records-box">
-      <h3>⏱ Рекорды</h3>
-      <div id="records-grid" class="records-grid"></div>
-    </div>
-  </dialog>
-
-  <!-- PAUSE MODAL (Big joyful icon buttons) -->
-  <dialog id="pause-dialog" aria-labelledby="pause-title">
-    <div class="pause-ico">⏸️</div>
-    <h2 id="pause-title">Пауза</h2>
-    <div class="dialog-actions">
-      <button id="btn-resume" class="primary-btn" type="button">▶ ИГРАТЬ</button>
-      <button id="btn-restart-pause" class="sky-btn" type="button">↺ ЗАНОВО</button>
-      <button id="btn-menu-pause" class="home-dialog-btn" type="button">🏠 В МЕНЮ</button>
-    </div>
-  </dialog>
-
-  <!-- FINISH / RESULTS MODAL -->
-  <dialog id="finish-dialog" aria-labelledby="finish-title">
-    <div class="finish-medal" id="finish-medal">🥇</div>
-    <h2 id="finish-title">1 МЕСТО!</h2>
-    <p class="modal-sub" id="finish-subtitle">У моря · 00:41.2</p>
-    <div class="finish-stats" id="finish-stats"></div>
-    <div class="dialog-actions">
-      <button id="btn-race-again" class="primary-btn" type="button">▶ ЕЩЁ РАЗ!</button>
-      <div class="dialog-row-2">
-        <button id="btn-finish-garage" class="sky-btn" type="button">🛹 ГАРАЖ</button>
-        <button id="btn-finish-menu" class="home-dialog-btn" type="button">🏠 В МЕНЮ</button>
-      </div>
-    </div>
-  </dialog>
-</div>
+  <script type="module" src="js/game.js"></script>
 </body>
 </html>

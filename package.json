@@ -1,0 +1,16 @@
+{
+  "name": "nashi-igry-portal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check snezhok/js/rules.js && node --check snezhok/js/game.js && node --check skate-rush/js/rules.js && node --check skate-rush/js/game.js",
+    "lint": "node --check server.js && node --check snezhok/js/rules.js && node --check snezhok/js/textures.js && node --check snezhok/js/models.js && node --check snezhok/js/bosses.js && node --check snezhok/js/particles.js && node --check snezhok/js/audio.js && node --check snezhok/js/game.js && node --check skate-rush/js/rules.js && node --check skate-rush/js/textures.js && node --check skate-rush/js/vehicles.js && node --check skate-rush/js/models.js && node --check skate-rush/js/particles.js && node --check skate-rush/js/audio.js && node --check skate-rush/js/game.js",
+    "test": "node --test server.test.js snezhok/js/rules.test.js skate-rush/js/rules.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

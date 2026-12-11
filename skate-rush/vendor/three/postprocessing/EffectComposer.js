@@ -4,10 +4,10 @@ import {
 	NoBlending,
 	Vector2,
 	WebGLRenderTarget
-} from "../three.module.min.js?v=072a6ec7";
-import { CopyShader } from '../shaders/CopyShader.js?v=072a6ec7';
-import { ShaderPass } from './ShaderPass.js?v=072a6ec7';
-import { ClearMaskPass, MaskPass } from './MaskPass.js?v=072a6ec7';
+} from '../three.module.min.js?v=40ce2712';
+import { CopyShader } from '../shaders/CopyShader.js?v=40ce2712';
+import { ShaderPass } from './ShaderPass.js?v=40ce2712';
+import { ClearMaskPass, MaskPass } from './MaskPass.js?v=40ce2712';
 
 /**
  * Used to implement post-processing effects in three.js.

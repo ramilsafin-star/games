@@ -1,8 +1,8 @@
 import {
 	ShaderMaterial,
 	UniformsUtils
-} from '../three.module.min.js?v=27cfaaa2';
-import { Pass, FullScreenQuad } from './Pass.js?v=27cfaaa2';
+} from '../three.module.min.js?v=40ce2712';
+import { Pass, FullScreenQuad } from './Pass.js?v=40ce2712';
 
 /**
  * This pass can be used to create a post processing effect

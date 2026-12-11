@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STAGES,
+  TRACK_HALF_WIDTH,
+  PLAYER_START_MASS,
+  MIN_MASS,
+  MAX_MASS,
+  trackCenterX,
+  slopeY,
+  groundHeightAt,
+  massToRadius,
+  applyGateEffect,
+  resolveObstacleImpact,
+  resolveBossClash,
+  comboMultiplier,
+  computeStars,
+  stepAvalanche,
+  generateStageLayout,
+} from './rules.js';
+
+test('5 alpine stages exist with longer lengths and unique super bosses', () => {
+  assert.equal(STAGES.length, 5);
+  const bossTypes = new Set(STAGES.map((s) => s.bossType));
+  assert.equal(bossTypes.size, 5, 'every stage has a distinct super boss');
+  for (let i = 0; i < STAGES.length; i++) {
+    assert.ok(STAGES[i].length >= 960, `stage ${i} is sufficiently long`);
+    if (i > 0) {
+      assert.ok(STAGES[i].length > STAGES[i - 1].length, 'later stages grow even longer');
+    }
+  }
+});
+
+test('track starts straight and slopes steadily downhill', () => {
+  assert.equal(trackCenterX(0, 0), 0);
+  assert.equal(trackCenterX(-10, 0), 0);
+  assert.ok(slopeY(-100, 0) < slopeY(0, 0));
+  assert.ok(slopeY(-700, 0) < slopeY(-100, 0));
+});
+
+test('valley banks rise above the groomed ski track', () => {
+  const z = -180;
+  const cx = trackCenterX(z, 0);
+  const centerH = groundHeightAt(cx, z, 0);
+  const edgeH = groundHeightAt(cx + TRACK_HALF_WIDTH, z, 0);
+  const bankH = groundHeightAt(cx + TRACK_HALF_WIDTH + 8, z, 0);
+  assert.ok(edgeH > centerH, 'track edges slightly cradle the snowball');
+  assert.ok(bankH > edgeH + 3, 'outside banks rise into alpine slopes');
+});
+
+test('massToRadius grows monotonically and stays compact enough to never block track view', () => {
+  const rSmall = massToRadius(PLAYER_START_MASS);
+  const rMid = massToRadius(80);
+  const rHuge = massToRadius(999);
+  assert.ok(rSmall >= 0.72 && rSmall < rMid);
+  assert.ok(rMid < rHuge && rHuge <= 2.55);
+});
+
+test('applyGateEffect handles ×2, ×3, +, -, ÷ gates and shield protection', () => {
+  const mul2 = applyGateEffect(20, { op: 'mul', value: 2 });
+  assert.equal(mul2.mass, 40);
+  assert.equal(mul2.isPositive, true);
+  assert.ok(mul2.dashGain > 0 && mul2.speedBoost > 0);
+
+  const mul3 = applyGateEffect(40, { op: 'mul', value: 3 });
+  assert.equal(mul3.mass, 120);
+
+  const sub = applyGateEffect(10, { op: 'sub', value: 25 }, false);
+  assert.equal(sub.mass, MIN_MASS);
+  assert.equal(sub.isPositive, false);
+
+  const shielded = applyGateEffect(80, { op: 'div', value: 2 }, true);
+  assert.equal(shielded.mass, 80);
+  assert.equal(shielded.shieldBlocked, true);
+
+  const cap = applyGateEffect(600, { op: 'mul', value: 3 });
+  assert.equal(cap.mass, MAX_MASS);
+});
+
+test('resolveObstacleImpact smashes when large, dashing, or shielded, and chips when small', () => {
+  const fort = { kind: 'fortress', strength: 80 };
+  const smallHit = resolveObstacleImpact(40, fort, false, false);
+  assert.equal(smallHit.smashed, false);
+  assert.ok(smallHit.mass < 40);
+
+  const shieldedHit = resolveObstacleImpact(40, fort, false, true);
+  assert.equal(shieldedHit.smashed, true);
+  assert.equal(shieldedHit.shieldBlocked, true);
+  assert.equal(shieldedHit.mass, 40);
+
+  const dashSmash = resolveObstacleImpact(60, fort, true, false);
+  assert.equal(dashSmash.smashed, true);
+
+  const bigSmash = resolveObstacleImpact(110, fort, false, false);
+  assert.equal(bigSmash.smashed, true);
+});
+
+test('comboMultiplier scales cleanly with streak length', () => {
+  assert.equal(comboMultiplier(0), 1);
+  assert.equal(comboMultiplier(3), 2);
+  assert.equal(comboMultiplier(6), 3);
+  assert.equal(comboMultiplier(11), 4);
+});
+
+test('resolveBossClash awards victory when strike power overcomes boss HP', () => {
+  const win = resolveBossClash(200, 170, false);
+  assert.equal(win.victory, true);
+  assert.equal(win.remainingHp, 0);
+
+  const loss = resolveBossClash(90, 170, false);
+  assert.equal(loss.victory, false);
+  assert.equal(loss.remainingHp, 80);
+
+  assert.equal(computeStars(480, 0), 3);
+  assert.equal(computeStars(320, 0), 2);
+  assert.equal(computeStars(190, 0), 1);
+});
+
+test('stepAvalanche catches stalled player and pauses inside boss arena', () => {
+  const close = stepAvalanche(-90, -100, 1.5, 0, 0.1, 0.2);
+  assert.equal(close.caught, false);
+  assert.ok(close.danger > 0.8);
+
+  const caught = stepAvalanche(-99.5, -100, 1.5, 0, 0.1, 0.2);
+  assert.equal(caught.caught, true);
+
+  const arena = stepAvalanche(-880, -920, 2.0, 0, 0.1, 0.96);
+  assert.equal(arena.caught, false);
+  assert.equal(arena.danger, 0);
+});
+
+test('generateStageLayout builds rich long courses with boosts, stars, powerups, fortresses, and finale', () => {
+  for (let i = 0; i < STAGES.length; i++) {
+    const layout = generateStageLayout(i);
+    assert.ok(layout.gates.length >= 14, `stage ${i} has many gates`);
+    assert.ok(layout.obstacles.some((o) => o.kind === 'fortress'));
+    assert.ok(layout.boosts.length >= 4, `stage ${i} has turbo boost pads`);
+    assert.ok(layout.stars.length >= 6, `stage ${i} has golden stars`);
+    assert.ok(layout.powerups.length >= 2, `stage ${i} has power-up orbs`);
+    assert.ok(layout.clumps.length >= 20);
+    assert.ok(layout.ramps.some((r) => r.isFinale));
+    assert.equal(layout.bossZ, -STAGES[i].length);
+  }
+});
