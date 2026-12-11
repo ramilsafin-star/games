@@ -1,8 +1,8 @@
-import * as T from '../vendor/three/three.module.min.js?v=9a9667f2';
-import { EffectComposer } from '../vendor/three/postprocessing/EffectComposer.js?v=9a9667f2';
-import { RenderPass } from '../vendor/three/postprocessing/RenderPass.js?v=9a9667f2';
-import { UnrealBloomPass } from '../vendor/three/postprocessing/UnrealBloomPass.js?v=9a9667f2';
-import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js?v=9a9667f2';
+import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
+import { EffectComposer } from '../vendor/three/postprocessing/EffectComposer.js?v=7e35a4d3';
+import { RenderPass } from '../vendor/three/postprocessing/RenderPass.js?v=7e35a4d3';
+import { UnrealBloomPass } from '../vendor/three/postprocessing/UnrealBloomPass.js?v=7e35a4d3';
+import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js?v=7e35a4d3';
 import {
   TRACKS,
   BOARDS,
@@ -16,12 +16,12 @@ import {
   loadProfile,
   saveProfile,
   computePlayerStats,
-} from './data.js?v=9a9667f2';
-import { SoundEngine } from './audio.js?v=9a9667f2';
-import { TrackSpline } from './track.js?v=9a9667f2';
-import { preloadAllAssets } from './assets.js?v=9a9667f2';
-import { buildWorld } from './world.js?v=9a9667f2';
-import { createSkaterModel } from './skater.js?v=9a9667f2';
+} from './data.js?v=7e35a4d3';
+import { SoundEngine } from './audio.js?v=7e35a4d3';
+import { TrackSpline } from './track.js?v=7e35a4d3';
+import { preloadAllAssets } from './assets.js?v=7e35a4d3';
+import { buildWorld } from './world.js?v=7e35a4d3';
+import { createSkaterModel } from './skater.js?v=7e35a4d3';
 
 const $ = (id) => document.getElementById(id);
 
@@ -49,24 +49,44 @@ renderer.toneMappingExposure = 0.96;
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(62, 1, 0.25, 950);
 
-// Subtle cinematic post-processing (Bloom + ACES OutputPass; auto-fallback to direct render if unsupported)
+// Subtle cinematic post-processing: skip HalfFloatType UnrealBloomPass on iOS/iPadOS Safari WebKit
+// where half-float MRT render targets can produce black frames during particle/alpha draws!
 let composer = null;
 let bloomPass = null;
-try {
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  bloomPass = new UnrealBloomPass(new T.Vector2(window.innerWidth, window.innerHeight), 0.16, 0.4, 0.92);
-  composer.addPass(bloomPass);
-  composer.addPass(new OutputPass());
-} catch (err) {
-  console.warn('[postfx] fallback to direct render:', err);
-  composer = null;
-  bloomPass = null;
+const ua = navigator.userAgent || '';
+const isAppleTouchWebKit =
+  /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const glCtx = renderer.getContext();
+const hasHalfFloatRT =
+  renderer.capabilities.isWebGL2 &&
+  !!(glCtx.getExtension('EXT_color_buffer_float') || glCtx.getExtension('EXT_color_buffer_half_float'));
+
+if (!isAppleTouchWebKit && hasHalfFloatRT) {
+  try {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new T.Vector2(window.innerWidth, window.innerHeight), 0.14, 0.35, 0.96);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+  } catch (err) {
+    console.warn('[postfx] fallback to direct render:', err);
+    composer = null;
+    bloomPass = null;
+  }
 }
 
 function renderFrame() {
-  if (composer) composer.render();
-  else renderer.render(scene, camera);
+  if (composer) {
+    try {
+      composer.render();
+      return;
+    } catch (err) {
+      console.warn('[postfx] runtime fallback to direct render:', err);
+      composer = null;
+      bloomPass = null;
+    }
+  }
+  renderer.render(scene, camera);
 }
 
 function wrapAngle(a) {
@@ -199,6 +219,8 @@ const tmpMat = new T.Matrix4();
 const tmpQuat = new T.Quaternion();
 const camPos = new T.Vector3();
 const camLook = new T.Vector3();
+let camSmoothYaw = 0;
+let camSmoothY = 4;
 
 // Input state (Keyboard + Wide Kid-Friendly Steering Slider + Canvas Drag + Multi-Touch Buttons)
 const keys = {};
@@ -227,12 +249,23 @@ function showCallout(text, kind = '') {
 }
 
 // --- PARTICLES & FLYING PHYSICS DEBRIS ---
-const sparkGeo = new T.BoxGeometry(0.18, 0.18, 0.18);
-const dustGeo = new T.SphereGeometry(0.22, 6, 6);
+const sparkGeo = new T.BoxGeometry(0.16, 0.16, 0.16);
+const dustGeo = new T.SphereGeometry(0.14, 6, 6);
+const particleMatCache = new Map();
+
+function getParticleMat(color) {
+  const key = String(color);
+  let mat = particleMatCache.get(key);
+  if (!mat) {
+    mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false });
+    particleMatCache.set(key, mat);
+  }
+  return mat;
+}
 
 function spawnBurst(pos, color, count = 12, speed = 8, isSpark = true) {
   if (!fxGroup) return;
-  const mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+  const mat = getParticleMat(color);
   for (let i = 0; i < count; i++) {
     if (particles.length > 140) break;
     const m = new T.Mesh(isSpark ? sparkGeo : dustGeo, mat);
@@ -243,12 +276,11 @@ function spawnBurst(pos, color, count = 12, speed = 8, isSpark = true) {
     particles.push({
       mesh: m,
       vx: Math.cos(ang) * spd,
-      vy: 2.2 + Math.random() * (speed * 0.7),
+      vy: 1.5 + Math.random() * (speed * 0.55),
       vz: Math.sin(ang) * spd,
-      life: 0.38 + Math.random() * 0.35,
+      life: 0.34 + Math.random() * 0.28,
       age: 0,
-      gravity: isSpark ? 18 : 6,
-      sharedMat: i > 0,
+      gravity: isSpark ? 18 : 8,
     });
   }
 }
@@ -305,7 +337,7 @@ function setupTrackScene(trackId) {
   const outfitSpec = OUTFITS.find((o) => o.id === profile.selectedOutfit) || OUTFITS[0];
   const stats = computePlayerStats(profile);
 
-  const model = createSkaterModel(boardSpec, outfitSpec);
+  const model = createSkaterModel(boardSpec, outfitSpec, { isPlayer: true });
   scene.add(model.root);
 
   const startFr = spline.sample(4);
@@ -540,10 +572,12 @@ function startRace() {
   $('hud-progress-fill').style.width = '0%';
   if ($('hud-skater-pin')) $('hud-skater-pin').style.left = '0%';
 
-  // Initialize camera smoothly behind player
+  // Initialize elevated chase camera smoothly behind player
   const fr = spline.sample(player.s);
-  camPos.copy(fr.pos).addScaledVector(fr.tangent, -8.5).addScaledVector(fr.up, 4.2);
-  camLook.copy(fr.pos).addScaledVector(fr.tangent, 14).addScaledVector(fr.up, 1.5);
+  camSmoothYaw = fr.yaw;
+  camSmoothY = fr.pos.y + 4.15;
+  camPos.copy(fr.pos).addScaledVector(fr.tangent, -5.4).addScaledVector(fr.up, 4.15);
+  camLook.copy(fr.pos).addScaledVector(fr.tangent, 16).addScaledVector(fr.up, 1.15);
 }
 
 function triggerWipeout(actor, isPlayer = false) {
@@ -796,13 +830,14 @@ function updatePlayer(dt, timeSec) {
     }
   }
 
-  // Manual Ollie Jump on ground
+  // Manual Ollie Jump on ground (dust spawned cleanly at wheel height so it never flies into the lens)
   if (p.grounded && (wantJump || touch.jumpJustPressed) && !p.finished) {
     p.vy = st.jumpPower * 0.72;
     p.grounded = false;
     touch.jumpJustPressed = false;
     audio.playJump();
-    spawnBurst(p.worldPos, '#ffffff', 5, 4, false);
+    tmpV3.copy(p.worldPos).addScaledVector(frNow.tangent, -0.45);
+    spawnBurst(tmpV3, '#e2e8f0', 4, 3.2, false);
   }
   touch.jumpJustPressed = false;
 
@@ -1626,13 +1661,12 @@ function tick(now) {
     }
   }
 
-  // Update spark/dust/confetti particles
+  // Update spark/dust/confetti particles (materials are pooled — never disposed mid-flight!)
   for (let i = particles.length - 1; i >= 0; i--) {
     const pt = particles[i];
     pt.age += dt;
     if (pt.age >= pt.life) {
       fxGroup.remove(pt.mesh);
-      if (!pt.sharedMat) pt.mesh.material.dispose();
       particles.splice(i, 1);
       continue;
     }
@@ -1750,19 +1784,24 @@ function tick(now) {
 function updateChaseCamera(dt) {
   const p = player;
   const fr = spline.sample(p.s);
-  const speedRatio = Math.min(1.5, p.speed / Math.max(1, p.stats.maxSpeed));
+  const speedRatio = Math.min(1.4, p.speed / Math.max(1, p.stats.maxSpeed));
 
-  // Free-world sweeping chase camera following the skater's actual heading into plazas & avenues!
-  const backDist = 4.6 + speedRatio * 1.45 + (p.nitroActive ? 0.95 : 0);
-  const upDist = 2.45 + p.y * 0.42 - p.tuck * 0.22;
-  const camYaw = fr.yaw + wrapAngle(p.worldYaw - fr.yaw) * 0.58;
-  const fwdX = Math.sin(camYaw);
-  const fwdZ = -Math.cos(camYaw);
+  // Elevated, slightly top-down downhill chase camera (like Downhill Skate Race Game!):
+  // Tightly locked longitudinally so the larger hero skater NEVER shrinks away on Nitro,
+  // and tracks vertical jump height (p.y) cleanly so the skater NEVER leaves the frame on mega-ramps!
+  const targetYaw = fr.yaw + wrapAngle(p.worldYaw - fr.yaw) * 0.52;
+  camSmoothYaw += wrapAngle(targetYaw - camSmoothYaw) * Math.min(1, dt * 8.5);
+  const fwdX = Math.sin(camSmoothYaw);
+  const fwdZ = -Math.cos(camSmoothYaw);
 
+  const backDist = 6.1 + speedRatio * 0.72 + (p.nitroActive ? 0.55 : 0) + Math.min(2.4, p.y * 0.24);
   const groundY = fr.pos.y + fr.right.y * p.x;
+  const targetCamY = groundY + 5.05 + p.y * 0.88 - p.tuck * 0.18;
+  camSmoothY += (targetCamY - camSmoothY) * Math.min(1, dt * 11);
+
   tmpV1.set(
     p.wx - fwdX * backDist,
-    groundY + upDist,
+    camSmoothY,
     p.wz - fwdZ * backDist,
   );
 
@@ -1775,32 +1814,37 @@ function updateChaseCamera(dt) {
     tmpV1.z = camProj.fr.pos.z + camProj.fr.right.z * clampedCamX;
   }
 
-  camPos.lerp(tmpV1, Math.min(1, dt * 10.5));
+  // Never let camera dip below the road behind the skater on steep crests/ramps!
+  const roadAtCamY = camProj.fr.pos.y + camProj.fr.right.y * clampedCamX;
+  if (tmpV1.y < roadAtCamY + 2.4) tmpV1.y = roadAtCamY + 2.4;
+
+  // Tight follow horizontally so skater stays prominent & dead-center even at 220 km/h!
+  camPos.copy(tmpV1);
 
   // Camera shake on collisions & boost
   if (camShake > 0) {
     camShake = Math.max(0, camShake - dt * 2.8);
-    tmpV3.set((Math.random() - 0.5) * camShake * 0.7, (Math.random() - 0.5) * camShake * 0.7, 0);
+    tmpV3.set((Math.random() - 0.5) * camShake * 0.6, (Math.random() - 0.5) * camShake * 0.6, 0);
     camera.position.copy(camPos).add(tmpV3);
   } else {
     camera.position.copy(camPos);
   }
 
-  // Dynamic camera horizon tilt into sweeping carves & road banking!
-  const roll = Math.max(-0.15, Math.min(0.15, -p.lean * 0.075 + fr.bank * 0.45));
+  // Subtle dynamic horizon tilt into sweeping carves & road banking
+  const roll = Math.max(-0.12, Math.min(0.12, -p.lean * 0.065 + fr.bank * 0.4));
   camera.up.set(Math.sin(roll), Math.cos(roll), 0).normalize();
 
-  // Look ahead along the skater's free travel direction!
+  // Elevated look-ahead angled downward from above so FULL hero skater, skateboard & golden ring sit cleanly ABOVE the bottom slider!
   tmpV2.set(
-    p.wx + fwdX * 19,
-    groundY + 1.25 + p.y * 0.35 - fr.slope * 10,
-    p.wz + fwdZ * 19,
+    p.wx + fwdX * 12.5,
+    groundY - 0.45 + p.y * 0.85 - fr.slope * 7.8,
+    p.wz + fwdZ * 12.5,
   );
-  camLook.lerp(tmpV2, Math.min(1, dt * 12));
+  camLook.lerp(tmpV2, Math.min(1, dt * 16));
   camera.lookAt(camLook);
 
-  // Dynamic FOV surge on high speed & Nitro!
-  const targetFov = 60 + speedRatio * 10 + (p.nitroActive ? 9 : 0);
+  // Clean punchy FOV (never stretches so wide that the hero skater looks tiny!)
+  const targetFov = 58 + speedRatio * 5.5 + (p.nitroActive ? 5.5 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
   camera.updateProjectionMatrix();
 }

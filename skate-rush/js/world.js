@@ -1,6 +1,6 @@
-import * as T from '../vendor/three/three.module.min.js?v=9a9667f2';
-import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=9a9667f2';
-import { cloneProp } from './assets.js?v=9a9667f2';
+import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
+import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=7e35a4d3';
+import { cloneProp } from './assets.js?v=7e35a4d3';
 
 const texLoader = new T.TextureLoader();
 const assetTexCache = new Map();

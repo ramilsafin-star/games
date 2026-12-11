@@ -1,5 +1,5 @@
-import * as T from '../vendor/three/three.module.min.js?v=9a9667f2';
-import { cloneProp, cloneSkinnedCharacter } from './assets.js?v=9a9667f2';
+import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
+import { cloneProp, cloneSkinnedCharacter } from './assets.js?v=7e35a4d3';
 
 const SKATER_MODELS = [
   'skater_casual_boy',
@@ -109,8 +109,11 @@ function buildFallbackBoard(boardSpec) {
   return g;
 }
 
-export function createSkaterModel(boardSpec, outfitSpec) {
+export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = {}) {
   const root = new T.Group();
+  // Make the player's hero skater noticeably larger & easier to spot than rivals (like the original)!
+  const heroScale = isPlayer ? 1.24 : 0.98;
+  root.scale.setScalar(heroScale);
 
   // --- 1. AUTHENTIC KENNEY CC0 3D SKATEBOARD ---
   const boardGroup = new T.Group();
@@ -224,6 +227,23 @@ export function createSkaterModel(boardSpec, outfitSpec) {
   shadow.position.y = 0.04;
   root.add(shadow);
 
+  // Subtle bright golden hero ground ring around the player's skateboard so kids always spot their skater instantly!
+  let heroRing = null;
+  let heroRingMat = null;
+  if (isPlayer) {
+    heroRingMat = new T.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      side: T.DoubleSide,
+    });
+    heroRing = new T.Mesh(new T.RingGeometry(0.68, 0.84, 24).rotateX(-Math.PI / 2), heroRingMat);
+    heroRing.scale.set(0.85, 1, 1.25);
+    heroRing.position.y = 0.05;
+    root.add(heroRing);
+  }
+
   const baseCharY = charRoot ? charRoot.position.y : 0;
 
   return {
@@ -327,10 +347,16 @@ export function createSkaterModel(boardSpec, outfitSpec) {
         nitroFlames.scale.set(1, 1, s);
       }
 
-      shadow.position.y = -height + 0.04;
-      const shScale = Math.max(0.42, 1 - height * 0.08);
+      shadow.position.y = -height / heroScale + 0.04;
+      const shScale = Math.max(0.42, 1 - height * 0.06);
       shadow.scale.set(0.7 * shScale, 1, 1.38 * shScale);
-      shadowMat.opacity = Math.max(0.08, 0.42 - height * 0.05);
+      shadowMat.opacity = Math.max(0.08, 0.42 - height * 0.04);
+      if (heroRing && heroRingMat) {
+        heroRing.position.y = -height / heroScale + 0.055;
+        const pulse = 1 + Math.sin(time * 6) * 0.06;
+        heroRing.scale.set(0.85 * shScale * pulse, 1, 1.25 * shScale * pulse);
+        heroRingMat.opacity = Math.max(0.18, 0.65 - height * 0.045);
+      }
     },
 
     setRagdoll(t) {

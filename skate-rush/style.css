@@ -543,6 +543,7 @@ body.nohud #countdown {
   border: 3px solid rgba(255, 255, 255, 0.58);
   box-shadow: 0 7px 20px rgba(0, 0, 0, 0.38);
   transition: transform .08s ease, filter .08s ease;
+  touch-action: none;
 }
 
 .touch-btn:active, .touch-btn.pressed {
@@ -725,24 +726,28 @@ body.nohud #countdown {
   box-shadow: 0 4px 0 #0369a1, 0 0 20px rgba(56, 249, 215, 0.85);
 }
 
-/* --- CALLOUT & COUNTDOWN --- */
+/* --- CALLOUT & COUNTDOWN (Floating arcade text — NO dark box blocking the skater during jumps!) --- */
 #callout {
   position: absolute;
-  top: 22%;
+  top: 12.5%;
   left: 50%;
   transform: translate(-50%, -50%) scale(0.85);
   z-index: 9;
   pointer-events: none;
-  font-size: clamp(24px, 3.6vw, 38px);
+  font-size: clamp(20px, 2.9vw, 30px);
   font-weight: 950;
   letter-spacing: 0.02em;
   text-align: center;
-  padding: 9px 24px;
-  border-radius: 22px;
-  background: rgba(15, 23, 42, 0.82);
-  border: 3px solid #fde047;
+  padding: 2px 10px;
+  background: transparent;
+  border: 0;
   color: #fde047;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  text-shadow:
+    0 2px 0 rgba(15, 23, 42, 0.95),
+    0 -2px 0 rgba(15, 23, 42, 0.95),
+    2px 0 0 rgba(15, 23, 42, 0.95),
+    -2px 0 0 rgba(15, 23, 42, 0.95),
+    0 4px 12px rgba(0, 0, 0, 0.8);
   opacity: 0;
   transition: opacity .15s ease, transform .18s cubic-bezier(.22, 1.35, .42, 1);
   white-space: nowrap;
@@ -754,13 +759,11 @@ body.nohud #countdown {
 }
 
 #callout.danger {
-  border-color: #ff4757;
-  color: #ff8a95;
+  color: #ff6b81;
 }
 
 #callout.good {
-  border-color: #4ade80;
-  color: #86efac;
+  color: #5ef38c;
 }
 
 #countdown {

@@ -1,6 +1,6 @@
-import * as T from '../vendor/three/three.module.min.js?v=9a9667f2';
-import { GLTFLoader } from '../vendor/three/GLTFLoader.js?v=9a9667f2';
-import * as SkeletonUtils from '../vendor/three/SkeletonUtils.js?v=9a9667f2';
+import * as T from '../vendor/three/three.module.min.js?v=7e35a4d3';
+import { GLTFLoader } from '../vendor/three/GLTFLoader.js?v=7e35a4d3';
+import * as SkeletonUtils from '../vendor/three/SkeletonUtils.js?v=7e35a4d3';
 
 const loader = new GLTFLoader();
 const rawGltfs = new Map();

@@ -7,7 +7,7 @@ import {
 	SkeletonHelper,
 	Vector3,
 	VectorKeyframeTrack
-} from "./three.module.min.js?v=9a9667f2";
+} from "./three.module.min.js?v=7e35a4d3";
 
 /**
  * @module SkeletonUtils
