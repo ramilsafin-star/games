@@ -1,7 +1,7 @@
 // «Дворовой кубок»: футбол один на один. Кубок — лига из трёх кубков (двор, улица, город) с соперниками-характерами
 // и испытаниями, «Вдвоём» — два игрока на одном экране, «Испытания» — мини-игры, «Раздевалка» — мячи, форма,
 // украшения двора за монетки, «Награды» — значки. Матч — match.js, лига — league.js (проверки в tests/), 3D — world.js.
-import { World, ANIMALS, QUALITY, ITEM_COLORS } from "./world.js?v=jointed-kick-1";
+import { World, ANIMALS, QUALITY, ITEM_COLORS } from "./world.js?v=ground-hit-1";
 import { Match, Bot, STEP, TRIALS } from "./match.js?v=b03c5ace";
 import { HEROES, LOCKED, TIERS, STYLE_TEXT, stepsFor, SHOP, ACH, migrate, unlockedTier, heroLocked, owns, buy, wear, matchCoins, trialStars, trialCoins, award } from "./league.js?v=b03c5ace";
 
@@ -546,7 +546,7 @@ function handle(e) {
   const mine = kind === "two" || e.p === 0;
   if (e.type === "kick") {
     Sound.kick(e.kind === "star" ? 1.6 : 1);
-    world.kick(e.p, e.kind);
+    world.kick(e.p, e.kind, e, m.ball.vx);
     if (e.kind === "star") {
       Sound.starShot();
       banner("⭐ Звёздный удар!");
@@ -1075,7 +1075,7 @@ world.onFrame = (dt) => {
       acc -= STEP;
       demo.m.step([demo.bots[0].input(demo.m), demo.bots[1].input(demo.m)]);
       for (const e of demo.m.events.splice(0)) {
-        if (e.type === "kick") world.kick(e.p, e.kind);
+        if (e.type === "kick") world.kick(e.p, e.kind, e, demo.m.ball.vx);
         else if (e.type === "swing") world.swing(e.p);
         else if (e.type === "goal") world.goalScored(e.side, e.star, demo.m.ball);
         else if (e.type === "item") world.itemFx(e.x, e.y, e.kind);

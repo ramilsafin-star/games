@@ -9,6 +9,7 @@ import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=b03c5
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=b03c5ace";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=b03c5ace";
 import { FIELD, BALL_R } from "./match.js?v=b03c5ace";
+import { TurfImpact } from "./turf-impact.js?v=ground-hit-1";
 
 const pie = Math.PI;
 const clamp = T.MathUtils.clamp;
@@ -1295,14 +1296,14 @@ export class World {
     });
   }
   // ---------- События ----------
-  kick(side, kind) {
+  kick(side, kind, contact = null, vx = 0) {
     const p = this.players[side];
     if (p) p.swing = 1;
     const b = this.ballMesh.position;
     const star = kind === "star";
-    if (!this.motion.matches && b.y < 1.2) {
-      this.burst(new T.Vector3(b.x, 0.11, b.z + 0.2), star ? 25 : 17,
-        ["#e6ec83", "#8ab23e", "#c5e672", "#ab8241"], star ? 3.8 : 2.4);
+    const ground = contact ?? b;
+    if (!this.motion.matches && ground.y < .94) {
+      this.turfImpact.kick(ground.x, vx || (side === 0 ? 1 : -1), star ? 1.36 : 1, this.fxScale);
     }
     this.burst(b, star ? 50 : 12, star ? ["#ffe066", "#ff8fd0", "#7fe8ff", "#ffffff"] : ["#ffffff", "#fff3a0"], star ? 6 : 2.5);
     this.wave(b, star ? "#ffe066" : "#ffffff", star ? 3.2 : 1.5, star ? 0.5 : 0.28);
@@ -1382,6 +1383,7 @@ export class World {
     this.puffPool = Array.from({ length: 80 }, () => ({ p: new T.Vector3(), v: new T.Vector3(), life: 0, max: 1 }));
     this.puffNext = 0;
     this.scene.add(this.sparks, this.conf, this.puffs);
+    this.turfImpact = new TurfImpact(this.scene);
     this.dummy = new T.Object3D();
   }
   burst(at, count, colors, speed) {
@@ -1498,7 +1500,10 @@ export class World {
     // Мяч сплющивается при отскоке от земли, от сильного удара — облачко пыли
     if (this.ballVy < -1 && b.vy > 0 && b.y < 1) {
       this.ballSquash = clamp(-this.ballVy / 14, 0.15, 0.45);
-      if (this.ballVy < -7) this.dust(b.x);
+      if (this.ballVy < -7) {
+        this.dust(b.x);
+        if (!this.motion.matches) this.turfImpact.kick(b.x, b.vx, .60, this.fxScale);
+      }
     }
     this.ballVy = b.vy;
     this.ballSquash = (this.ballSquash || 0) * Math.pow(0.0005, dt);
@@ -1669,6 +1674,7 @@ export class World {
       a.needsUpdate = true;
     }
     // Частицы
+    this.turfImpact.frame(dt, this.motion.matches);
     const d = this.dummy;
     this.pool.forEach((s, i) => {
       if (s.life > 0) {
