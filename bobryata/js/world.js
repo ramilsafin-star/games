@@ -11,7 +11,7 @@ import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=6ce5cfe1";
 import { shoreField, landHeight } from "./race.js?v=6ce5cfe1";
 import { beaver, timber, timberAssets } from "./postal-model.js?v=courier-relief-1";
-import { riverScenery, animateScenery } from "./river-scenery.js?v=postal261212";
+import { riverScenery, animateScenery } from "./river-scenery.js?v=oak-bank-1";
 
 const pie = Math.PI;
 const clamp = T.MathUtils.clamp;

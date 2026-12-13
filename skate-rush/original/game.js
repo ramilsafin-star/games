@@ -16,7 +16,7 @@ import {
 import { SoundEngine } from './audio.js';
 import { TrackSpline } from './track.js?v=unified-1';
 import { preloadAllAssets } from './assets.js';
-import { buildWorld } from './world.js?v=quality-1';
+import { buildWorld } from './world.js?v=bay-2';
 import { createSkaterModel } from './skater.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1650,10 +1650,12 @@ function tick(now) {
 
   // Scroll boost chevrons & coastal ocean waves
   if (world.boostTex) world.boostTex.offset.y -= dt * 2.4;
-  if (world.oceanTex) {
+  if (world.oceanTex && !lowMotion.matches) {
     world.oceanTex.offset.y -= dt * 0.25;
     world.oceanTex.offset.x += dt * 0.08;
   }
+
+  world.animateBay(player.s, dt, lowMotion.matches);
 
   // Rotate coins
   for (const c of world.coins) {

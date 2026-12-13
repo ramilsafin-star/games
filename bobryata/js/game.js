@@ -1,7 +1,7 @@
 // «Гонка бобрят»: бобрёнок сам бежит по дороге между островами, игрок поворачивает пальцем.
 // Брёвнышки с куч превращаются в мостик, когда бежишь в воду — так срезается путь.
 // Логика — race.js (проверяется tests/race.mjs), трассы — tracks.js, 3D — world.js.
-import { World, CAPS } from "./world.js?v=river-contact-1";
+import { World, CAPS } from "./world.js?v=oak-bank-1";
 import { TRACKS, BOTS } from "./tracks.js?v=6ce5cfe1";
 import { Race, STEP } from "./race.js?v=6ce5cfe1";
 
@@ -94,6 +94,8 @@ async function say(id, chain = false, force = true) {
       recordings.set(id, p);
     }
     const buf = await recordings.get(id);
+    // Suspended contexts may decode successfully but never deliver onended.
+    if (!save.sound || ctx.state !== "running") return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(Sound.master);
@@ -176,10 +178,13 @@ function startTrack(i, quiet = false) {
     seq.push("hello", "how"); // про брёвнышки — у первой кучи, чтобы не держать малыша на старте
   } else if (ti === 0 && !save.heard.water) seq.push("water");
   store();
-  if (seq.length) {
-    race.wait = 99;
-    speak(...seq).then(() => {
-      race.wait = 3;
+  if (seq.length && save.sound) {
+    const startingRace = race;
+    startingRace.wait = 99;
+    // A denied, suspended, missing or slow audio clip must not trap the game on the grid.
+    // Already-started narration can finish over the countdown.
+    Promise.race([speak(...seq), wait(6200)]).then(() => {
+      if (race === startingRace && startingRace.state === "ready") startingRace.wait = 3;
     });
   } else race.wait = 3;
   const fine = matchMedia("(pointer: fine)").matches;

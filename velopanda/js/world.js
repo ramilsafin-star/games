@@ -120,6 +120,53 @@ const label = (text, bg, fg, w = 128, h = 64) =>
     x.fillText(text, w / 2, h / 2 + 2);
   });
 
+// Shared maps carry close-up detail on the existing facade, roof and cobble
+// meshes. Track switches reuse them and draw-call count stays unchanged.
+const streetSurfaces=new Map();
+function materialStreet(name){
+  if(streetSurfaces.has(name))return streetSurfaces.get(name);
+  if(!["plaster","roof","paving","glass"].includes(name))return matte("#ffffff");
+  const map=canvasTexture(128,128,(ctx,w,h)=>{
+    const random=rng(name.length*457+1538);
+    ctx.fillStyle="#ece7df";ctx.fillRect(0,0,w,h);
+    if(name==="glass"){
+      const g=ctx.createLinearGradient(0,0,98,128);
+      g.addColorStop(0,"#edf7ff");g.addColorStop(.42,"#c7e4f0");g.addColorStop(1,"#86acd0");
+      ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+      ctx.fillStyle="#f1f3ea68";
+      ctx.beginPath();ctx.moveTo(0,9);ctx.lineTo(w,77);ctx.lineTo(w,96);ctx.lineTo(0,28);ctx.fill();
+      ctx.fillStyle="#ffffeb35";ctx.fillRect(6,5,18,114);ctx.fillRect(103,15,17,107);
+      return;
+    }
+    for(let i=0;i<850;i++){
+      const v=161+Math.floor(random()*85);
+      ctx.fillStyle=`rgba(${v},${v},${v},.32)`;
+      ctx.fillRect(random()*w,random()*h,.7+random()*3.2,.7+random()*2.5);
+    }
+    if(name==="roof"){
+      for(let u=0;u<3;u++){
+        const x=u*w/3,b=ctx.createLinearGradient(x,0,x+w/3,0);
+        b.addColorStop(0,"#49332969");b.addColorStop(.20,"#fff4d640");b.addColorStop(.70,"#fff4d618");b.addColorStop(1,"#4f3e3033");
+        ctx.fillStyle=b;ctx.fillRect(x,0,w/3,h);
+      }
+    }else if(name==="plaster"){
+      for(let i=0;i<19;i++){
+        const x=random()*w,y=random()*h,s=1+random()*5;
+        ctx.fillStyle=i%3?"#99745527":"#fff7dd3e";
+        ctx.beginPath();ctx.ellipse(x,y,s*2,s*.6,random()*5,0,pie*2);ctx.fill();
+      }
+    }else{
+      const rim=ctx.createRadialGradient(w/2,h/2,20,w/2,h/2,90);
+      rim.addColorStop(0,"#fff4dc00");rim.addColorStop(1,"#553a314f");
+      ctx.fillStyle=rim;ctx.fillRect(0,0,w,h);
+    }
+  });
+  const result=name==="glass"?glossy("#ffffff",{map,roughness:.36,clearcoat:.37}):
+    matte("#ffffff",{map,bumpMap:map,bumpScale:name==="roof"?.014:name==="paving"?.021:.008});
+  result.name="Courier street "+name;
+  streetSurfaces.set(name,result);
+  return result;
+}
 // ---------- Панда на велосипеде ----------
 // Начало координат — центр заднего колеса, рама вдоль +x
 function rider(bike) {
@@ -774,6 +821,20 @@ export class World {
       add("trim",x-.69,y+1.11,face+.09,.97,.11,.14,0xb38262);
       add("glass",x-.69,y+.81,face+.125,.54,.42,.045,0x80a1af);
       add("glass",x+.80,y+.77,face+.068,1.14,.61,.09,0x719aac);
+      // Thick painted shutters and trailing ivy replace flat facade squares.
+      for(const wx of [x-1.25,x+1.25]){
+        for(const s of [-1,1]){
+          add("trim",wx+s*.388,y+h*.73,face+.084,.18,.61,.064,i%2?0x745a48:0x527355,0,s*.14);
+          for(let k=0;k<3;k++) add("trim",wx+s*.393,y+h*.73+(k-1)*.142,face+.124,.138,.027,.037,i%2?0xa57452:0x78966b);
+        }
+      }
+      if(i%3!==2){
+        for(let j=0;j<12;j++){
+          const k=j/11, cx=x+1.9+.11*Math.sin(j*1.67),cy=y+.25+(h-.20)*k;
+          add("plant",cx,cy,face+.096,.13,.16,.08,leaf[(j+i)%4],0,0,.54*Math.sin(j*2.7));
+          if(j%3===0)add("bloom",cx+.093,cy+.025,face+.149,.049,.043,.045,blooms[(j+i)%4]);
+        }
+      }
       for(let j=0;j<12;j++){
         const sx=x-1.65+j*.283;
         add("shade",sx,y+1.44,face+.42,.284,.045,.67,j%2?0xf9e4c6:0xb64943,.20);
@@ -820,7 +881,7 @@ export class World {
     const o=new T.Object3D(), shadeTint=new T.Color();
     for(const [name,items] of Object.entries(lists)){
       const geo=name==="plant"||name==="bloom" ? new T.IcosahedronGeometry(1,1) : name==="paving" ? new RoundedBoxGeometry(1,1,1,1,.14) : new T.BoxGeometry(1,1,1);
-      const material=name==="amber"?glowing("#ffffff",.49):matte("#ffffff");
+      const material=name==="amber"?glowing("#ffffff",.49):materialStreet(name);
       if(name==="amber")material.emissive.set(0xd38c42);
       const chunks = new Map();
       for(const row of items){

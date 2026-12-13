@@ -205,11 +205,75 @@ const stream = new T.Mesh(streamGeo, new T.ShaderMaterial({
       float pool = (1.-smoothstep(0.04,0.18,vUV.y)) * (0.25+0.48*ribbon);
       float streak = smoothstep(0.32,0.86,sin(vUV.x*71.+sin(vUV.y*5.+uTime*2.))) * fall;
       vec3 water = mix(vec3(0.04,0.66,0.85),vec3(0.86,0.99,1.), clamp(0.37*foam+pool+0.23*ribbon+0.52*streak,0.,1.));
-      float fade = smoothstep(0.,0.06,vUV.y)*(1.-smoothstep(0.94,1.,vUV.y));
+      float fade = smoothstep(0.216,0.288,vUV.y)*(1.-smoothstep(0.94,1.,vUV.y));
       gl_FragColor=vec4(water,fade*edge*0.98);
     }`,
 }));
 world.add(stream);
+// The stream now leaves the slope as a free sheet above a low mossy shelf.
+// Both the sheet and spray are one mesh each and share the regular stream clock.
+{
+  const high=creek(.262), low=creek(.038);
+  const a=surface(high.lat,high.lon).multiplyScalar(R+high.lift+.016);
+  const b=surface(low.lat,low.lon).multiplyScalar(R+low.lift+.028);
+  const line = new T.CatmullRomCurve3([
+    a.clone().add(V(0,.052,-.014)),a.clone().add(V(.003,-.11,.072)),
+    V(T.MathUtils.lerp(a.x,b.x,.52),a.y*.37+b.y*.63,Math.max(a.z,b.z)+.054),
+    V(b.x,b.y+.065,b.z+.328),b.clone().add(V(.02,-.023,.068)),
+  ]);
+  const sheet = new T.PlaneGeometry(1,1,12,30);
+  const pos=sheet.attributes.position, uv=sheet.attributes.uv, c=V(), tangent=V(), side=V();
+  for(let i=0;i<pos.count;i++){
+    const s=1-uv.getY(i), u=uv.getX(i)-.5;
+    line.getPointAt(s,c);line.getTangentAt(s,tangent);
+    side.crossVectors(tangent,V(0,0,1)).normalize();
+    if(side.x<0)side.negate();
+    c.addScaledVector(side,u*(.35+.25*s));
+    c.z += .11*(1-u*u*4)*Math.sin(s*Math.PI);
+    pos.setXYZ(i,c.x,c.y,c.z);
+  }
+  sheet.computeBoundingSphere();
+  const waterfall=new T.Mesh(sheet,new T.ShaderMaterial({
+    uniforms:{uTime:streamTime},transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`
+      uniform float uTime; varying vec2 p;
+      void main(){
+        float x=p.x,y=p.y, a=smoothstep(.02,.16,x)*(1.-smoothstep(.85,.98,x));
+        float folds=.5+.5*sin(x*89.+sin(y*11.+uTime*2.4)*1.13);
+        float whorl=.5+.5*sin(y*49.+uTime*8.+sin(x*15.3)*2.1);
+        float splash=1.-smoothstep(.05,.24,y);
+        float ripples=smoothstep(.56,.98,folds)*(.34+.66*whorl);
+        vec3 col=mix(vec3(.054,.66,.82),vec3(.88,.996,1.),clamp(ripples*.66+splash*.62,.0,.98));
+        gl_FragColor=vec4(col,a*(.76+.15*ripples)*smoothstep(.00,.09,y));
+      }`,
+  }));
+  waterfall.name="Freefall waterfall";
+  world.add(waterfall);
+  const seeds=new T.BufferGeometry(), data=[];
+  for(let i=0;i<34;i++)data.push((i*.618033988)%1,(i*.41421356)%1,(i*.324717957)%1);
+  seeds.setAttribute("position",new T.Float32BufferAttribute(data,3));
+  const spray=new T.Points(seeds,new T.ShaderMaterial({
+    uniforms:{uTime:streamTime,at:{value:b.clone().add(V(0,.10,.20))}},depthWrite:false,transparent:true,
+    vertexShader:`
+      uniform float uTime; uniform vec3 at;varying float alpha;
+      void main(){
+        vec3 r=position;float t=fract(r.z+uTime*(.53+r.y*.32));
+        vec3 particle=at+vec3((r.x-.5)*(.35+.66*t),t*(.33+r.y*.24)-t*t*.51,(r.y-.2)*.37*t);
+        vec4 mv=modelViewMatrix*vec4(particle,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp(34.*(1.0+r.y)/(1.-mv.z),2.,6.0);
+        alpha=.73*(1.-smoothstep(.32,1.,t))*smoothstep(.0,.13,t);
+      }`,
+    fragmentShader:`
+      varying float alpha;
+      void main(){float v=1.-smoothstep(.09,.50,length(gl_PointCoord-.5));gl_FragColor=vec4(.90,.99,1.,alpha*v);}
+    `,
+  }));
+  spray.frustumCulled=false;
+  spray.name="Waterfall splash";
+  world.add(spray);
+}
 const sproutRings = Array.from({ length: 5 }, () => {
   const mesh = new T.Mesh(new T.RingGeometry(0.93, 1, 32).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ color: "#efffc0", transparent: true, depthWrite: false, side: T.DoubleSide }));
@@ -342,6 +406,18 @@ function makeScenery() {
     for (let k = 0; k < 4; k++)
       add(GEO.ball, n, (r() - 0.5) * size * 1.8, size * 0.36, -(0.13 + size * 0.28) + r() * 0.08,
         0.06 + r() * 0.06, 0.042 + r() * 0.04, 0.054 + r() * 0.045, paletteOf(moss), r() * TAU);
+  }
+  // Exposed moss and rounded caprock on both sides of the actual falling water.
+  for(let i=0;i<18;i++){
+    const f=.016+(i/18)*.30, c=creek(f), side=i%2?1:-1;
+    const n=surface(c.lat-.022,c.lon+side*(c.width*.63+.071+r()*.115));
+    const s=.155+r()*.141, y=.025+r()*.039;
+    add(lowRock,n,0,y,0,s*.97,s*.84,s*.81,paletteOf(clay),r()*TAU);
+    for(let k=0;k<4;k++){
+      const a=k*2.4+r()*.2;
+      add(GEO.ball,n,Math.cos(a)*.078,y+s*.63,Math.sin(a)*.066,
+        .052+r()*.027,.029+r()*.010,.061,paletteOf(moss),a);
+    }
   }
   // Small ivy chains hang down the exposed rim, clear of the stream and build sites.
   const ivyLeaf = new T.SphereGeometry(1,8,6);

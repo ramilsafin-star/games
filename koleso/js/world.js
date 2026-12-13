@@ -79,6 +79,59 @@ const glowSprite = (color, size, opacity = 0.9) => {
   s.scale.setScalar(size);
   return s;
 };
+// The plaza is built from shallow beveled stones, not a flat purple disc.
+function layMoonlitPlaza() {
+  const tiles = new T.Group();
+  tiles.name = "Moonlit cobblestone plaza";
+  const random = rng(9198);
+  const texture = canvasTexture(128, 128, (c, w, h) => {
+    c.fillStyle="#ede1d9"; c.fillRect(0,0,w,h);
+    for(let i=0;i<1150;i++){
+      const x=random()*w,y=random()*h,s=.6+random()*3.5;
+      c.fillStyle=i%3?"#8b7b9080":"#fff7e376";
+      c.fillRect(x,y,s*1.6,s*.68);
+    }
+    const tone=c.createRadialGradient(w*.52,h*.46,w*.17,w*.50,h*.51,w*.68);
+    tone.addColorStop(0,"#d6b7b300");tone.addColorStop(1,"#58496569");
+    c.fillStyle=tone;c.fillRect(0,0,w,h);
+  });
+  const bases=["#77708b","#686585","#8b788f","#7c6d83","#92788d"].map(c=>new T.Color(c));
+  const edge=["#af8e91","#997e97","#c49c97"].map(c=>new T.Color(c));
+  const spots=[];
+  const ax=8.99,az=6.38,rings=12;
+  for(let ring=0;ring<rings;ring++){
+    const r=(ring+.47)/rings,n=Math.max(6,Math.round(r*44)),turn=ring*.764;
+    for(let j=0;j<n;j++){
+      const a=j/n*pie*2+turn+(random()-.5)*.045;
+      const vx=Math.sin(a)*ax, vz=Math.cos(a)*az;
+      const span=Math.hypot(vx,vz)*pie*2*r/n;
+      spots.push({
+        x:Math.cos(a)*ax*r, z:Math.sin(a)*az*r, y:.019+(random()-.5)*.027,
+        a:Math.atan2(-vz,-vx), span:span*(.88+random()*.045),
+        depth:.39 + (.06*random()), tint:ring===rings-1?edge[j%3]:bases[(j+ring*3)%5],
+      });
+    }
+  }
+  const geo=new RoundedBoxGeometry(1,1,1,1,.16);
+  const stone=new T.InstancedMesh(geo,new T.MeshStandardMaterial({map:texture,roughness:.72,metalness:.055}),spots.length);
+  const m=new T.Object3D();
+  for(let k=0;k<spots.length;k++){
+    const s=spots[k];
+    m.position.set(s.x,s.y,s.z);m.rotation.set(0,s.a,0);
+    m.scale.set(s.span,.058,s.depth);m.updateMatrix();
+    stone.setMatrixAt(k,m.matrix);
+    stone.setColorAt(k,s.tint);
+  }
+  stone.receiveShadow=true;stone.computeBoundingSphere();tiles.add(stone);
+  // Two mosaic rings beyond the launch mark. Colour only, no physical targets.
+  for(const [r1,r2,c] of [[.885,.897,"#c0a796"],[.914,.922,"#b58fa1"]]){
+    const band=new T.Mesh(new T.RingGeometry(r1,r2,80),new T.MeshStandardMaterial({color:c,roughness:.70,metalness:.15}));
+    band.rotation.x=-pie/2;band.scale.set(ax,az,1);band.position.y=.056;
+    band.receiveShadow=true;tiles.add(band);
+  }
+  return tiles;
+}
+
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -360,6 +413,7 @@ export class World {
     // Тёплый свет от колеса — разгорается вместе с огоньками
     this.wheelLight = new T.PointLight(0xffc870, 0, 18, 1.6);
     this.scene.add(this.wheelLight);
+    this.glowUnder = { value: 0 };
     this.time = 0;
     this.tweens = [];
     this.motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -514,6 +568,23 @@ export class World {
     path.scale.set(1.4, 1, 1);
     path.receiveShadow = true;
     S.add(path);
+    const paving = layMoonlitPlaza();
+    paving.position.z=1.5;
+    S.add(paving);
+    const warmPool=canvasTexture(128,128,(c,w,h)=>{
+      const g=c.createRadialGradient(w*.5,h*.5,0,w*.5,h*.5,w*.5);
+      g.addColorStop(0,"#ffd791c8");
+      g.addColorStop(.28,"#f9b86b88");
+      g.addColorStop(1,"#e78e7100");
+      c.fillStyle=g;c.fillRect(0,0,w,h);
+    });
+    this.plazaGlow=new T.Mesh(new T.PlaneGeometry(8,6.9),new T.MeshBasicMaterial({
+      map:warmPool,color:"#ffd5aa",depthWrite:false,transparent:true,opacity:.27,
+      blending:T.AdditiveBlending,toneMapped:false,
+    }));
+    this.plazaGlow.position.set(0,.067,1.10);
+    this.plazaGlow.rotation.x=-pie/2;
+    S.add(this.plazaGlow);
     // Гирлянды по сторонам площади, позади колеса и вне зоны броска.
     const garland = new T.InstancedMesh(new T.SphereGeometry(0.13, 8, 6),
       new T.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 48);
@@ -685,7 +756,7 @@ export class World {
     canopy.receiveShadow=true;
     S.add(canopy,bloom);
     tent(-9.5, -4, "#ff6fa8", "#fff0f6", 1.1);
-    tent(10, -5, "#3fb4ff", "#f0f8ff", 1.2);
+    tent(12.1, -6.5, "#3fb4ff", "#f0f8ff", 1.2);
     tent(-15, -11, "#ffd84a", "#fff8e0", 1.3);
     tent(16, -12, "#8dff8a", "#f0fff0", 1.2);
     for (const [x, z, s] of [[-6.5, -7, 1.1], [7, -8, 1], [-12, 1, 1.2], [12.5, 0.5, 1.1], [-19, -4, 1.4], [20, -3, 1.3], [0, -14, 1.5], [-4, -16, 1.2], [5, -17, 1.3]]) tree(x, z, s);
@@ -1073,6 +1144,7 @@ export class World {
       this.flyer.g.visible = false;
       this.flying = null;
       this.addLamp(e.lamp, true);
+      this.glowUnder.value=1;
       const lit = Math.ceil(((wheel.level.supply - e.left) / wheel.level.supply) * this.cabins.length);
       for (let i = 0; i < lit; i++) {
         this.cabins[i].window_.material.color.set(this.cabins[i].litColor).multiplyScalar(1.6);
@@ -1128,6 +1200,9 @@ export class World {
     }
     // Кабинки и мордочки огоньков — всегда «головой вверх»
     for (const c of this.cabins) c.hang.rotation.z = -th * D2R + (calm ? 0 : Math.sin(t * 2 + c.hang.id) * 0.04);
+    this.glowUnder.value *= Math.exp(-dt*2.1);
+    const filled=wheel.level.supply ? 1-wheel.left/wheel.level.supply : 0;
+    this.plazaGlow.material.opacity=.17+.39*filled+(calm?0:.18*this.glowUnder.value);
     for (const o of this.lampMeshes.values()) o.g.rotation.z = -th * D2R;
     for (const m of this.balloonMeshes) m.holder.rotation.z = calm ? 0 : Math.sin(t * 1.6 + m.b.k) * 0.1;
     // Полёт огонька: снизу вверх за 0,18 с

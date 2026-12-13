@@ -1,7 +1,7 @@
 // «Колесо огоньков»: колесо обозрения крутится, енотик Фоня бросает огоньки снизу.
 // Нажатие — огонёк летит 0,18 с и садится на обод внизу. Занято рядом — отскок, место встречи видно.
 // Все огоньки на колесе — колесо и парк загораются. Логика — wheel.js (tests/wheel.mjs), уровни — levels.js.
-import { World, LIGHTS } from "./world.js?v=night-fair8";
+import { World, LIGHTS } from "./world.js?v=moon-plaza-1";
 import { LEVELS } from "./levels.js?v=8c79cf94";
 import { Wheel } from "./wheel.js?v=8c79cf94";
 import { Sound, Music } from "./audio.js?v=night-fair5";

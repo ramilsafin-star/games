@@ -1,5 +1,5 @@
 import * as T from "../vendor/three/three.module.min.js?v=6ce5cfe1";
-import { timber } from "./postal-model.js?v=postal261211";
+import { timber } from "./postal-model.js?v=courier-relief-1";
 
 const pi = Math.PI;
 const tau = pi * 2;
@@ -54,6 +54,81 @@ const flower = new T.SphereGeometry(1, 7, 5);
 const pine = new T.ConeGeometry(1, 1.5, 13);
 const trunk = new T.CylinderGeometry(.10, .16, 1, 8);
 const white = mat("#ffffff");
+// Oak leaves live in a single instanced batch. The leaf is folded down its
+// spine, giving light and shadow to the crown even at low render quality.
+function oakLeaf(){
+  const pos=[0,0,0,-.18,.27,-.015,-.27,.52,-.03,-.20,.78,-.012,0,1,0,
+    .22,.74,-.023,.28,.46,-.036,.15,.23,-.025,0,.49,.10];
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  geometry.setIndex([0,8,1,1,8,2,2,8,3,3,8,4,4,8,5,5,8,6,6,8,7,7,8,0]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+const leafLook=mat("#ffffff",{side:T.DoubleSide});
+const oakBark=mat("#78523b",{roughness:1});
+
+function riverGrove(g,def,map,theme,shore){
+  const fig=new T.Object3D(), branches=[], canopy=[], fern=[];
+  const surface=map.road;
+  const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  let seed=Math.round(def.start*2095+def.finish*1385);
+  const xStart=def.road[0][0];
+  const groves=[];
+  // Furthest from the road centre on solid banks only. Crown placement is
+  // kept above the camera's aim, not on the road or over the route widgets.
+  for(const [side,minY,maxY] of [[-1,2.7,12.7],[1,1.3,9.3],[-1,15,28],[1,22,34]]){
+    let best=null,score=-1;
+    for(let y=minY;y<maxY;y+=.62) for(let d=3;d<6.2;d+=.42){
+      const x=xStart+side*d, ground=shore(x,y);
+      const gap=surface.nearest(x,y).d;
+      if(ground<.85||gap<2.8)continue;
+      const s=ground-.04*d-.035*Math.abs(y-minY-1.6);
+      if(s>score){best=[x,y,side];score=s;}
+    }
+    if(best)groves.push(best);
+  }
+  const tone=theme.trees;
+  function branch(a,b,width){
+    const from=new T.Vector3(...a),to=new T.Vector3(...b),middle=from.clone().lerp(to,.5);
+    fig.position.copy(middle);
+    fig.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),to.sub(from).normalize());
+    fig.scale.set(width,middle.distanceTo(from)*2,width);
+    fig.updateMatrix();branches.push(fig.matrix.clone());
+  }
+  for(const [x,y,side] of groves){
+    const z=-y,s=.92+r()*.24;
+    const a=[x,.29,z],b=[x+side*.22,1.53*s,z-.09],c=[x+side*.12,3.01*s,z-.18];
+    branch(a,b,.30*s);branch(b,c,.20*s);
+    for(let j=0;j<5;j++){
+      const angle=j*tau/5+r()*.38, reach=.75+r()*.77;
+      const root=[x+side*.18,(2.00+j*.18)*s,z-.14];
+      const tip=[x+Math.cos(angle)*reach*s,(3.26+j*.10)*s,z+Math.sin(angle)*reach*s];
+      branch(root,tip,.100*s-j*.006);
+      for(let k=0;k<16;k++){
+        const d=r()*1.23,a2=r()*tau, f=.32+r()*.42;
+        canopy.push([tip[0]+Math.cos(a2)*d,tip[1]+(r()-.53)*.92,tip[2]+Math.sin(a2)*d, f,f,1,r()*tau, tone[(j+k)%tone.length],(r()-.5)*2.2]);
+      }
+    }
+    for(let j=0;j<4;j++){
+      const fx=x+(r()-.5)*1.8,fz=z+(r()-.5)*1.5;
+      if(shore(fx,-fz)<.86)continue;
+      for(let k=0;k<6;k++){
+        const a2=tau*k/6,small=.26+r()*.17;
+        fern.push([fx+Math.cos(a2)*.11,.26,fz+Math.sin(a2)*.11,small,small,1,a2,tone[k%tone.length],.42*Math.cos(a2)]);
+      }
+    }
+  }
+  if(branches.length){
+    const trunks=new T.InstancedMesh(new T.CylinderGeometry(.56,1,1,8),oakBark,branches.length);
+    trunks.name="Gnarled oak stems and branches";
+    branches.forEach((v,i)=>trunks.setMatrixAt(i,v));
+    trunks.castShadow=true;trunks.receiveShadow=true;trunks.computeBoundingSphere();g.add(trunks);
+    const leafGeometry=oakLeaf();
+    batch(g,leafGeometry,leafLook,canopy.concat(fern));
+    g.children.at(-1).name="Instanced oak crowns and riverside ferns";
+  }
+}
 const roofMat = mat("#ad542a");
 const trim = mat("#633e2e");
 const bladeMat = mat("#f7d8a1", { side: T.DoubleSide });
@@ -260,6 +335,7 @@ export function riverScenery(g, def, map, theme, shore, rng) {
   batch(g, pine, white, pineRows, true);
   batch(g, tuft, white, grasses);
   batch(g, flower, white, blooms.concat(centers));
+  riverGrove(g,def,map,theme,shore);
   // Offset mountain groups create independent parallax from the cliffs.
   const mountain = mat("#ffffff", { flatShading: true, vertexColors: true });
   for (const [px, z, height, width] of [[-23, -64, 13, 17], [-8, -69, 10, 13], [14, -76, 19, 17], [27, -72, 11, 12], [46, -70, 14, 17], [10, -118, 18, 20], [-15, -120, 20, 23], [42, -115, 18, 22]]) {

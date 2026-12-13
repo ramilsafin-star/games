@@ -909,6 +909,7 @@ export function buildWorld(scene, spline, renderer = null) {
   });
 
   let oceanTex = null;
+  const bayBoats = [];
   if (variant === 'cityhill') {
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, -1, edgeX, 110, -0.3, 18, 5, rand, openZones), terrainMat));
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, 1, edgeX, 65, -0.3, -12, 4, rand, openZones), terrainMat));
@@ -1206,19 +1207,65 @@ export function buildWorld(scene, spline, renderer = null) {
       root.add(fg);
     }
 
-    // Bay sailboats
-    const hullMat = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 });
-    const sailMat = new T.MeshStandardMaterial({ color: '#ff4757', roughness: 0.45 });
+    // Tapered hull, cabin and curved cloth sails read as a sailboat from the high road.
+    const hullShape = new T.Shape();
+    hullShape.moveTo(0, -4.1);
+    hullShape.bezierCurveTo(1.7,-2.2,1.9,1.1,1.38,2.95);
+    hullShape.quadraticCurveTo(0,3.55,-1.38,2.95);
+    hullShape.bezierCurveTo(-1.9,1.1,-1.7,-2.2,0,-4.1);
+    const hullGeo = new T.ExtrudeGeometry(hullShape,{depth:.53,bevelThickness:.14,bevelSize:.14,bevelSegments:1,curveSegments:5});
+    hullGeo.rotateX(Math.PI/2);
+    const deckGeo = new T.ShapeGeometry(hullShape,5).rotateX(-Math.PI/2).rotateY(Math.PI);
+    const cabinGeo = new RoundedBoxGeometry(1.37,.57,1.9,1,.13);
+    const cabinWindow = new T.BoxGeometry(1.38,.22,.85);
+    const sailMastGeo = new T.CylinderGeometry(.056,.085,6.65,7);
+    function cloth(rows, origin, width, height, camber) {
+      const positions=[], indices=[];
+      for(let j=0;j<=rows;j++){
+        const t=j/rows, chord=width*(1-t)*(1+.23*t);
+        for(let i=0;i<=4;i++){
+          const u=i/4;
+          positions.push(Math.sin(Math.PI*u)*camber*(1-.5*t)*Math.sin(Math.PI*(.18+.74*t)),.75+t*height,origin+.1*t+u*chord);
+          if(i&&j){const k=j*5+i;indices.push(k-6,k-5,k,k-6,k,k-1);}
+        }
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      g.setIndex(indices);g.computeVertexNormals();return g;
+    }
+    const mainSail=cloth(8,0,3.25,5.63,.69);
+    const jib=cloth(7,-3.15,2.8,4.76,.47);
+    // Raise the leading edge of the jib progressively so it meets the mast.
+    const jibPos=jib.getAttribute('position');
+    for(let i=0;i<jibPos.count;i++)jibPos.setZ(i,jibPos.getZ(i)+3.13*Math.floor(i/5)/7);
+    jib.computeVertexNormals();jib.computeBoundingSphere();
+    const wakes = new T.BufferGeometry();
+    wakes.setAttribute('position', new T.Float32BufferAttribute([-.17,0,2.7,-1.05,0,7.8,-1.37,0,7.8, .17,0,2.7,1.05,0,7.8,1.37,0,7.8],3));
+    const wakeMat=new T.MeshBasicMaterial({color:0xc2f8f2,transparent:true,opacity:.38,depthWrite:false,side:T.DoubleSide});
+    const mastMat=new T.MeshStandardMaterial({color:0x514b43,roughness:.56});
+    const cabinMat=new T.MeshStandardMaterial({color:0xfff9e8,roughness:.56});
+    const deckMat=new T.MeshStandardMaterial({color:0xd9a66c,roughness:.76,side:T.DoubleSide});
+    const glassMat=new T.MeshStandardMaterial({color:0x234359,roughness:.34});
+    const palettes=[[0xf6f2dc,0xf69063,0x0b819a],[0xffe6a3,0xfffcf4,0x364985],[0xd8f5f2,0xe56458,0xb53539]];
+    const paints=palettes.map(p=>p.map((color,i)=>new T.MeshStandardMaterial({color,roughness:i===2?.43:.88,side:i===2?T.FrontSide:T.DoubleSide})));
     for (let s = 140; s < spline.length; s += 180) {
       const fr = spline.sample(s);
       const boat = new T.Group();
-      boat.position.copy(fr.pos).addScaledVector(fr.right, edgeX + 52 + rand() * 45).addScaledVector(fr.up, -13.2);
-      boat.rotation.y = rand() * Math.PI * 2;
-      boat.add(new T.Mesh(new RoundedBoxGeometry(3.2, 1.2, 6.8, 2, 0.3), hullMat));
-      const sl = new T.Mesh(new T.ConeGeometry(2.5, 7.0, 3), sailMat);
-      sl.position.y = 4.0;
-      boat.add(sl);
-      root.add(boat);
+      const berth=boat.position.copy(fr.pos).addScaledVector(fr.right, edgeX+52+rand()*45).addScaledVector(fr.up,-13.85);
+      const yaw=rand()*Math.PI*2;
+      boat.rotation.y=yaw;
+      const paint=paints[bayBoats.length%paints.length];
+      const hull=new T.Mesh(hullGeo,paint[2]);hull.position.y=.56;
+      const deck=new T.Mesh(deckGeo,deckMat);deck.position.y=.575;
+      const cabin=new T.Mesh(cabinGeo,cabinMat);cabin.position.set(0,.69,1.18);
+      const windowStrip=new T.Mesh(cabinWindow,glassMat);windowStrip.position.set(0,.82,1.22);
+      const mast=new T.Mesh(sailMastGeo,mastMat);mast.position.y=3.64;
+      boat.add(hull,deck,cabin,windowStrip,mast,new T.Mesh(mainSail,paint[0]),new T.Mesh(jib,paint[1]));
+      const wake=new T.Mesh(wakes,wakeMat);
+      wake.position.copy(berth).addScaledVector(fr.up,-.10);
+      wake.rotation.y=yaw;
+      root.add(boat,wake);
+      bayBoats.push({boat,wake,y:berth.y,wx:berth.x,wz:berth.z,heading:yaw,phase:s*.031,s});
     }
   } else if (variant === 'alpine') {
     // Real Kenney CC0 detailed Alpine Pines rooted deeply into slopes!
@@ -1618,9 +1665,26 @@ export function buildWorld(scene, spline, renderer = null) {
     },
   }) : null;
 
+  let bayTime=0;
+  function animateBay(distance, dt, reducedMotion) {
+    if(dt<=0 || reducedMotion) return;
+    bayTime+=dt;
+    for(const entry of bayBoats){
+      if(Math.abs(entry.s-distance)>470) continue;
+      const t=bayTime+entry.phase;
+      const drift=Math.sin(t*.16)*3.25;
+      const x=entry.wx+Math.sin(entry.heading)*drift,z=entry.wz+Math.cos(entry.heading)*drift;
+      entry.boat.position.set(x,entry.y+Math.sin(t*1.14)*.19,z);
+      entry.boat.rotation.x=Math.sin(t*.87)*.018;
+      entry.boat.rotation.z=Math.sin(t*.94+.5)*.045;
+      entry.wake.position.x=x;entry.wake.position.z=z;
+    }
+  }
+
   return {
     root,
     scenic,
+    animateBay,
     skyDome,
     sun,
     sunDir,

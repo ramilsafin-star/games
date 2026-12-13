@@ -1,6 +1,6 @@
 // «Велопанда»: панда едет на заднем колесе. Держишь палец — колесо поднимается, отпустил — опускается.
 // Физика — ride.js (проверяется tests/ride.mjs), трассы — tracks.js, 3D — world.js.
-import { World, THEMES, BIKES } from "./world.js?v=courier-drivetrain-1";
+import { World, THEMES, BIKES } from "./world.js?v=courier-stucco-1";
 import { TRACKS } from "./tracks.js?v=4b7c1a2f";
 import { Ride, STEP, CONFIG } from "./ride.js?v=4b7c1a2f";
 
