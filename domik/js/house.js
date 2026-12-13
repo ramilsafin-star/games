@@ -111,6 +111,85 @@ const lampMat = keepAsset(new T.MeshStandardMaterial({
   roughness: 0.5,
 }));
 
+// Flowers and leaves are baked into one small coloured mesh per sill.
+const flowerMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function sillGarden(window, seed, bottom) {
+  const box = new T.Group();
+  box.name = "Wooden window box";
+  box.position.set(0, bottom - .15, .16);
+  window.add(box);
+  plank(box, 1.64, .31, .40, "#a9713f", 0, -.02, .10, .055);
+  plank(box, 1.72, .07, .46, "#e7b369", 0, .13, .11, .025);
+  plank(box, 1.55, .082, .32, "#493225", 0, .16, .11, .026);
+  for (const sign of [-1, 1]) {
+    const bracket = plank(box, .11, .37, .13, "#8f5f35", sign * .62, -.13, .11, .016);
+    bracket.rotation.x = -.52;
+    ball(box, sign * .64, -.02, .306, .028, "#e8b966", .38);
+  }
+  const plants = new T.Group();
+  plants.name = "Swaying window flowers";
+  plants.position.y = .196;
+  box.add(plants);
+  const pieces = [];
+  const oval = new T.SphereGeometry(1, 8, 5);
+  const stalk = new T.CylinderGeometry(1, 1, 1, 5);
+  const color = new T.Color(), up = new T.Vector3(0, 1, 0), matrix = new T.Matrix4();
+  const rotate = new T.Quaternion(), pos = new T.Vector3(), scale = new T.Vector3();
+  const rnd = i => {
+    const n = Math.sin(i * 16.719 + seed * 31.381) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  function add(shape, colorValue, position, size, rotation) {
+    const geo = shape.clone();
+    pos.set(...position);
+    scale.set(...size);
+    matrix.compose(pos, rotation || rotate.identity(), scale);
+    geo.applyMatrix4(matrix);
+    color.set(colorValue);
+    const colors = new Float32Array(geo.attributes.position.count * 3);
+    for (let k = 0; k < colors.length; k += 3) color.toArray(colors, k);
+    geo.setAttribute("color", new T.BufferAttribute(colors, 3));
+    pieces.push(geo);
+  }
+  const palette = ["#cc54ae", "#ed78bf", "#7d67df", "#ecc1fb", "#f7e5fd", "#ed638f"];
+  for (let i = 0; i < 13; i++) {
+    const x = (i - 6) * .112 + (rnd(i * 6) - .5) * .07;
+    const z = .08 + rnd(i * 6 + 1) * .14, h = .07 + rnd(i * 6 + 2) * .23;
+    const dx = (rnd(i * 6 + 3) - .5) * .09, dz = .045 + rnd(i * 6 + 4) * .07;
+    const axis = new T.Vector3(dx, h, dz);
+    add(stalk, "#417732", [x + dx / 2,h / 2,z + dz / 2], [.011,axis.length(),.011],
+      new T.Quaternion().setFromUnitVectors(up, axis.normalize()));
+    for (const side of [-1, 1]) {
+      const t = side === 1 ? .57 : .32;
+      add(oval, side === 1 ? "#83ad47" : "#558c3b",
+        [x + dx * t + side * .044, h * t, z + dz * t + .022],[.070,.018,.034],
+        new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1), side * .56));
+    }
+    const flower = new T.Group();
+    flower.rotation.set(-.21 + rnd(i * 6 + 5) * .7, dx * 6, rnd(i * 8) * 1.2);
+    flower.updateMatrix();
+    const origin = new T.Vector3(x + dx, h, z + dz);
+    const radius = .042 + rnd(i + 45) * .024;
+    const petals = palette[(seed * 3 + i * 5) % palette.length];
+    for (let j = 0; j < 5; j++) {
+      const a = j * Math.PI * 2 / 5;
+      const petal = new T.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, .008)
+        .applyMatrix4(flower.matrix).add(origin);
+      add(oval, petals, petal.toArray(), [radius * .82,radius * .49,.022],
+        flower.quaternion.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1), a)));
+    }
+    add(oval, i % 3 ? "#ffd872" : "#f4a35b", [origin.x,origin.y,origin.z + .015], [.027,.027,.028]);
+  }
+  const foliage = part(plants, mergeGeometries(pieces),
+    new T.MeshStandardMaterial({vertexColors:true, roughness:.74}));
+  foliage.castShadow = false;
+  foliage.name = "Stems, leaves and petals";
+  for (const geo of pieces) geo.dispose();
+  oval.dispose();
+  stalk.dispose();
+  return plants;
+}
+
 export class TreeHouse {
   constructor(world) {
     this.world = world;
@@ -137,6 +216,7 @@ export class TreeHouse {
     this.boards = [];
     this.spinners = [];
     this.swingers = [];
+    this.windowGardens = [];
     this.door = null;
     this.slidePath = null;
     this.sliding = false;
@@ -515,7 +595,8 @@ export class TreeHouse {
         [-HOUSE_W / 2 - 0.08, y, 2.2, -Math.PI / 2],
         [HOUSE_W / 2 + 0.08, y, 2.2, Math.PI / 2],
       ];
-    for (const [x, py, z, a] of spots) {
+    this.windowGardens = [];
+    for (const [i, [x, py, z, a]] of spots.entries()) {
       const w = new T.Group();
       w.position.set(x, py, z);
       w.rotation.y = a;
@@ -528,6 +609,7 @@ export class TreeHouse {
       w.add(pane);
       plank(w, 0.05, 1.05, 0.02, frame, 0, 0, 0.09, 0.01);
       plank(w, 1.05, 0.05, 0.02, frame, 0, 0, 0.09, 0.01);
+      this.windowGardens.push(sillGarden(w, i, kind === "star" ? -.78 : -.68));
       w.userData.act = "window";
       g.add(w);
       if (!instant) this.pop(w);
@@ -995,6 +1077,10 @@ export class TreeHouse {
   frame(dt, time, night) {
     glassMat.emissiveIntensity = (this.lightsOn === false ? 0 : 1) * night * 1.9;
     glassMat.color.set("#7fd2ee").lerp(new T.Color("#ffd27a"), this.lightsOn === false ? 0 : night);
+    for (const [i, garden] of this.windowGardens.entries()) {
+      garden.rotation.z = flowerMotion.matches ? 0 : Math.sin(time * 1.7 + i * 1.24) * .07;
+      garden.rotation.x = flowerMotion.matches ? 0 : Math.sin(time * 2 + i * 1.7) * .046;
+    }
     for (const s of this.spinners) s.group.rotation.z += dt * s.speed;
     for (const s of this.swingers) {
       const extra = s.boost || 0;

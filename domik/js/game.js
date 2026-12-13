@@ -2,8 +2,8 @@
 import * as T from "../vendor/three/three.module.min.js?v=855b832a";
 import { makeCrew } from "./build-crew.js?v=cover2";
 import { World, TREES } from "./world.js?v=grove-4";
-import { TreeHouse, DECK_Y } from "./house.js?v=cover1";
-import { Room, CATS, ITEMS, WALLPAPERS, FLOORS, swatchOf } from "./room.js?v=cover1";
+import { TreeHouse, DECK_Y } from "./house.js?v=sill-gardens-1";
+import { Room, CATS, ITEMS, WALLPAPERS, FLOORS, swatchOf } from "./room.js?v=sill-gardens-1";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game");
