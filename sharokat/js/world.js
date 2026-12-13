@@ -722,60 +722,79 @@ export function gates(scene, track) {
   return list;
 }
 
-// ---------- Ускорители: светящиеся стрелки на дорожке ----------
-const chevrons = canvasTexture(128, 128, (ctx) => {
-  ctx.clearRect(0, 0, 128, 128);
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 18;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (const y of [40, 96]) {
-    ctx.beginPath();
-    ctx.moveTo(20, y);
-    ctx.lineTo(64, y - 30);
-    ctx.lineTo(108, y);
-    ctx.stroke();
-  }
-});
-chevrons.wrapT = T.RepeatWrapping;
-chevrons.repeat.set(1, 2);
+// ---------- Ускорители: объёмные панели на изгибах трассы ----------
 export function boostPads(scene, track) {
-  const look = new T.MeshBasicMaterial({ map: chevrons, color: "#fff2a1", transparent: true, depthWrite: false, side: T.DoubleSide });
-  const enamel = new T.MeshPhysicalMaterial({
-    color: "#e89617", emissive: "#c56004", emissiveIntensity: 0.42, roughness: 0.29, clearcoat: 1, side: T.DoubleSide,
-  });
-  const padding = new T.Vector3();
-  for (const b of track.boosts) {
-    for (const arrows of [false, true]) {
-      const positions = [], uv = [], idx = [];
-      const fr = {};
-      for (let j = 0; j <= 10; j++) {
-        const t = j / 10;
-        track.at(b.s - 0.4 + t * 4.8, fr);
-        const width = Math.min(HALF, fr.half) * (arrows ? 0.66 : 0.79) * (j && j < 10 ? 1 : 0.87);
-        for (const side of [-1, 1]) {
-          padding.copy(fr.p).addScaledVector(fr.r, width * side).addScaledVector(fr.u, arrows ? 0.065 : 0.042);
-          positions.push(...padding.toArray());
-          uv.push(side === -1 ? 0 : 1, t);
-        }
-        const v = j * 2;
-        if (j) idx.push(v - 2, v - 1, v, v, v - 1, v + 1);
+  const states = new Map(), fr = {}, world = new T.Vector3(), local = new T.Vector3();
+  const orange = new T.Color("#ef7018"), hot = new T.Color("#ffc66b"), warm = new T.Color("#ffe693");
+  function meshStrip(name, surface, measure, material, steps = 18) {
+    const positions = [], indices = [];
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps;
+      for (const side of [-1, 1]) {
+        const [s, x, height] = measure(t, side);
+        track.at(s, fr);
+        const w = Math.min(HALF, fr.half);
+        world.copy(fr.p).addScaledVector(fr.r, x * w).addScaledVector(fr.u, height);
+        positions.push(world.x, world.y, world.z);
       }
-      const geo = new T.BufferGeometry();
-      geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-      geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      const mesh = new T.Mesh(geo, arrows ? look : enamel);
-      if (arrows) mesh.renderOrder = 1;
-      scene.add(mesh);
+      const v = j * 2;
+      if (j) indices.push(v - 2, v - 1, v, v, v - 1, v + 1);
     }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices); geo.computeVertexNormals();
+    const mesh = new T.Mesh(geo, material);
+    mesh.name = name;
+    surface.add(mesh);
   }
-  if (!track.boosts.length) {
-    look.dispose();
-    enamel.dispose();
+  for (const boost of track.boosts) {
+    const group = new T.Group();
+    group.name = "Gold acceleration panel";
+    scene.add(group);
+    const metal = new T.MeshPhysicalMaterial({
+      color:"#b55a2b", roughness:.30, metalness:.26, clearcoat:.9, side:T.DoubleSide,
+    });
+    const enamel = new T.MeshPhysicalMaterial({
+      color:orange, emissive:"#c65b07", emissiveIntensity:.3, roughness:.24, clearcoat:1, side:T.DoubleSide,
+    });
+    const edgeLight = new T.MeshBasicMaterial({color:"#f9a43c", side:T.DoubleSide,toneMapped:false});
+    const arrows = [0,1,2].map(()=>new T.MeshBasicMaterial({color:warm, side:T.DoubleSide,toneMapped:false}));
+    const start = boost.s - .4;
+    const taper = t => Math.max(0, 1 - 4.5*Math.min(t,1-t));
+    meshStrip("Bronze lip",group,(t,side)=>[start+4.8*t,side*(.81-.13*taper(t)),.055],metal);
+    meshStrip("Amber enamel",group,(t,side)=>[start+.12+4.56*t,side*(.738-.12*taper(t)),.079],enamel);
+    for(const side of [-1,1]){
+      meshStrip("Inlaid light",group,(t,edge)=>[start+.19+4.42*t,side*(.759-.106*taper(t))+edge*.017,.094],edgeLight);
+    }
+    for (const [i, arrow] of arrows.entries()) {
+      // The centre of each chevron points along the actual gradient of the road.
+      meshStrip("Lit boost arrow",group,(t,side)=>{
+        local.set(start+.28+i*1.41+(1-Math.abs(2*t-1))*.67, (2*t-1)*.52, .103);
+        return [local.x+side*.135,local.y,local.z];
+      },arrow,12);
+    }
+    states.set(boost,{group,enamel,edgeLight,arrows,charge:0});
   }
-  return chevrons;
+  return {
+    active: states,
+    hit(boost) {
+      const pad = states.get(boost);
+      if (pad) pad.charge = 1;
+    },
+    update(dt,time,motion) {
+      for (const pad of states.values()) {
+        pad.charge = Math.max(0,pad.charge - dt*1.45);
+        const wave = motion ? pad.charge : 0;
+        pad.enamel.color.copy(orange).lerp(hot,.52*wave);
+        pad.enamel.emissiveIntensity=.30+.74*wave;
+        pad.edgeLight.color.setRGB(1+.36*wave,.48+.41*wave,.13+.24*wave);
+        for (const [i,a] of pad.arrows.entries()) {
+          const travel=motion ? Math.max(0,Math.cos(time*7-i*1.55))**2 : 0;
+          a.color.copy(warm).multiplyScalar(1+.37*travel+.97*wave);
+        }
+      }
+    },
+  };
 }
 
 // ---------- Препятствия: меш и столкновение в координатах дорожки ----------

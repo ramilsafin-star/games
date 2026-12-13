@@ -2,7 +2,7 @@
 import * as T from "../vendor/three/three.module.min.js?v=3ef88df3";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=3ef88df3";
 import { Track, trackMesh, railLights, tubeMeshes, HALF } from "./track.js?v=sky-ribbon-1";
-import { R, sky, scenery, supports, gates, boostPads, obstacles, trampolines, gemField, skins, skinMaterial, ballMesh, effects } from "./world.js?v=sky-ribbon-3";
+import { R, sky, scenery, supports, gates, boostPads, obstacles, trampolines, gemField, skins, skinMaterial, ballMesh, effects } from "./world.js?v=amber-dashes-1";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=3ef88df3";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=3ef88df3";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=3ef88df3";
@@ -381,6 +381,7 @@ function step(dt) {
   for (const p of tr.boosts)
     if (before < p.s + 2 && b.s >= p.s + 2) {
       b.boost = 1.7;
+      lvl.chevrons.hit(p);
       Sound.boost();
       fovKick = 1;
     }
@@ -577,7 +578,7 @@ function frame(ms) {
     lvl.water?.update(clock);
     lvl.view.update(clock, ball.position);
     lvl.gems.update(clock, b.s);
-    lvl.chevrons.offset.y -= dt * 1.8;
+    lvl.chevrons.update(dt,clock,!calm.matches);
     Sound.roll(b.state === "play" ? b.v : 0, b.state === "play" && !b.flying);
     lvl.track.at(b.s, F);
     landingShadow.visible = false;
