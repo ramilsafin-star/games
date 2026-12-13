@@ -1,6 +1,6 @@
 // «Почта Дракоши»: на письме стёрлось слово — угадывай буквы, пока не улетели четыре марки.
 // Правила — rules.js (проверяются tests/rules.mjs), 3D — world.js, слова и картинки — words.js.
-import { World } from "./world.js?v=spring-dragon-1";
+import { World } from "./world.js?v=cambered-wings-1";
 import { CARDS, THEMES } from "./words.js?v=e9c797b1";
 import { Round, Deck, ALPHABET, STAMPS } from "./rules.js?v=e9c797b1";
 

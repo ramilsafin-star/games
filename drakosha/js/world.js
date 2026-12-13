@@ -122,6 +122,75 @@ scaleRelief.colorSpace=T.NoColorSpace;
 scaleRelief.wrapS=T.RepeatWrapping;
 scaleRelief.wrapT=T.ClampToEdgeWrapping;
 
+// Камера видит перепонку с обеих сторон взмаха. Между пальцами она
+// провисает, а вдоль края проходит округлый зелёный ободок.
+function dragonWing(side, skin, accent) {
+  const wing = new T.Group();
+  wing.name = "Articulated dragon wing";
+  wing.position.set(side * .237, .65, -.31);
+  wing.scale.x = side;
+  wing.userData.s = side;
+  const joints = [[.79,.41,.035],[.655,.105,.043],[.391,-.081,.018],[.119,-.075,-.019]];
+  const tips = joints.map(([x,y,z])=>new T.Vector3(x,y,z));
+  const root = new T.Vector3(), cross = new T.Vector3();
+  const vertices=[], colors=[], indices=[];
+  const amber = new T.Color("#ffbd4f"), edge = new T.Color("#b95b28"), light = new T.Color("#ffdb72"), tint=new T.Color();
+  const uSteps=10, rSteps=12;
+  function surface(panel, u, r) {
+    const bow=Math.sin(u*Math.PI);
+    cross.lerpVectors(tips[panel],tips[panel+1],u);
+    cross.x -= bow * (.095 - panel*.011);
+    cross.y += bow * .053;
+    cross.multiplyScalar(r);
+    cross.z += .101*Math.sin(r*Math.PI*.89) - .105*bow*Math.sin(r*Math.PI*.72);
+    return cross;
+  }
+  for(let panel=0;panel<tips.length-1;panel++) {
+    const first=vertices.length/3, width=uSteps+1;
+    for(let j=0;j<=rSteps;j++) for(let k=0;k<=uSteps;k++) {
+      const r=.017 + .983*j/rSteps, u=k/uSteps;
+      const v=surface(panel,u,r);
+      vertices.push(v.x,v.y,v.z);
+      tint.copy(amber).lerp(edge,.26*Math.pow(r,2)+.18*Math.cos(Math.PI*u)**4)
+        .lerp(light,.35*Math.sin(Math.PI*u)*Math.sin(Math.PI*r));
+      colors.push(tint.r,tint.g,tint.b);
+      if(j<rSteps && k<uSteps){
+        const i=first+j*width+k;
+        indices.push(i,i+width,i+1,i+1,i+width,i+width+1);
+      }
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+  geo.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  const membrane=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
+    roughness:.74,emissive:"#bc541d",emissiveIntensity:.13}));
+  membrane.name = "Three cambered wing panels";
+  wing.add(membrane);
+  function vein(points, radius, material) {
+    const curve=new T.CatmullRomCurve3(points);
+    const mesh=new T.Mesh(new T.TubeGeometry(curve,Math.max(12,points.length*2),radius,6,false),material);
+    wing.add(mesh);
+  }
+  for(let i=0;i<tips.length;i++){
+    const p=Math.min(i,tips.length-2), u=i===tips.length-1?1:0;
+    const points=[root,...Array.from({length:6},(_,j)=>surface(p,u,(j+1)/6).clone().add(new T.Vector3(0,0,.012)))];
+    if(i===0) {
+      // The leading finger arcs around the membrane instead of cutting through it.
+      for(let j=1;j<points.length;j++) points[j].y+=.038*Math.sin(j/6*Math.PI);
+    }
+    vein(points,i===0?.025:.014,skin);
+    if(i>0&&i<tips.length-1){
+      const claw=new T.Mesh(new T.SphereGeometry(.023,9,6),accent);
+      claw.position.copy(points.at(-1));wing.add(claw);
+    }
+  }
+  for(let i=0;i<tips.length-1;i++)
+    vein(Array.from({length:9},(_,j)=>surface(i,j/8,1).clone()),.013,skin);
+  return wing;
+}
+
 // ---------- Дракоша ----------
 function dragon() {
   const g = new T.Group(),
@@ -203,23 +272,7 @@ function dragon() {
     }
     head.add(ear);
     (head.userData.ears ||= []).push(ear);
-    // Крылышки
-    const wingShape = new T.Shape();
-    wingShape.moveTo(0, 0);
-    wingShape.quadraticCurveTo(0.28, 0.48, 0.65, 0.40);
-    wingShape.quadraticCurveTo(0.55, 0.18, 0.60, 0.03);
-    wingShape.quadraticCurveTo(0.42, 0.13, 0.31, -0.11);
-    wingShape.quadraticCurveTo(0.15, 0.02, 0, 0);
-    const wing = new T.Mesh(new T.ExtrudeGeometry(wingShape, { depth: 0.03, bevelEnabled: false }), accent);
-    wing.position.set(s * 0.22, 0.65, -0.3);
-    wing.scale.set(s * 1, 1, 1);
-    for(const [x,y] of [[.633,.391],[.582,.049],[.307,-.099]]){
-      const curve=new T.QuadraticBezierCurve3(new T.Vector3(.01,0,.036), new T.Vector3(x*.48,y+.08,.041),new T.Vector3(x,y,.036));
-      wing.add(new T.Mesh(new T.TubeGeometry(curve,10,.014,5,false),skin));
-    }
-    wing.rotation.y = s * 0.6;
-    body.add(wing);
-    wing.userData.s = s;
+    body.add(dragonWing(s, skin, accent));
     const leg = new T.Group(); leg.position.set(s * .195, .23, .075);
     leg.name = "Dragon spring leg";
     body.add(leg); legs.push(leg);
@@ -895,7 +948,12 @@ export class World {
     D.head.rotation.z = Math.sin(t * 0.9) * 0.08 * calm - m.sad * 0.2;
     D.bundle.rotation.z = -.18 + Math.sin(t*2.1)*.028*calm + m.happy*.12;
     D.mouth[2].position.y = -.25 - Math.min(.058,m.happy*.08);
-    for (const w of D.wings) w.rotation.z = w.userData.s * (0.2 + Math.sin(t * (m.happy > 0.1 ? 22 : 3)) * (0.15 + m.happy * 0.5) * calm);
+    for (const w of D.wings) {
+      const side = w.userData.s, fast = m.happy > .1;
+      const phase=t*(fast?18:2.7)+side*.38;
+      w.rotation.z = side*(.17+Math.sin(phase)*(.105+.42*jump)*calm);
+      w.rotation.y = side*(.48+.20*m.sad+Math.cos(phase)*(.075+.23*jump)*calm);
+    }
     // Хвост виляет (от радости — быстро), ушки подрагивают, голова поворачивается к открытой букве
     D.tail.rotation.y = Math.sin(t * (m.happy > 0.1 ? 14 : 2.2)) * (0.12 + m.happy * 0.3) * calm;
     D.ears.forEach((e, i) => {
