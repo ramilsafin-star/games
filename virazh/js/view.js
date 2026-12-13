@@ -7,6 +7,7 @@ import { PROPS, canvasTexture, fuse, makeCar, makePodiumBlock } from "./models.j
 import { Pool, Streaks } from "./fx.js?v=f774c88c-cover2";
 import { makeRoadGlint } from "./road-glints.js?v=cover1";
 import { buildToyPark } from "./park.js?v=quality-1";
+import { makeCoastalSea } from "./coastal-sea.js?v=lagoon-1";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=f774c88c";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=f774c88c";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=f774c88c";
@@ -274,6 +275,7 @@ export class View {
   // ---------- Трасса ----------
   build(track) {
     this.dispose(this.world);
+    this.seaWaveTime = null;
     this.track = track;
     this.cars = [];
     const th = (this.theme = THEMES[track.theme]);
@@ -1043,6 +1045,7 @@ export class View {
   // mode: "race" | "intro" (облёт на светофоре, t 0..1) | "orbit" (после финиша) | "menu" | "podium"
   frame(race, dt, mode, t = 0) {
     this.time += dt;
+    if(this.seaWaveTime&&!this.reduced)this.seaWaveTime.value=(this.seaWaveTime.value+dt)%(200*Math.PI);
     const cam = this.camera, tr = this.track;
     const focus = mode === "podium" ? null : race.player || race.order[0];
     // машины
@@ -1340,11 +1343,9 @@ const lambert = (o = {}) => new T.MeshLambertMaterial({ vertexColors: true, flat
 const DECOR = {
   sea(v) {
     const a = v.area;
-    // вода с бликами
-    const water = new T.Mesh(new T.PlaneGeometry(9000, 9000), new T.MeshPhongMaterial({ color: "#22b4e2", shininess: 90, specular: "#bfefff", transparent: true, opacity: 0.9 }));
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(a.cx, -0.75, a.cz);
-    v.world.add(water);
+    const {sea,waveTime}=makeCoastalSea(a,v.heightAt,v.theme.sun[2]);
+    v.seaWaveTime=waveTime;
+    v.world.add(sea);
     v.scatter(PROPS.palm(), 150, v.beside(4, 170, (x, z, h) => h > 0.1 && h < 4.5), { scale: [0.85, 1.35] });
     v.scatter(PROPS.bush(), 90, v.beside(3.5, 150, (x, z, h) => h > 1), { scale: [0.8, 1.7], colors: ["#4fb35a", "#63c466", "#3fa552", "#7fd070"] });
     v.scatter(PROPS.umbrella(), 30, v.beside(5, 60, (x, z, h) => h > -0.2 && h < 1.2), { scale: [0.9, 1.15], colors: ["#ff5a4d", "#ffd23e", "#4fb4ff", "#ff8fd0", "#ffffff"], flat: false });

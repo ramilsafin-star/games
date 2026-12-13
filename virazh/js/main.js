@@ -1,7 +1,7 @@
 // «Вираж»: меню, управление, приборы, панели, сохранение. Правила — в rules.js, картинка — в view.js.
 import { TRACKS, buildTrack, reverseDef } from "./tracks.js?v=f774c88c";
 import { Cup, DIFFS, LAPS, LIVERIES, NITRO_MAX, PHYS, Race, UPGRADE_COST, steerTo } from "./rules.js?v=f774c88c";
-import { View } from "./view.js?v=f774c88c-cover4";
+import { View } from "./view.js?v=lagoon-1";
 import { Sound } from "./sound.js?v=f774c88c";
 import { clamp, clock, readStorage, seeded, writeStorage } from "./kit.js?v=f774c88c";
 
