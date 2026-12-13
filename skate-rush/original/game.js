@@ -12,11 +12,11 @@ import {
   loadProfile,
   saveProfile,
   computePlayerStats,
-} from './data.js';
+} from './data.js?v=unified-1';
 import { SoundEngine } from './audio.js';
-import { TrackSpline } from './track.js';
+import { TrackSpline } from './track.js?v=unified-1';
 import { preloadAllAssets } from './assets.js';
-import { buildWorld } from './world.js';
+import { buildWorld } from './world.js?v=unified-1';
 import { createSkaterModel } from './skater.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +29,9 @@ function fmtTime(sec) {
 
 const profile = loadProfile();
 const audio = new SoundEngine(profile.muted);
+const lowMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let rideMode = profile.rideMode === 'free' ? 'free' : 'race';
+let checkpoint = 0;
 
 // --- THREE.JS RENDERER & SCENE ---
 const canvas = $('scene');
@@ -355,7 +358,7 @@ function setupTrackScene(trackId) {
   const rivalPants = ['#1e293b', '#334155', '#1d3557', '#27272a', '#263850'];
   const rivalShoes = ['#111827', '#ef4444', '#0284c7', '#16a34a', '#7c3aed'];
   const startIdx = Math.floor(Math.random() * RIVAL_ROSTER.length);
-  rivals = gridSlots.map(([gx, gs], idx) => {
+  rivals = (rideMode === "free" ? [] : gridSlots).map(([gx, gs], idx) => {
     const rSpec = RIVAL_ROSTER[(startIdx + idx) % RIVAL_ROSTER.length];
     const rBoard = {
       id: 'rival_' + idx,
@@ -516,6 +519,7 @@ function startRace() {
   setupTrackScene(profile.selectedTrack);
   state = 'countdown';
   raceTime = 0;
+  checkpoint = 0;
   countdownVal = 2.2;
   countdownStep = 4;
   hitStop = 0;
@@ -967,7 +971,28 @@ function updatePlayer(dt, timeSec) {
     }
   }
 
-  // Finish Line check
+  if (state === 'racing' && rideMode === 'race') {
+    const split = Math.floor(p.s / (spline.length / 4));
+    if (split > checkpoint && split < 4) {
+      checkpoint = split;
+      showCallout(`⏱ ${split}/4 · ${fmtTime(raceTime)}`);
+    }
+  }
+
+  // Free ride loops without changing race records or awarding coins.
+  if (rideMode === 'free' && p.s >= spline.length) {
+    const start = spline.sample(4);
+    Object.assign(p, { s: 4, x: 0, wx: start.pos.x, wz: start.pos.z,
+      y: 0, vy: 0, worldYaw: start.yaw, grounded: true, speed: 12, nitro: .4, nitroActive: false,
+      wipeout: 0, trickCount: 0, trickTimer: 0, airSpin: 0, kickflip: 0, grinding: false });
+    camSmoothYaw = start.yaw;
+    camSmoothY = start.pos.y + 5;
+    camLook.copy(start.pos).addScaledVector(start.tangent, 12);
+    resetTouchInputs();
+    syncActorTransform(p, dt, timeSec);
+    showCallout('↻ НОВЫЙ СПУСК', 'good');
+    return;
+  }
   if (!p.finished && p.s >= spline.length) {
     p.finished = true;
     p.finishTime = raceTime;
@@ -1153,11 +1178,20 @@ function updateMenuUI() {
   $('menu-coins').textContent = String(profile.coins);
   $('menu-league-tag').textContent = `${league.icon} ${profile.cups} 🏆`;
 
+  const selected = TRACKS.find(t => t.id === profile.selectedTrack) || TRACKS[0];
+  const idx = TRACKS.indexOf(selected);
+  $('course-summary').textContent = `${idx + 1} / ${TRACKS.length} · ${selected.name} · ${selected.subtitle}`;
+  for (const button of document.querySelectorAll('[data-ride]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.ride === rideMode));
+  }
+  $('btn-play').textContent = rideMode === 'free' ? '▶ НА СПУСК' : '▶ В ГОНКУ';
   const strip = $('track-strip');
   strip.replaceChildren(
     ...TRACKS.map((t) => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(t.id === profile.selectedTrack));
+      btn.dataset.course = t.id;
       btn.className = 'track-card' + (t.id === profile.selectedTrack ? ' selected' : '');
       const medalIdx = profile.medals[t.id];
       const medal = medalIdx === 1 ? '🥇' : medalIdx === 2 ? '🥈' : medalIdx === 3 ? '🥉' : '';
@@ -1168,16 +1202,41 @@ function updateMenuUI() {
         <small class="track-distance">${(t.length / 1000).toFixed(2).replace('.', ',')} км</small>
       `;
       btn.onclick = () => {
-        audio.unlock();
-        audio.playClick();
-        profile.selectedTrack = t.id;
-        saveProfile(profile);
-        setupTrackScene(t.id);
-        updateMenuUI();
+        if (t.id !== profile.selectedTrack) selectCourse(t);
+        $('track-strip').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
       };
       return btn;
     }),
   );
+  const target = strip.querySelector('[aria-pressed="true"]');
+  if (target) {
+    strip.scrollLeft = target.offsetLeft - (strip.clientWidth - target.offsetWidth) / 2;
+  }
+}
+
+function selectCourse(course) {
+  audio.unlock();
+  audio.playClick();
+  profile.selectedTrack = course.id;
+  saveProfile(profile);
+  setupTrackScene(course.id);
+  updateMenuUI();
+}
+function stepCourse(step) {
+  const idx = TRACKS.findIndex(t => t.id === profile.selectedTrack);
+  selectCourse(TRACKS[(idx + step + TRACKS.length) % TRACKS.length]);
+}
+$('course-prev').onclick = () => stepCourse(-1);
+$('course-next').onclick = () => stepCourse(1);
+for (const button of document.querySelectorAll('[data-ride]')) {
+  button.onclick = () => {
+    if (rideMode === button.dataset.ride) return;
+    rideMode = button.dataset.ride;
+    profile.rideMode = rideMode;
+    saveProfile(profile);
+    setupTrackScene(profile.selectedTrack);
+    updateMenuUI();
+  };
 }
 
 function openMenu() {
@@ -1703,7 +1762,8 @@ function tick(now) {
     const placeIcon = place === 1 ? '🥇' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🛹';
     const pct = Math.min(100, Math.max(0, (player.s / spline.length) * 100));
     $('hud-speed').innerHTML = `${kmh} <small>км/ч</small>`;
-    $('hud-pos').innerHTML = `${placeIcon} ${place}<small>/${rivals.length + 1}</small>`;
+    $('hud-pos').innerHTML = rideMode === 'free' ? '🌎 <small>СВОБОДНО</small>' :
+      `${placeIcon} ${place}<small>/${rivals.length + 1}</small>`;
     $('hud-coins').textContent = String(player.coins);
     $('hud-progress-fill').style.width = `${pct.toFixed(1)}%`;
     if ($('hud-skater-pin')) $('hud-skater-pin').style.left = `${Math.min(94, pct).toFixed(1)}%`;
@@ -1723,10 +1783,11 @@ function tick(now) {
         ? '🔥 ТУРБО!'
         : offRoadHint || (player.slipstream > 0.35 ? '💨 БЫСТРЕЕ!' : '');
 
-    drawSpeedLines(Math.max(0, (speedRatio - 0.72) * 1.45 + (player.nitroActive ? 0.55 : 0)));
+    drawSpeedLines(lowMotion.matches ? 0 : Math.max(0, (speedRatio - 0.72) * 1.45 + (player.nitroActive ? 0.55 : 0)));
   }
 
   // Keep sky dome and shadow light synced to player & physical sun direction
+  world.scenic?.(player.s, dt, camera.position, lowMotion.matches);
   world.skyDome.position.copy(camera.position);
   if (world.sunDir) {
     world.sun.position.copy(player.worldPos).addScaledVector(world.sunDir, 68);
@@ -1783,7 +1844,7 @@ function updateChaseCamera(dt) {
   camPos.copy(tmpV1);
 
   // Camera shake on collisions & boost
-  if (camShake > 0) {
+  if (camShake > 0 && !lowMotion.matches) {
     camShake = Math.max(0, camShake - dt * 2.8);
     tmpV3.set((Math.random() - 0.5) * camShake * 0.6, (Math.random() - 0.5) * camShake * 0.6, 0);
     camera.position.copy(camPos).add(tmpV3);

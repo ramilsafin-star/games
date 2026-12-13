@@ -1,5 +1,7 @@
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 
+import { portalYaw } from './courses.js?v=unified-1';
+
 const STEP = 2.0;
 const PRE_LEN = 40;
 const POST_LEN = 120;
@@ -57,8 +59,8 @@ export class TrackSpline {
     this.maxS = this.length + POST_LEN;
     this.count = Math.ceil((this.maxS - this.minS) / STEP) + 1;
 
-    const curveFn = TRACK_CURVES[trackConfig.id] || TRACK_CURVES.cityhill;
-    const slopeFn = TRACK_SLOPES[trackConfig.id] || TRACK_SLOPES.cityhill;
+    const curveFn = trackConfig.portal ? s => portalYaw(trackConfig, s) : (TRACK_CURVES[trackConfig.id] || TRACK_CURVES.cityhill);
+    const slopeFn = TRACK_SLOPES[trackConfig.variant || trackConfig.id] || TRACK_SLOPES.cityhill;
 
     this.points = new Array(this.count);
     const pos = new T.Vector3(0, 0, 0);
@@ -123,6 +125,7 @@ export class TrackSpline {
           : [];
 
     this.bridges =
+      trackConfig.portal ? (trackConfig.portal.bridges || []).map(start => ({ start, end: start + 176 })) :
       trackConfig.id === 'cityhill'
         ? [{ start: 1120, end: 1340 }]
         : trackConfig.id === 'alpine'

@@ -10,8 +10,8 @@
   <title>Турбо Спуск — 3D Гонки на скейте</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="./original/style.css?v=20261213">
-  <script type="module" src="./original/game.js?v=20261213"></script>
+  <link rel="stylesheet" href="./original/style.css?v=unified-1">
+  <script type="module" src="./original/game.js?v=unified-1"></script>
 </head>
 <body>
 <div id="app">
@@ -118,10 +118,18 @@
     </div>
 
     <div class="menu-bottom">
-      <div class="track-strip" id="track-strip" role="listbox" aria-label="Выбор трассы"></div>
+      <div id="course-summary" class="course-summary" aria-live="polite"></div>
+      <div class="course-picker">
+        <button id="course-prev" class="course-arrow" type="button" aria-label="Предыдущая трасса">‹</button>
+        <div class="track-strip" id="track-strip" role="group" aria-label="Выбор трассы"></div>
+        <button id="course-next" class="course-arrow" type="button" aria-label="Следующая трасса">›</button>
+      </div>
+      <div class="ride-mode" role="group" aria-label="Режим заезда">
+        <button type="button" data-ride="race" aria-pressed="true">🏁 Гонка</button>
+        <button type="button" data-ride="free" aria-pressed="false">🌎 Свободный спуск</button>
+      </div>
       <div class="menu-play-wrap">
         <button id="btn-play" class="play-btn" type="button">▶ ИГРАТЬ!</button>
-        <a class="other-tracks" href="./tracks.html">Другая версия: 8 трасс →</a>
       </div>
     </div>
   </section>

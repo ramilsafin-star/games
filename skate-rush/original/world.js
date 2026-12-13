@@ -1,3 +1,4 @@
+import { addHorizon, buildScenery } from '../js/scenery.js?v=unified-1';
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=40ce2712';
 import { cloneProp } from './assets.js';
@@ -60,7 +61,7 @@ function makeRng(seedStr) {
 }
 
 // Vibrant stylized atmospheric sky dome + glowing sun disc + balanced PMREM reflections (never blows out bloom!)
-function buildSkyAndEnvironment(scene, renderer, trackId, theme) {
+function buildSkyAndEnvironment(scene, renderer, trackId, theme, cacheKey = trackId) {
   const skyGroup = new T.Group();
   const sunDir =
     trackId === 'canyon'
@@ -142,7 +143,7 @@ function buildSkyAndEnvironment(scene, renderer, trackId, theme) {
 
   if (renderer) {
     try {
-      if (!envMapCache.has(trackId)) {
+      if (!envMapCache.has(cacheKey)) {
         const pmrem = new T.PMREMGenerator(renderer);
         const envTex = skyTex.clone();
         envTex.mapping = T.EquirectangularReflectionMapping;
@@ -150,9 +151,9 @@ function buildSkyAndEnvironment(scene, renderer, trackId, theme) {
         const rt = pmrem.fromEquirectangular(envTex);
         envTex.dispose();
         pmrem.dispose();
-        envMapCache.set(trackId, rt.texture);
+        envMapCache.set(cacheKey, rt.texture);
       }
-      scene.environment = envMapCache.get(trackId);
+      scene.environment = envMapCache.get(cacheKey);
     } catch (err) {
       console.warn('[world] PMREM envMap skipped:', err);
     }
@@ -583,6 +584,7 @@ function buildArch(spline, s, titleType, theme, checkerTex) {
 export function buildWorld(scene, spline, renderer = null) {
   const track = spline.config;
   const theme = track.theme;
+  const variant = track.variant || track.id;
   const rand = makeRng(`world-v4:${track.id}`);
   const root = new T.Group();
   scene.add(root);
@@ -591,9 +593,10 @@ export function buildWorld(scene, spline, renderer = null) {
   const microBump = getMicroBumpTexture(maxAniso);
 
   // 1. REAL PHYSICAL ATMOSPHERIC SKY + PMREM ENVIRONMENT REFLECTIONS
-  const { skyGroup: skyDome, sunDir } = buildSkyAndEnvironment(scene, renderer, track.id, theme);
+  const { skyGroup: skyDome, sunDir } = buildSkyAndEnvironment(scene, renderer, variant, theme, track.id);
 
   // Rich balanced sunlit lighting (crisp contrast without blowing out bright textures!)
+  if (track.portal) addHorizon(skyDome, track.portal, makeRng("horizon:" + track.id), .47);
   const hemi = new T.HemisphereLight(theme.hemiSky, theme.hemiGround, theme.night ? 0.72 : 0.78);
   scene.add(hemi);
 
@@ -610,7 +613,7 @@ export function buildWorld(scene, spline, renderer = null) {
   fill.position.set(35, 22, 42);
   scene.add(fill);
 
-  scene.fog = new T.Fog(theme.fogColor, 145, 480);
+  scene.fog = new T.Fog(theme.fogColor, track.portal?.fogNear ?? 145, track.portal?.fogFar ?? 480);
 
   // --- OPEN CITY ZONES: Wide sunny plazas, side-street shortcuts & coastal boardwalks! ---
   const hw = spline.halfWidth;
@@ -636,6 +639,36 @@ export function buildWorld(scene, spline, renderer = null) {
       extraW: side < 0 ? 18.5 : 15.5, // Opens playable city width all the way out to ~34–36m!
       kind: side < 0 ? 'plaza' : 'boardwalk',
     });
+  }
+
+  if (track.portal) {
+    const distance = (start, end, offset) => {
+      let total = 0, prev = null;
+      for (let s = start - 18; s <= end + 18; s += 3) {
+        const f = spline.sample(s);
+        const x = offset * Math.sin(Math.PI * (s - start + 18) / (end - start + 36));
+        const p = f.pos.addScaledVector(f.right, x);
+        if (prev) total += p.distanceTo(prev);
+        prev = p;
+      }
+      return total;
+    };
+    let best = null;
+    for (let start = 126; start + 255 < track.length; start += 48) {
+      const end = start + 135;
+      if ([start - 18, start, (start + end) / 2, end, end + 18].some(s => spline.isOnBridge(s) || spline.isInTunnel(s))) continue;
+      const center = distance(start, end, 0);
+      for (const side of [-1, 1]) {
+        const gain = center - distance(start, end, side * (hw + 8));
+        if (gain > (best?.gain ?? 1.2)) best = { start, end, side, gain };
+      }
+    }
+    if (best) {
+      for (let i = openZones.length - 1; i >= 0; i--) {
+        if (openZones[i].start < best.end + 20 && openZones[i].end > best.start - 20) openZones.splice(i, 1);
+      }
+      openZones.push({ ...best, shortcut: true, extraW: best.side < 0 ? 18.5 : 15.5, kind: best.side < 0 ? 'plaza' : 'boardwalk' });
+    }
   }
 
   // Real 2D oriented box colliders (buildings, parked cars, outer plaza blocks) for free-roam collisions!
@@ -668,7 +701,10 @@ export function buildWorld(scene, spline, renderer = null) {
           }
         } else {
           maxRight = edgeX + z.extraW - 1.2;
-          if (lateralX > hw) inPlaza = true;
+          if (lateralX > hw) {
+            inPlaza = true;
+            inShortcut = z.shortcut;
+          }
         }
       }
     }
@@ -681,7 +717,7 @@ export function buildWorld(scene, spline, renderer = null) {
     ? makeNeonRoadTexture(theme, maxAniso)
     : loadAssetTexture('./assets/road-albedo.jpg', 1, 1, true, maxAniso);
   const roadTint =
-    track.id === 'canyon' ? '#f5e4d2' : track.id === 'alpine' ? '#f2f6fb' : '#ffffff';
+    variant === 'canyon' ? '#f5e4d2' : variant === 'alpine' ? '#f2f6fb' : '#ffffff';
   const roadMesh = new T.Mesh(
     buildRibbon(spline, 4, -hw, hw, 0.0, theme.night ? 0.05 : 0.046),
     new T.MeshStandardMaterial({
@@ -700,7 +736,7 @@ export function buildWorld(scene, spline, renderer = null) {
   // Raised tiled Nano Banana cobblestone sidewalks on Left & Right
   const swTex = loadAssetTexture('./assets/sidewalk-paving.jpg', 1, 1, false, maxAniso);
   const swTint =
-    theme.night ? '#3d4f7a' : track.id === 'canyon' ? '#f0cfb2' : track.id === 'alpine' ? '#e8ecef' : '#fffaf2';
+    theme.night ? '#3d4f7a' : variant === 'canyon' ? '#f0cfb2' : variant === 'alpine' ? '#e8ecef' : '#fffaf2';
   const swMat = new T.MeshStandardMaterial({
     map: swTex,
     bumpMap: microBump,
@@ -744,7 +780,7 @@ export function buildWorld(scene, spline, renderer = null) {
       const frame = spline.sample(meter);
       const sign = new T.Mesh(
         new T.PlaneGeometry(5.4, 1.65),
-        new T.MeshBasicMaterial({ map: makeBillboardTexture('← СРЕЗКА', '#064e3b', '#047857'), side: T.DoubleSide }),
+        new T.MeshBasicMaterial({ map: makeBillboardTexture(z.side < 0 ? '← СРЕЗКА' : 'СРЕЗКА →', '#064e3b', '#047857'), side: T.DoubleSide }),
       );
       sign.position.copy(frame.pos).addScaledVector(frame.right, z.side * (hw + 1.5)).addScaledVector(frame.up, 2.8);
       sign.quaternion.setFromRotationMatrix(spline.frameMatrix(meter));
@@ -757,7 +793,7 @@ export function buildWorld(scene, spline, renderer = null) {
     root.add(deck);
 
     // Cross-street asphalt branches + zebra crosswalks at start & end of each open plaza!
-    if (track.id === 'cityhill' || track.id === 'neon') {
+    if (variant === 'cityhill' || variant === 'neon') {
       for (const sCross of [z.start + 6, z.end - 6]) {
         const fr = spline.sample(sCross);
         const cg = new T.Group();
@@ -816,7 +852,7 @@ export function buildWorld(scene, spline, renderer = null) {
     });
 
     // Cozy sidewalk cafe parasols along the plaza outer edge (with colliders!)
-    if (track.id === 'cityhill') {
+    if (variant === 'cityhill') {
       for (let k = 0; k < 3; k++) {
         const ps = z.start + 26 + k * 34;
         const px = z.side * (edgeX + z.extraW - 3.6);
@@ -857,23 +893,23 @@ export function buildWorld(scene, spline, renderer = null) {
 
   // 3. NANO BANANA TEXTURED SWEEPING TERRAIN & TURQUOISE OCEAN BAY
   let terrainTex;
-  if (track.id === 'canyon') {
+  if (variant === 'canyon') {
     terrainTex = loadAssetTexture('./assets/canyon-rock.jpg', 5, 110, false, maxAniso);
-  } else if (track.id === 'neon') {
+  } else if (variant === 'neon') {
     terrainTex = makeNeonGridTexture();
   } else {
     terrainTex = loadAssetTexture('./assets/grass-terrain.jpg', 8, 175, false, maxAniso);
   }
   const terrainMat = new T.MeshStandardMaterial({
     map: terrainTex,
-    color: track.id === 'alpine' ? '#e7f7e4' : '#ffffff',
+    color: track.portal?.groundColor ?? (variant === 'alpine' ? '#e7f7e4' : '#ffffff'),
     roughness: 0.88,
     metalness: 0.02,
     envMapIntensity: 0.14,
   });
 
   let oceanTex = null;
-  if (track.id === 'cityhill') {
+  if (variant === 'cityhill') {
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, -1, edgeX, 110, -0.3, 18, 5, rand, openZones), terrainMat));
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, 1, edgeX, 65, -0.3, -12, 4, rand, openZones), terrainMat));
 
@@ -914,10 +950,10 @@ export function buildWorld(scene, spline, renderer = null) {
         root.add(tower);
       }
     }
-  } else if (track.id === 'alpine') {
+  } else if (variant === 'alpine') {
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, -1, edgeX, 115, -0.3, 30, 8, rand, openZones), terrainMat));
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, 1, edgeX, 115, -0.3, -16, 6, rand, openZones), terrainMat));
-  } else if (track.id === 'canyon') {
+  } else if (variant === 'canyon') {
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, -1, edgeX, 110, -0.4, 28, 10, rand, openZones), terrainMat));
     root.add(new T.Mesh(buildTexturedTerrainStrip(spline, 1, edgeX, 110, -0.4, 24, 9, rand, openZones), terrainMat));
   } else {
@@ -987,7 +1023,7 @@ export function buildWorld(scene, spline, renderer = null) {
 
   const pierMat = new T.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.7 });
   const pylonMat = new T.MeshStandardMaterial({ color: '#ef4444', roughness: 0.42 });
-  for (const br of spline.bridges) {
+  for (const br of (track.portal ? [] : spline.bridges)) {
     for (let s = br.start; s <= br.end; s += 44) {
       const fr = spline.sample(s);
       const g = new T.Group();
@@ -1009,7 +1045,7 @@ export function buildWorld(scene, spline, renderer = null) {
   }
 
   // 6. REAL CC0 ARCHITECTURAL CITY BUILDINGS, TREES, PARKED CARS & BIOME SCENERY!
-  if (track.id === 'cityhill') {
+  if (variant === 'cityhill') {
     const cityBldgKeys = [
       'bldg_balcony_3f',
       'bldg_balcony_2f',
@@ -1156,7 +1192,7 @@ export function buildWorld(scene, spline, renderer = null) {
       boat.add(sl);
       root.add(boat);
     }
-  } else if (track.id === 'alpine') {
+  } else if (variant === 'alpine') {
     // Real Kenney CC0 detailed Alpine Pines rooted deeply into slopes!
     for (let s = 14; s < spline.length + 20; s += 14) {
       if (spline.isInTunnel(s) || spline.isOnBridge(s)) continue;
@@ -1216,7 +1252,7 @@ export function buildWorld(scene, spline, renderer = null) {
       root.add(ch);
       addCollider(ch.position, bYaw, sz.x * 0.48, sz.z * 0.48, 'building');
     }
-  } else if (track.id === 'canyon') {
+  } else if (variant === 'canyon') {
     const rockTex = loadAssetTexture('./assets/canyon-rock.jpg', 2, 2, false, maxAniso);
     const spireGeo = new T.ConeGeometry(6.8, 28, 7);
     const spireMat = new T.MeshStandardMaterial({ map: rockTex, color: '#f5ccb0', roughness: 0.85, envMapIntensity: 0.15 });
@@ -1546,8 +1582,17 @@ export function buildWorld(scene, spline, renderer = null) {
     });
   }
 
+  const scenic = track.portal ? buildScenery(root, { track: track.portal, ramps: [] }, makeRng("landmarks:" + track.id), {
+    spline, edge: edgeX + 1,
+    clearance: (s, side) => {
+      const zone = openZones.find(z => z.side === side && s >= z.start - 10 && s <= z.end + 10);
+      return zone ? edgeX + zone.extraW + 2 : edgeX;
+    },
+  }) : null;
+
   return {
     root,
+    scenic,
     skyDome,
     sun,
     sunDir,

@@ -1172,5 +1172,24 @@ dialog::backdrop {
 }
 @media (prefers-reduced-motion: reduce) { .play-btn { animation: none; } }
 .menu-play-wrap { flex-direction: column; align-items: center; gap: 7px; }
-.other-tracks { color: #fff; background: #152940; border-radius: 999px; padding: 5px 13px; font-size: .79rem; font-weight: 750; text-decoration: none; }
-.other-tracks:hover, .other-tracks:focus-visible { background: #245070; text-decoration: underline; }
+
+/* One championship and one horizontally scrollable course selector. */
+.menu-bottom { gap: 7px; }
+.course-summary { font-size: clamp(.74rem,1.5vw,.96rem); font-weight: 850; color:#fff; text-align:center;
+  text-shadow: 0 2px 6px #000; padding: 3px 14px; border-radius: 999px; background:#142138cf;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:100%; }
+.course-picker { width:100%; display:grid; grid-template-columns: 39px minmax(0,1fr) 39px; gap:5px; align-items:center; }
+.course-arrow { border-radius: 14px; border: 1px solid #fff9; background:#173653ee; color:#fff; min-height:44px;
+  font:900 1.65rem/1 system-ui; }
+.course-picker .track-strip { position:relative; display:flex; gap:7px; width:100%; overflow-x:auto; scrollbar-width:thin;
+  scroll-snap-type:x proximity; padding:4px 2px 7px; touch-action:pan-x; }
+.course-picker .track-card { flex:0 0 calc((100% - 21px) / 4); min-width:106px;
+  scroll-snap-align:center; min-height:66px; padding:5px 6px; border-radius:14px; gap:1px; }
+.course-picker .track-card strong { font-size:.8rem; }
+.course-picker .track-emoji { font-size:1.35rem; }
+.course-arrow:focus-visible, .track-card:focus-visible, .ride-mode button:focus-visible { outline:3px solid #facc15; outline-offset:1px; }
+.ride-mode { display:flex; gap:4px; background:#10233bde; padding:4px; border:1px solid #fff6; border-radius:999px; }
+.ride-mode button { background:transparent; color:#e4edf8; border:0; border-radius:999px; padding:6px 12px; font-size:.77rem; font-weight:850; }
+.ride-mode [aria-pressed=true] { background:#e5fff5; color:#103e36; }
+@media (max-width:570px) { .course-picker { grid-template-columns: 34px minmax(0,1fr) 34px; } .course-picker .track-card { flex-basis:calc((100% - 14px)/3); } }
+@media (max-height:520px) { .course-summary { display:none; } .course-picker .track-card { min-height:51px; } .menu-play-wrap .play-btn { min-height:43px; } }

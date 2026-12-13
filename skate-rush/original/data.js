@@ -1,6 +1,8 @@
+import { expandedCourses } from './courses.js?v=unified-1';
+
 export const STORE_KEY = 'turbo_skate_rush_v2';
 
-export const TRACKS = [
+const ORIGINAL_TRACKS = [
   {
     id: 'cityhill',
     name: 'Солнечный спуск',
@@ -158,6 +160,8 @@ export const TRACKS = [
     },
   },
 ];
+
+export const TRACKS = Object.freeze([...ORIGINAL_TRACKS, ...expandedCourses(ORIGINAL_TRACKS)]);
 
 export const BOARDS = [
   {
@@ -396,9 +400,8 @@ export function defaultProfile() {
 export function loadProfile() {
   const base = defaultProfile();
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (!raw || typeof raw !== 'object') return base;
-    return {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null') || {};
+    const merged = {
       ...base,
       ...raw,
       upgrades: { ...base.upgrades, ...(raw.upgrades || {}) },
@@ -407,6 +410,29 @@ export function loadProfile() {
       bestTimes: { ...(raw.bestTimes || {}) },
       medals: { ...(raw.medals || {}) },
     };
+    if (!TRACKS.some(t => t.id === merged.selectedTrack)) merged.selectedTrack = base.selectedTrack;
+    if (!merged.unifiedMigration) {
+      let legacy;
+      try { legacy = JSON.parse(localStorage.getItem('skate_rush_profile_v2') || 'null'); } catch {}
+      if (legacy && typeof legacy === 'object') {
+        if (typeof legacy.coins === 'number' && Number.isFinite(legacy.coins) && legacy.coins >= 0) {
+          merged.coins = Math.max(merged.coins, Math.floor(legacy.coins));
+        }
+        const known = new Set(BOARDS.map(b => b.id));
+        const boards = Array.isArray(legacy.ownedBoards) ? legacy.ownedBoards.filter(id => known.has(id)) : [];
+        merged.ownedBoards = [...new Set([...merged.ownedBoards, ...boards])];
+        for (const [current, former] of [['speed', 'speed'], ['nitro', 'turbo'], ['jump', 'tricks']]) {
+          const value = legacy.upgrades?.[former];
+          if (typeof value === 'number' && Number.isFinite(value)) {
+            merged.upgrades[current] = Math.max(merged.upgrades[current], Math.min(6, Math.floor(value)));
+          }
+        }
+        // Old scores stay in their original key; the new racing physics use new records.
+      }
+      merged.unifiedMigration = true;
+      saveProfile(merged);
+    }
+    return merged;
   } catch {
     return base;
   }

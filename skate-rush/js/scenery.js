@@ -1,4 +1,4 @@
-import * as T from '../vendor/three/three.module.min.js?v=40ce2712';
+import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 
 import { ROAD_HALF_WIDTH, SIDEWALK_WIDTH, roadCenterX, roadTangentX, groundHeightAt,
   hasGuardrailAt, getShortcutOffsetAt } from './rules.js?v=dbfe8211';
@@ -6,14 +6,14 @@ import { ROAD_HALF_WIDTH, SIDEWALK_WIDTH, roadCenterX, roadTangentX, groundHeigh
 const TAU = Math.PI * 2;
 
 // A closed ridgeline follows the camera. Nearer slopes and buildings move in parallax.
-export function addHorizon(sky, track, random) {
+export function addHorizon(sky, track, random, radiusScale = 1) {
   const { biome: id } = track;
   const snowy = id === 'alpine' || id === 'aurora' || id === 'sakura';
   const base = new T.Color(track.mountainColor);
   const haze = new T.Color(track.fogColor);
   for (let layer = 0; layer < 2; layer++) {
     const positions = [], colors = [], indices = [];
-    const radius = 1100 - layer * 185;
+    const radius = (1100 - layer * 185) * radiusScale;
     const count = 192;
     const noise = Array.from({ length: count }, () => random());
     for (let i = 0; i <= count; i++) {
@@ -84,12 +84,12 @@ function makeDrift(root, petals, rand) {
 }
 
 // Collect static detail by road section, shape and shading. One draw call per batch.
-export function buildScenery(root, layout, rand) {
+export function buildScenery(root, layout, rand, course = null) {
   const { track } = layout;
   const { biome: id, index, length, bridges = [] } = track;
-  const edge = ROAD_HALF_WIDTH + SIDEWALK_WIDTH;
+  const edge = course?.edge ?? (ROAD_HALF_WIDTH + SIDEWALK_WIDTH);
   const onBridge = s => bridges.some(start => s >= start && s <= start + 176);
-  const yaw = s => -Math.atan(roadTangentX(s, index));
+  const yaw = s => course ? -course.spline.sample(s).yaw : -Math.atan(roadTangentX(s, index));
   const guard = track.isNight ? '#345976' : '#f8ead4';
   const shapes = {
     block: new T.BoxGeometry(),
@@ -105,9 +105,16 @@ export function buildScenery(root, layout, rand) {
   const matrix = new T.Matrix4(), frame = new T.Matrix4(), local = new T.Object3D();
   let section;
   function place(s, sideOffset = 0, height = 0, acrossRoad = false) {
-    const x = roadCenterX(s, index) + sideOffset;
-    const pos = new T.Vector3(x, groundHeightAt(x, s, index) + height, -s);
-    frame.makeRotationY(acrossRoad ? 0 : yaw(s));
+    let pos;
+    if (course) {
+      const row = course.spline.sample(s);
+      pos = row.pos.clone().addScaledVector(row.right, sideOffset).addScaledVector(row.up, height);
+      frame.copy(course.spline.frameMatrix(s));
+    } else {
+      const x = roadCenterX(s, index) + sideOffset;
+      pos = new T.Vector3(x, groundHeightAt(x, s, index) + height, -s);
+      frame.makeRotationY(acrossRoad ? 0 : yaw(s));
+    }
     frame.setPosition(pos);
     section = Math.floor(s/300);
     return pos;
@@ -124,6 +131,7 @@ export function buildScenery(root, layout, rand) {
   }
   // Leave the dirt shortcuts and launch ramps clear for off-road riders.
   function clearOffset(s, side, offset) {
+    if (course) return side * Math.max(offset, course.clearance(s, side) + 6);
     const trail = getShortcutOffsetAt(s, index);
     if (trail !== null && Math.sign(trail) === side) offset = Math.max(offset, Math.abs(trail) + 7);
     for (const ramp of layout.ramps) {
@@ -328,7 +336,7 @@ export function buildScenery(root, layout, rand) {
   // Reflectors mark the guardrail gaps.
   for(let s=4;s<length;s+=8){
     for(const side of [-1,1]){
-      if (!hasGuardrailAt(s, side, index)) continue;
+      if (course ? course.clearance(s, side) > edge : !hasGuardrailAt(s, side, index)) continue;
       place(s,side*edge,0,true);
       part('block',guard,0,.54,0,.22,1.28,.27);
       part('block',side<0?track.accentHex:'#ffde88',0,1.08,.16,.29,.26,.08,0,true);
@@ -341,8 +349,8 @@ export function buildScenery(root, layout, rand) {
     for(const [i,p] of parts.entries()){mesh.setMatrixAt(i,p.matrix);mesh.setColorAt(i,p.color);}
     mesh.castShadow=!lit && shape!=='crown';mesh.receiveShadow=!lit;root.add(mesh);chunks.push({mesh,section});
   }
-  return (s,dt,camera)=>{
-    if (drift) drift(camera,dt,true);
+  return (s,dt,camera,lowMotion=false)=>{
+    if (drift) drift(camera,dt,!lowMotion);
     for(const {mesh,section} of chunks)mesh.visible=section*300<s+510 && (section+1)*300>s-85;
     for(const {fan,s:at,slow} of rotors){
       fan.parent.visible=at>s-75 && at<s+500;
