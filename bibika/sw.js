@@ -1,4 +1,4 @@
-const CACHE = "bibika-v37-world-pass";
+const CACHE = "bibika-v38-alpine-cascade";
 const ownsCache = (key) => /^bibika-v\d+(?:-|$)/.test(key);
 const FILES = [
   "./",
@@ -14,11 +14,12 @@ const FILES = [
   "./js/powers.js",
   "./js/3d/blasts.js?v=quality-1",
   "./js/juice.js",
-  "./js/3d/boot.js?v=quality-1",
+  "./js/3d/boot.js?v=alpine-1",
   "./js/3d/gfx.js",
-  "./js/3d/scenery.js?v=quality-1",
+  "./js/3d/cascade.js?v=alpine-1",
+  "./js/3d/scenery.js?v=alpine-1",
   "./js/3d/vehicles.js?v=quality-1",
-  "./js/3d/view.js?v=quality-1",
+  "./js/3d/view.js?v=alpine-1",
   "./vendor/three/BufferGeometryUtils.js",
   "./vendor/three/GLTFLoader.js",
   "./vendor/three/RoomEnvironment.js",

@@ -1,5 +1,5 @@
-import { DriveView } from "./view.js?v=quality-1";
-import { prepareFacades } from "./scenery.js?v=quality-1";
+import { DriveView } from "./view.js?v=alpine-1";
+import { prepareFacades } from "./scenery.js?v=alpine-1";
 import { prepareConcept } from "./vehicles.js?v=quality-1";
 // Игра (js/game.js) уже загружена обычным скриптом: гараж виден сразу, а 3D догоняет.
 function progress(event) {

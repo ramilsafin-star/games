@@ -38,7 +38,7 @@ import {
   TILE,
   LOOP_RADIUS,
   UNITS_PER_METRE,
-} from "./scenery.js?v=quality-1";
+} from "./scenery.js?v=alpine-1";
 import { Blasts } from "./blasts.js?v=quality-1";
 
 const TOOL_CAMERA_OFFSET = { whistle: 4.5, harvest: 6, scoop: 4.8, water: 3.3 };

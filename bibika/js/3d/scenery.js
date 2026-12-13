@@ -1,5 +1,6 @@
 import * as T from "../../vendor/three/three.module.min.js";
 import { mergeGeometries } from "../../vendor/three/BufferGeometryUtils.js";
+import { makeCascade } from "./cascade.js?v=alpine-1";
 
 export const UNITS_PER_METRE = 22,
   TILE = 64;
@@ -1509,6 +1510,33 @@ function ferrisWheel(b, extras, x, z) {
   extras.userData.wheel = rotor;
   extras.add(rotor);
 }
+function roadsideFalls(b, extras, x, z) {
+  // A low moss-covered shelf on each side frames the broken granite face.
+  for (let k = 0; k < 9; k++) {
+    const side = k % 2 === 0 ? -1 : 1, row = Math.floor(k / 2);
+    const rockX = x + side * (1.7 + .28 * row) + .25 * Math.sin(k * 3);
+    const wy = 1.6 + row * 1.65, wz = z - .36 * row + Math.sin(k * 5) * .31;
+    b.part(assetRock, material(["#778483", "#899491", "#a4aaa0"][k % 3]),
+      rockX, wy, wz, 3.75 - row * .29, 2.45, 3.38 - row * .23, .12, k * .42, side * .11);
+    if (k % 3 !== 2)
+      b.ell(rockX + side * .63, wy + 1.35, wz + .65, 1.44, .42, .94, row % 2 ? "#5d9849" : "#71a55a");
+  }
+  b.part(assetRock, material("#8e9e96"), x, 8.6, z - .99, 5.1, 2.62, 3.3, .04, 1.4, .08);
+  b.ell(x -.25, 10.24, z - .88, 2.34, .27, 1.86, "#73a85f");
+  for (let k = 0; k < 10; k++) {
+    const theta = .53 * k - .45;
+    const xx = x + Math.cos(theta) * (6.6 + (k % 2) * .54);
+    const zz = z + 4.8 + Math.sin(theta) * (5.0 + (k % 3) * .16);
+    b.part(assetRock, material(k % 2 ? "#95a49a" : "#788e83"),
+      xx, .38, zz, .8 + (k % 3) * .12, .65, .71, .16, k * .72, .18);
+    if (k % 2) b.ell(xx, .71, zz, .54, .24, .45, "#70a054");
+  }
+  const fall = makeCascade();
+  fall.group.position.set(x, b.lift, z);
+  fall.group.rotation.y = Math.PI * .16;
+  extras.userData.cascade = fall;
+  extras.add(fall.group);
+}
 function decor(b, wi, j, side, center, z, rng) {
   const far = center + side * (24 + rng() * 34),
     pick = rng();
@@ -1627,6 +1655,7 @@ function tile(index, originWorld) {
     hilly = !zone;
   if (zone?.kind === "bridge") bridge(b, index, zone, wi, rng);
   const extras = new T.Group();
+  const alpineFalls = !bare && index >= 0 && (wi === 0 || wi === 1) && index % 12 === 0;
   if (zone?.kind === "bridge") extras.add(waterStrip(start, wi));
   else extras.add(hillGround(start, wi));
   if (zone?.kind === "tunnel") tunnel(extras, b, index, zone, wi);
@@ -1640,6 +1669,12 @@ function tile(index, originWorld) {
     for (const side of [-1, 1]) {
       const x = center + side * (13 + rng() * 3);
       decor(b, wi, j, side, center, z, rng);
+      if (alpineFalls && side === -1 && j >= 2) {
+        // Leave an opening in the village frontage so the water is actually
+        // visible from the play camera. Low flowers keep the verge continuous.
+        vergeGarden(b, start, z, side, random(index * 127 + j * 51 + side));
+        continue;
+      }
       if (wi === 0) {
         if (!hasIntersection(index)) {
           vergeGarden(b, start, z, side, random(index * 127 + j * 51 + side));
@@ -1737,6 +1772,10 @@ function tile(index, originWorld) {
     for (let row = 0; row < 6; row++)
       b.box(x + 7 + row * 1.0, 0.09, z, 0.4, 0.16, 42, "#987144");
   }
+  if (alpineFalls) {
+    b.lift = rise(start + 54) + .08;
+    roadsideFalls(b, extras, bend(start + 54) - 19, -54);
+  }
   if (!bare && (wi === 0 || wi === 1) && ((index % 12) + 12) % 12 === 0) {
     b.lift = rise(start + 44);
     ferrisWheel(b, extras, bend(start + 44) + 14.6, -44);
@@ -1767,6 +1806,7 @@ function tile(index, originWorld) {
   if ((!bare || zone?.kind === "loop") && [1, 2, 3].includes(wi))
     group.add(terrain(start, wi));
   group.userData.wheel = extras.userData.wheel;
+  group.userData.cascade = extras.userData.cascade;
   group.userData.signals = extras.children.filter((n) => n.userData.signalColor);
   while (extras.children.length) group.add(extras.children[0]);
   group.position.z = -start;
@@ -2012,6 +2052,8 @@ export class Scenery {
       }
       const group = this.tiles.get(i);
       group.position.set(-rx, -here, d - i * TILE);
+      const cascade = group.userData.cascade;
+      if (cascade) cascade.update(performance.now() * .001, !this.still.matches);
       const wheel = group.userData.wheel;
       if (wheel) {
         wheel.rotation.z = performance.now() * 0.00015;
