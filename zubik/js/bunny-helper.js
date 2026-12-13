@@ -1,5 +1,31 @@
 import * as T from "../vendor/three/three.module.min.js?v=f7fda9ed";
 
+// A curved plush ear, including the satin lining, follows a single centerline.
+function lopEar(side) {
+  const q = side < 0 ?
+    [[0,-.055,0],[.035,.13,.021],[.160,.229,.046],[.296,.151,.072],[.352,-.082,.091]] :
+    [[0,-.04,0],[.059,.150,-.017],[.162,.333,.002],[.287,.300,.055],[.374,.116,.111]];
+  const path = new T.CatmullRomCurve3(q.map(([x,y,z]) => new T.Vector3(side*x,y,z)));
+  function piece(inner) {
+    const geo = new T.SphereGeometry(1,24,24), attr = geo.attributes.position;
+    for (let i=0; i<attr.count; i++) {
+      const along = (attr.getY(i)+1)*.5;
+      const t = inner ? .17 + along*.73 : along;
+      const at = path.getPoint(t), axis = path.getTangent(t);
+      const across = new T.Vector3(axis.y,-axis.x,0).normalize();
+      const f = attr.getX(i)*(inner ? .083 : .115);
+      at.addScaledVector(across,f);
+      at.z += attr.getZ(i)*(inner ? .024 : .078) + (inner ? .058+.011*Math.sin(Math.PI*along) : 0);
+      attr.setXYZ(i,at.x,at.y,at.z);
+    }
+    attr.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }
+  return [piece(false),piece(true)];
+}
+
 // A plush clinic mascot outside the treatment and photo areas.
 export function makeBunnyHelper(scene) {
   const root=new T.Group();scene.add(root);
@@ -43,9 +69,11 @@ export function makeBunnyHelper(scene) {
   const ears=[], eyes=[];
   for(const s of [-1,1]){
     const ear=new T.Group();ear.position.set(s*.209,.320,-.055);head.add(ear);
-    p(ear,fur,s*.060,.235,0,.119,.324,.117);
-    p(ear,pink,s*.061,.251,.069,.070,.253,.057);
-    p(ear,muzzle,s*.10,.467,-.01,.082,.084,.085);
+    const [shell, lining] = lopEar(s);
+    const outer = new T.Mesh(shell,fur), inner = new T.Mesh(lining,pink);
+    outer.name = "Curved plush ear";
+    inner.name = "Ear lining";
+    ear.add(outer,inner);
     ears.push(ear);
     const eye=new T.Group();eye.position.set(s*.126,.126,.238);head.add(eye);
     p(eye,cream,0,0,0,.095,.102,.048);
@@ -53,6 +81,9 @@ export function makeBunnyHelper(scene) {
     p(eye,dark,-s*.005,-.011,.062,.032,.044,.010);
     p(eye,cream,-.019,.025,.071,.016,.017,.007);
     eyes.push(eye);
+    const browCurve = new T.QuadraticBezierCurve3(
+      new T.Vector3(s*.056,.242,.216), new T.Vector3(s*.125,.288,.179), new T.Vector3(s*.205,.231,.188));
+    head.add(new T.Mesh(new T.TubeGeometry(browCurve,12,.013,6,false),amber));
     p(head,pink,s*.244,-.073,.203,.075,.046,.026);
     p(head,muzzle,s*.075,-.087,.252,.129,.100,.080);
   }
@@ -124,7 +155,8 @@ export function makeBunnyHelper(scene) {
       root.quaternion.copy(camera.quaternion);
       head.rotation.z=motion?Math.sin(t*1.6)*.080:0;
       for(let i=0;i<2;i++){
-        ears[i].rotation.z=(i===0? .28 : -.24)+(motion?Math.sin(t*2.9+i)*.078:0);
+        ears[i].rotation.z=(i===0 ? .09 : -.075)+(motion?Math.sin(t*2.9+i)*.083:0);
+        ears[i].rotation.x=motion ? Math.sin(t*2.1+i*.7)*.09 : 0;
         eyes[i].scale.y=motion&&(t+1.4)%4.8<.115?.19:1;
       }
       const hello=T.MathUtils.clamp((tickle-.05)*.89,0,1);

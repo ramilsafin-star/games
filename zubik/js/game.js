@@ -1,5 +1,5 @@
 // «Зубик»: ход приёма, инструменты, подсказки, голос, галерея улыбок. Всё 3D — в mouth.js.
-import { Clinic, decorations, braceKinds } from "./mouth.js?v=clinic-mascot-2";
+import { Clinic, decorations, braceKinds } from "./mouth.js?v=plush-ears-1";
 import { tools as TOOL_ART, gems, ui } from "./icons.js?v=f7fda9ed";
 
 import { patients, portraitUrl } from "./patients.js?v=f7fda9ed";

@@ -1,5 +1,5 @@
 import * as T from "../vendor/three/three.module.min.js?v=f7fda9ed";
-import { makeBunnyHelper } from "./bunny-helper.js?v=clinic-mascot-2";
+import { makeBunnyHelper } from "./bunny-helper.js?v=plush-ears-1";
 import "./gfx.js?v=f7fda9ed";
 import { RoundedBoxGeometry } from "../vendor/three/RoundedBoxGeometry.js?v=f7fda9ed";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=f7fda9ed";
