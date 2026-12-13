@@ -37,7 +37,7 @@ import {
   createPowerupMesh,
   createRampMesh,
   createAvalancheWall,
-} from './models.js?v=quality-1';
+} from './models.js?v=quality-2';
 import { createStageBoss } from './bosses.js';
 import { createParticleSystem } from './particles.js';
 import { createAudio } from './audio.js';
@@ -110,6 +110,7 @@ const btnResultTitle = document.getElementById('btn-result-title');
 const noGlEl = document.getElementById('nogl');
 
 const audio = createAudio();
+const gateMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // --- WebGL Renderer & Scene Bootstrap ---
 let renderer;
@@ -318,9 +319,10 @@ function buildTerrain(stageIdx, stageLength) {
 
   const pos = valleyGeo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
+  // Preserve the plane winding: the sunlit snow faces up and the road texture is visible.
   for (let i = 0; i < pos.count; i++) {
     const localX = pos.getX(i);
-    const z = zStart - (pos.getZ(i) + totalLen * 0.5);
+    const z = zEnd + pos.getZ(i) + totalLen * 0.5;
     const cx = trackCenterX(z, stageIdx);
     const worldX = cx + localX;
     const y = groundHeightAt(worldX, z, stageIdx);
@@ -358,7 +360,7 @@ function buildTerrain(stageIdx, stageLength) {
   const tPos = trackGeo.attributes.position;
   for (let i = 0; i < tPos.count; i++) {
     const localX = tPos.getX(i);
-    const z = zStart - (tPos.getZ(i) + totalLen * 0.5);
+    const z = zEnd + tPos.getZ(i) + totalLen * 0.5;
     const cx = trackCenterX(z, stageIdx);
     const worldX = cx + localX;
     const y = groundHeightAt(worldX, z, stageIdx) + 0.03;
@@ -403,6 +405,7 @@ function applyStageTheme(stage) {
  */
 function buildStage(stageIdx) {
   if (stageGroup) {
+    for (const gate of gateMeshes) gate.iceLight.shell.material.dispose();
     scene.remove(stageGroup);
     stageGroup.traverse((child) => {
       if (child.isMesh && child.geometry) child.geometry.dispose();
@@ -994,6 +997,13 @@ function stepSimulation(rawDt) {
   const dt = Math.min(rawDt, 0.05);
   sim.time += dt;
 
+  if (gameState === 'playing' || gameState === 'title') {
+    for (const gate of gateMeshes) {
+      const ahead = sim.z - gate.data.z;
+      if (ahead > -60 && ahead < 145) gate.iceLight.update(sim.time, !gateMotion.matches);
+    }
+  }
+
   // Scroll glowing boost chevrons forward down the track
   tex.boostPadMap.offset.y = (sim.time * 1.8) % 1;
 
@@ -1340,6 +1350,7 @@ function stepSimulation(rawDt) {
           }
         });
         gm.curtain.visible = false;
+        gm.iceLight.trigger(sim.time);
 
         const res = applyGateEffect(sim.mass, g, sim.shieldActive);
         sim.mass = res.mass;

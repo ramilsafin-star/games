@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
+import { makeGateLight } from './gate-light.js?v=quality-2';
 import { TRACK_HALF_WIDTH, trackCenterX, groundHeightAt } from './rules.js';
 
 function createOrganicSnowSphere(radius, segW = 32, segH = 24, roughnessAmp = 0.03) {
@@ -444,16 +445,8 @@ export function createGateMesh(gate, tex, isSoftwareGl) {
   outerArch.castShadow = !isSoftwareGl;
   group.add(outerArch);
 
-  // Soft additive outer glow aura tube (makes arches radiate electric cyan even without bloom pass!)
-  const auraGeo = new THREE.TubeGeometry(curve, 36, tubeR * 1.48, 10, false);
-  const auraMat = new THREE.MeshBasicMaterial({
-    color: isPositive ? 0x00ccff : 0xff3055,
-    transparent: true,
-    opacity: 0.26,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  group.add(new THREE.Mesh(auraGeo, auraMat));
+  const iceLight = makeGateLight(curve, tubeR, isPositive);
+  group.add(iceLight.shell);
 
   // Inner bright cyan-white specular core
   const coreGeo = new THREE.TubeGeometry(curve, 36, tubeR * 0.42, 8, false);
@@ -526,7 +519,7 @@ export function createGateMesh(gate, tex, isSoftwareGl) {
   pool.renderOrder = 1;
   group.add(pool);
 
-  return { group, curtain, sign, outerMat, coreArch, pool };
+  return { group, curtain, sign, outerMat, coreArch, pool, iceLight };
 }
 
 /**
