@@ -357,7 +357,47 @@ function buildCheckeredCloth(parent) {
   };
 }
 
-function buildTerminal(g, tile, theme) {
+function finishBoard(gate, carCount) {
+  const parent = new T.Group();
+  parent.name = 'Convoy arrival board';
+  parent.position.set(0, 1.77, -0.45);
+  gate.add(parent);
+  const span = 0.35 * carCount + 0.18;
+  addBox(parent, 0, 0, 0, span, 0.25, 0.33, paintMat('#e8ac48'), 0.055).castShadow = true;
+  const points = [];
+  for (const sign of [-1, 1]) {
+    addBox(parent, 0, 0, sign * 0.169, span - 0.10, 0.17, 0.034, '#37525b', 0.024);
+    for (let i = 0; i < carCount; i++) {
+      const x = (i - (carCount - 1) / 2) * 0.35;
+      const cap = new T.MeshStandardMaterial({ color: '#607685', emissive: '#000000', emissiveIntensity: 0, roughness: 0.33 });
+      const lamp = addSphere(parent, x, 0, sign * 0.192, 0.064, 0.061, 0.032, cap);
+      lamp.name = 'Finish arrival light';
+      lamp.userData.ownMaterial = true;
+      points.push({ lamp, i });
+    }
+  }
+  const empty = new T.Color('#667a84'), ready = new T.Color('#84cacf'), full = new T.Color('#b6ff78');
+  const cool = new T.Color('#267179'), green = new T.Color('#3cff70');
+  let readyState, arrivedState = 0, changed = -10;
+  return {
+    parent,
+    points,
+    arrive(n, t) { arrivedState = n; changed = t; },
+    ready(on) { readyState = on; },
+    update(t, reduced) {
+      const pulse = reduced ? 0 : Math.max(0, 1 - (t - changed) * 2.85);
+      for (const { lamp, i } of points) {
+        const filled = i < arrivedState, just = i === arrivedState - 1 ? pulse : 0;
+        lamp.material.color.copy(filled ? full : readyState ? ready : empty);
+        lamp.material.emissive.copy(filled ? green : cool);
+        lamp.material.emissiveIntensity = filled ? 0.64 + just * 0.66 : readyState ? 0.16 : 0;
+        lamp.scale.z = 0.032 * (1 + 0.12 * just);
+      }
+    },
+  };
+}
+
+function buildTerminal(g, tile, theme, carCount) {
   const side = tile.sides[0];
   const finish = tile.kind === 'finish';
   const gate = new T.Group();
@@ -430,8 +470,9 @@ function buildTerminal(g, tile, theme) {
   checkerStrip(gate, 0, 1.54, -0.31, 2.1, 0.26, 0.025);
   checkerStrip(gate, 0, 1.54, -0.59, 2.1, 0.26, 0.025);
 
+  const arrivalBoard = finishBoard(gate, carCount);
   // Spinning golden trophy gem on top of finish arch
-  const trophy = addBox(gate, 0, 1.88, -0.45, 0.24, 0.24, 0.24, glowMat('#ffe247', '#ffb703', 1.2), 0.04);
+  const trophy = addBox(gate, 0, 2.05, -0.45, 0.24, 0.24, 0.24, glowMat('#ffe247', '#ffb703', 1.2), 0.04);
   trophy.rotation.set(Math.PI / 4, Math.PI / 4, 0);
 
   // Cute trophy / flag pole behind finish line
@@ -461,7 +502,7 @@ function buildTerminal(g, tile, theme) {
   }
   gate.add(barrierPivot);
 
-  return { kind: 'finish', gate, animateFlag, barrierPivot, trophy };
+  return { kind: 'finish', gate, animateFlag, barrierPivot, trophy, arrivalBoard };
 }
 
 export class TrafficScene {
@@ -578,7 +619,7 @@ export class TrafficScene {
 
       let term = null;
       if (tile.kind !== 'road') {
-        term = buildTerminal(base, tile, theme);
+        term = buildTerminal(base, tile, theme, level.cars);
         this.terminals.push(term);
       }
 
@@ -671,6 +712,7 @@ export class TrafficScene {
       }
     }
     for (const term of this.terminals || []) {
+      if (term.kind === 'finish') term.arrivalBoard.ready(complete);
       if (term.kind === 'start') {
         const colors = complete
           ? [stdMat('#274745'), stdMat('#274745'), glowMat('#6eff8a', '#1ef052', 1.8)]
@@ -955,6 +997,7 @@ export class TrafficScene {
 
     for (const term of this.terminals || []) {
       if (term.kind === 'finish') {
+        term.arrivalBoard.update(tSec, reduced);
         term.animateFlag(tSec, reduced);
         if (term.trophy && !reduced) {
           term.trophy.rotation.y = tSec * 2.2;
@@ -1045,6 +1088,7 @@ export class TrafficScene {
         if (travel >= length) {
           car.visible = false;
           this.ride.arrive(++this.ride.arrived);
+          this.terminals.find(term => term.kind === 'finish')?.arrivalBoard.arrive(this.ride.arrived, tSec);
           if (this.ride.arrived === 1 || this.ride.arrived === this.cars.length) {
             const endTile = this.level.tiles.at(-1);
             const [fx, fz] = this.position(endTile);
