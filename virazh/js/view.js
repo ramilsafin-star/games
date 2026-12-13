@@ -3,8 +3,10 @@ import * as T from "../vendor/three/three.module.min.js?v=f774c88c";
 import { clamp, damp, lerp, seeded, smooth, wrapAngle } from "./kit.js?v=f774c88c";
 import { trackPoint } from "./tracks.js?v=f774c88c";
 import { LIVERIES, PHYS } from "./rules.js?v=f774c88c";
-import { PROPS, canvasTexture, fuse, makeCar, makePodiumBlock } from "./models.js?v=f774c88c";
-import { Pool, Streaks } from "./fx.js?v=f774c88c";
+import { PROPS, canvasTexture, fuse, makeCar, makePodiumBlock } from "./models.js?v=f774c88c-cover2";
+import { Pool, Streaks } from "./fx.js?v=f774c88c-cover2";
+import { makeRoadGlint } from "./road-glints.js?v=cover1";
+import { buildToyPark } from "./park.js?v=quality-1";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=f774c88c";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=f774c88c";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=f774c88c";
@@ -40,11 +42,11 @@ const FINAL = {
     }
     void main() {
       vec3 col = fxaa(vUv);
-      vec2 c = vUv - vec2(0.5, 0.56);
+      vec2 c = vUv - vec2(0.5, 0.49);
       if (blur > 0.001) {
         vec3 acc = col;
-        for (int i = 1; i <= 5; i++) acc += texture2D(tDiffuse, vUv - c * blur * 0.035 * float(i)).rgb;
-        col = mix(col, acc / 6.0, smoothstep(0.08, 0.5, length(c)));
+        for (int i = 1; i <= 5; i++) acc += texture2D(tDiffuse, vUv - c * blur * 0.025 * float(i)).rgb;
+        col = mix(col, acc / 6.0, smoothstep(0.22, 0.69, length(c)));
       }
       col *= 1.0 - smoothstep(0.18, 0.75, dot(c, c)) * vig;
       gl_FragColor = vec4(col, 1.0);
@@ -60,10 +62,10 @@ const mix = (a, b, k) => hex(new T.Color(a).lerp(new T.Color(b), k));
 // Оформление трасс. sky — зенит, середина, горизонт; fog — цвет, начало, конец; sun — цвет, сила, направление
 const THEMES = {
   sea: {
-    sky: ["#1b78dc", "#63bbfa", "#d6f2ff"], fog: ["#cbeaff", 260, 1500],
-    sun: ["#fff3d2", 2.5, [0.45, 0.8, 0.4]], hemi: ["#e6f6ff", "#cdbd8c", 1.3],
-    asphalt: "#5b626d", mark: "#ffffff", curb: ["#ff4a4a", "#ffffff"], shoulder: ["#efdca4", "#e3cd8f"],
-    wall: ["#ffffff", "#2a86ff"], dust: "#ecdcae", cloud: "#ffffff",
+    sky: ["#0638a8", "#248de2", "#b4e8ff"], fog: ["#b4e7fc", 180, 1180],
+    sun: ["#fff4d6", 1.96, [0.55, 0.82, -0.5]], hemi: ["#e2edff", "#b69e68", 1.10],
+    asphalt: "#30304b", mark: "#ffece5", curb: ["#fa3045", "#ffefe5"], shoulder: ["#e88d31", "#d97f29"],
+    wall: ["#ff8222", "#ec421d"], dust: "#eee0bf", cloud: "#f5f9ff",
   },
   pine: {
     sky: ["#3587d6", "#96ccf5", "#ffeccc"], fog: ["#e3ecd6", 200, 1150],
@@ -160,6 +162,7 @@ export class View {
     this.glow = glowTexture();
     this.cars = [];
     this.camYaw = 0;
+    this.camSlide = 0;
     this.camY = 0;
     this.kick = 0;
     this.shake = 0;
@@ -288,14 +291,14 @@ export class View {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
     w.add(sun, sun.target);
-    this.bloom.strength = th.night ? 0.85 : 0.3;
-    this.bloom.threshold = th.night ? 0.55 : 0.88;
+    this.bloom.strength = th.night ? 0.58 : 0.19;
+    this.bloom.threshold = th.night ? 0.68 : 1.08;
 
     // небо
     const skyTex = canvasTexture(4, 256, (g) => {
       const grad = g.createLinearGradient(0, 0, 0, 256);
       grad.addColorStop(0, th.sky[0]);
-      grad.addColorStop(0.32, th.sky[1]);
+      grad.addColorStop(track.theme === "sea" ? 0.40 : 0.32, th.sky[1]);
       grad.addColorStop(0.5, th.sky[2]);
       grad.addColorStop(0.52, th.fog[0]);
       grad.addColorStop(1, th.fog[0]);
@@ -315,6 +318,10 @@ export class View {
     this.buildStart();
     this.buildItems();
     DECOR[track.theme](this);
+    if (track.theme === "sea") {
+      this.buildRacePark();
+      buildToyPark(this);
+    }
     this.buildClouds();
     // асфальт, обочины и земля принимают тени машин
     w.traverse((o) => {
@@ -331,10 +338,26 @@ export class View {
     }
 
     // частицы
-    this.smoke = new Pool(w, 240, new T.IcosahedronGeometry(0.5, 1), new T.MeshLambertMaterial({ transparent: true, opacity: 0.82, depthWrite: false }));
+    const powder = canvasTexture(96, 96, (g) => {
+      const r = seeded(487);
+      for (let i = 0; i < 15; i++) {
+        const a = i * Math.PI * 2 / 15, d = 3 + r() * 16;
+        const x = 48 + Math.cos(a) * d, y = 48 + Math.sin(a) * d, rad = 12 + r() * 14;
+        const glow = g.createRadialGradient(x, y, 0, x, y, rad);
+        glow.addColorStop(0, "rgba(255,255,255,.63)");
+        glow.addColorStop(0.45, "rgba(255,255,255,.28)");
+        glow.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = glow;
+        g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
+    });
+    this.smoke = new Pool(w, 200, new T.PlaneGeometry(1, 1),
+      new T.MeshBasicMaterial({ map: powder, transparent: true, opacity: 0.62, depthWrite: false }),
+      this.camera.quaternion);
+    this.smoke.mesh.renderOrder = 4;
     this.bits = new Pool(w, 260, new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ toneMapped: false }));
     this.confetti = new Pool(w, 340, new T.BoxGeometry(1, 0.08, 0.62), new T.MeshLambertMaterial({ side: T.DoubleSide }));
-    this.marks = new Pool(w, 380, new T.BoxGeometry(0.34, 0.02, 1), new T.MeshBasicMaterial({ color: "#16181f", transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    this.marks = new Pool(w, 380, new T.BoxGeometry(0.34, 0.02, 1), new T.MeshBasicMaterial({ color: "#121121", transparent: true, opacity: 0.56, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     this.acc = [];
     this.podiumGroup = null;
     if (this.thin) this.smoke.thin = this.bits.thin = this.thin;
@@ -342,32 +365,61 @@ export class View {
 
   buildRoad() {
     const tr = this.track, th = this.theme, w = this.world, H = tr.half, W = tr.wall, L = tr.length;
-    // асфальт: по краям сплошные линии, посередине прерывистая
-    const asphalt = canvasTexture(256, 256, (g) => {
+    const toy = tr.theme === "sea";
+    const asphalt = canvasTexture(toy ? 512 : 256, 256, (g, tw) => {
       g.fillStyle = th.asphalt;
-      g.fillRect(0, 0, 256, 256);
+      g.fillRect(0, 0, tw, 256);
       const r = seeded(7);
-      for (let k = 0; k < 900; k++) {
-        g.fillStyle = r() < 0.5 ? "rgba(255,255,255,.045)" : "rgba(0,0,0,.06)";
-        g.fillRect(r() * 256, r() * 256, 2 + r() * 3, 2 + r() * 5);
+      if (toy) {
+        const profile = g.createLinearGradient(0, 0, tw, 0);
+        [[0,"#202139"],[.11,"#525474"],[.23,"#343653"],[.34,"#535479"],
+          [.48,"#343650"],[.58,"#55547a"],[.75,"#33344d"],[.91,"#52557a"],[1,"#22233c"]]
+          .forEach(([v,c])=>profile.addColorStop(v,c));
+        g.fillStyle=profile;g.fillRect(0,0,tw,256);
+        for(let i=0;i<620;i++){
+          const x=r()*tw,y=r()*256,l=3+r()*29;
+          g.fillStyle=r()<.5?"rgba(193,195,244,.11)":"rgba(17,15,32,.16)";
+          g.fillRect(x,y,.9,l);
+          if(y+l>256)g.fillRect(x,y-256,.9,l);
+        }
+        // Cool edge sheen over the moulded plastic, kept below the painted stripes.
+        const edges=g.createLinearGradient(0,0,tw,0);
+        edges.addColorStop(0,"#c860535e");edges.addColorStop(.09,"#b7bfe626");
+        edges.addColorStop(.20,"#89bfff00");edges.addColorStop(.80,"#89bfff00");
+        edges.addColorStop(.93,"#c0c6ef44");edges.addColorStop(1,"#f0785d55");
+        g.fillStyle=edges;g.fillRect(0,0,tw,256);
+      } else {
+        for (let k = 0; k < 900; k++) {
+          g.fillStyle = r() < 0.5 ? "rgba(255,255,255,.045)" : "rgba(0,0,0,.06)";
+          g.fillRect(r() * tw, r() * 256, 2 + r() * 3, 2 + r() * 5);
+        }
       }
       g.fillStyle = th.mark;
-      g.fillRect(7, 0, 5, 256);
-      g.fillRect(244, 0, 5, 256);
-      g.globalAlpha = 0.9;
-      g.fillRect(125.5, 0, 5, 128);
+      g.fillRect(tw*.027, 0, tw*.009, 256);
+      g.fillRect(tw*.964, 0, tw*.009, 256);
+      g.globalAlpha = toy ? .47 : .9;
+      g.fillRect(tw*.495, 0, tw*.01, toy ? 94 : 128);
     }, true);
-    const road = new T.Mesh(ribbon(tr, [[H, 0, 0], [0, 0.04, 0.5], [-H, 0, 1]], Math.round(L / 9)), new T.MeshLambertMaterial({ map: asphalt }));
+    const surface=toy ? new T.MeshPhongMaterial({map:asphalt,shininess:47,specular:"#727ba5"}) : new T.MeshLambertMaterial({map:asphalt});
+    const road = new T.Mesh(ribbon(tr, [[H, 0, 0], [0, 0.038, 0.5], [-H, 0, 1]], Math.round(L / (toy ? 17 : 9))),surface);
     w.add(road);
     // поребрики
-    const curbTex = canvasTexture(8, 64, (g) => {
+    const curbTex = canvasTexture(32, 128, (g) => {
       g.fillStyle = th.curb[0];
-      g.fillRect(0, 0, 8, 32);
+      g.fillRect(0, 0, 32, 64);
       g.fillStyle = th.curb[1];
-      g.fillRect(0, 32, 8, 32);
+      g.fillRect(0, 64, 32, 64);
+      if (toy) {
+        const shine=g.createLinearGradient(0,0,32,0);
+        shine.addColorStop(0,"#66273c5e");shine.addColorStop(.37,"#ffe5cf55");
+        shine.addColorStop(.63,"#ffe8cb33");shine.addColorStop(1,"#712d4511");
+        g.fillStyle=shine;g.fillRect(0,0,32,128);
+        g.fillStyle="#65374949";g.fillRect(0,63,32,2);g.fillRect(0,127,32,1);
+      }
     }, true);
     curbTex.magFilter = T.NearestFilter;
-    const curbMat = new T.MeshLambertMaterial({ map: curbTex, emissive: th.night ? th.curb[0] : "#000000", emissiveIntensity: th.night ? 0.5 : 0, emissiveMap: th.night ? curbTex : null });
+    const CurbMaterial = toy ? T.MeshPhongMaterial : T.MeshLambertMaterial;
+    const curbMat = new CurbMaterial({ map: curbTex, emissive: th.night ? th.curb[0] : "#000000", emissiveIntensity: th.night ? 0.5 : 0, emissiveMap: th.night ? curbTex : null });
     for (const s of [1, -1]) {
       const cross = [[s * (H + 1.4), 0.03, 0], [s * (H + 0.7), 0.2, 0.5], [s * H, 0.03, 1]];
       w.add(new T.Mesh(ribbon(tr, s > 0 ? cross : cross.reverse(), Math.round(L / 5)), curbMat));
@@ -376,6 +428,15 @@ export class View {
     const shoulderTex = canvasTexture(64, 64, (g) => {
       g.fillStyle = th.shoulder[0];
       g.fillRect(0, 0, 64, 64);
+      if (toy) {
+        const matte=g.createLinearGradient(0,0,64,0);
+        matte.addColorStop(0,"#ffca4f");matte.addColorStop(.17,"#d9822f");
+        matte.addColorStop(.82,"#c87335");matte.addColorStop(1,"#ffca4f");
+        g.fillStyle=matte;g.fillRect(0,0,64,64);
+        g.fillStyle="rgba(255,222,141,.30)";
+        g.fillRect(0,7,64,2);g.fillRect(0,39,64,2);
+        return;
+      }
       const r = seeded(3);
       for (let k = 0; k < 120; k++) {
         g.fillStyle = r() < 0.6 ? th.shoulder[1] : mix(th.shoulder[0], "#ffffff", 0.18);
@@ -388,7 +449,8 @@ export class View {
       w.add(new T.Mesh(ribbon(tr, s > 0 ? cross : cross.reverse(), Math.round(L / 6)), shoulderMat));
     }
     // борта: блоки двух цветов; наружная стенка уходит под землю и закрывает щель
-    const wallTex = canvasTexture(32, 64, (g) => {
+    const wallTex = canvasTexture(128, 128, (g) => {
+      g.scale(4, 2);
       g.fillStyle = th.wall[0];
       g.fillRect(0, 0, 32, 64);
       if (th.night) {
@@ -397,12 +459,35 @@ export class View {
         g.fillStyle = th.wall[0];
         g.fillRect(0, 0, 14, 64);
         g.fillRect(22, 0, 10, 64);
+      } else if (toy) {
+        const panel = g.createLinearGradient(0, 0, 32, 0);
+        panel.addColorStop(0,"#d04324");panel.addColorStop(.36,"#f55523");
+        panel.addColorStop(.7,"#ff9b37");panel.addColorStop(.74,"#ffdc62");panel.addColorStop(1,"#f57524");
+        g.fillStyle=panel;g.fillRect(0,0,32,64);
+        g.fillStyle="#fff1a966";g.fillRect(21,0,2,64);
+        g.fillStyle="#9f253837";g.fillRect(0,0,32,2);g.fillRect(0,32,32,1.3);
       } else {
         g.fillStyle = th.wall[1];
         g.fillRect(0, 0, 32, 32);
         g.fillStyle = "rgba(0,0,0,.18)";
         g.fillRect(0, 30, 32, 2);
         g.fillRect(0, 62, 32, 2);
+        // Ливрея парка на настоящей стенке, отдельно от читаемого поребрика.
+        for (const [cy, ink] of [[15, "rgba(255,255,255,.82)"], [46, "rgba(255,255,255,.66)"]]) {
+          g.strokeStyle = ink;
+          g.lineWidth = 2.7;
+          for (const off of [-3, 5, 13, 21, 29]) {
+            g.beginPath();
+            g.moveTo(6, cy + off - 13);
+            g.lineTo(16, cy + off - 7);
+            g.lineTo(26, cy + off - 13);
+            g.stroke();
+          }
+        }
+        g.fillStyle = "rgba(255,255,255,.43)";
+        g.fillRect(1, 0, 2, 64);
+        g.fillStyle = "rgba(30,27,64,.28)";
+        g.fillRect(28, 0, 4, 64);
       }
     }, true);
     const glowWall = canvasTexture(32, 64, (g) => {
@@ -411,7 +496,8 @@ export class View {
       g.fillStyle = "#fff";
       g.fillRect(14, 0, 8, 64);
     }, true);
-    const wallMat = new T.MeshLambertMaterial({ map: wallTex, side: T.DoubleSide, emissive: th.night ? th.wall[1] : "#000000", emissiveMap: th.night ? glowWall : null, emissiveIntensity: th.night ? 1.6 : 0 });
+    const WallMaterial = toy ? T.MeshPhongMaterial : T.MeshLambertMaterial;
+    const wallMat = new WallMaterial({ map: wallTex, side: T.DoubleSide, emissive: th.night ? th.wall[1] : "#000000", emissiveMap: th.night ? glowWall : null, emissiveIntensity: th.night ? 1.6 : 0 });
     for (const s of [1, -1]) {
       const cross = [[s * (W + 0.7), -3.5, 1.3], [s * (W + 0.7), 1.05, 0.72], [s * W, 1.05, 0.6], [s * W, 0, 0]];
       w.add(new T.Mesh(ribbon(tr, s > 0 ? cross : cross.reverse(), Math.round(L / 6)), wallMat));
@@ -670,9 +756,13 @@ export class View {
     // стрелки на внешней стороне крутых поворотов
     const arrow = (flip) =>
       canvasTexture(128, 48, (g) => {
-        g.fillStyle = th.night ? "#12142e" : "#ffffff";
+        g.fillStyle = th.night ? "#12142e" : tr.theme === "sea" ? "#25213d" : "#ffffff";
         g.fillRect(0, 0, 128, 48);
-        g.fillStyle = th.night ? "#ff4fd8" : "#ff3d3d";
+        const toy = tr.theme === "sea";
+        if (toy) {
+          g.fillStyle="#ff9429";g.fillRect(0,0,128,4);g.fillRect(0,44,128,4);
+        }
+        g.fillStyle = th.night ? "#ff4fd8" : toy ? "#ffdc35" : "#ff3d3d";
         for (let x = 8; x < 128; x += 40) {
           g.beginPath();
           if (flip) { g.moveTo(x + 26, 4); g.lineTo(x + 6, 24); g.lineTo(x + 26, 44); g.lineTo(x + 12, 44); g.lineTo(x - 8 + 0, 24); g.lineTo(x + 12, 4); }
@@ -685,7 +775,7 @@ export class View {
     for (let i = 0; i < tr.n; i++) {
       since += tr.ds;
       const k = tr.k[(i + 8) % tr.n];
-      if (Math.abs(k) < 1 / 75 || since < 7.5) continue;
+      if (Math.abs(k) < 1 / (tr.theme === "sea" ? 113 : 75) || since < (tr.theme === "sea" ? 11 : 7.5)) continue;
       since = 0;
       const out = k > 0 ? -1 : 1; // внешняя сторона
       spots[k > 0 ? 0 : 1].push([tr.px[i] + tr.nx[i] * out * (tr.wall - 0.06), tr.py[i] + 1.95, tr.pz[i] + tr.nz[i] * out * (tr.wall - 0.06), Math.atan2(-tr.nx[i] * out, -tr.nz[i] * out)]);
@@ -699,10 +789,70 @@ export class View {
     });
   }
 
+  buildRacePark() {
+    // All park props sit outside the wall. One instanced draw each for masts and fabric.
+    const tr = this.track, candidates = [], pos = {};
+    for (let distance = 25; distance < tr.length - 16; distance += 36) {
+      for (const sign of [-1, 1]) {
+        trackPoint(tr, distance + (sign > 0 ? 8 : 0), sign * (tr.wall + 3.2), pos);
+        const y = this.heightAt(pos.x, pos.z);
+        if (y < -0.3 || this.distAt(pos.x, pos.z) < tr.wall + 1.2) continue;
+        candidates.push([pos.x, y, pos.z, sign]);
+      }
+    }
+    const mast = new T.InstancedMesh(new T.CylinderGeometry(.09, .13, 5.2, 7),
+      new T.MeshStandardMaterial({ color: "#375072", metalness: 0.3, roughness: 0.45 }), candidates.length);
+    const geo = new T.PlaneGeometry(3.15, 1.65, 9, 3);
+    const uv = geo.attributes.uv, vst = geo.attributes.position;
+    for (let i = 0; i < vst.count; i++) {
+      const x = uv.getX(i);
+      vst.setZ(i, Math.sin(x * 8.5) * x * .26);
+      vst.setY(i, vst.getY(i) - x * x * .36);
+    }
+    geo.computeVertexNormals();
+    const tex = canvasTexture(128, 64, (ctx) => {
+      ctx.fillStyle = "#d9dce8"; ctx.fillRect(0, 0, 128, 64);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(5, 6, 105, 50);
+      ctx.fillStyle = "#404960";
+      for (let row = 0; row < 2; row++)
+        for (let col = row; col < 9; col += 2)
+          ctx.fillRect(6 + col * 11.4, 33 + row * 10, 11.4, 10);
+    });
+    const flags = new T.InstancedMesh(geo, new T.MeshLambertMaterial({ map: tex, side: T.DoubleSide }), candidates.length);
+    const tints = ["#ffa7aa", "#95d4ff", "#ffcb64", "#94eed0"];
+    candidates.forEach(([x, y, z, sign], i) => {
+      mast.setMatrixAt(i, M.compose(P.set(x, y + 2.6, z), Q.identity(), S.set(1, 1, 1)));
+      const angle = sign * .52 + (i % 3) * .19;
+      flags.setMatrixAt(i, M.compose(P.set(x + Math.cos(angle) * 1.6, y + 4.3, z - Math.sin(angle) * 1.6),
+        Q.setFromEuler(E.set(0, angle, 0)), S.set(1, 1, 1)));
+      flags.setColorAt(i, new T.Color(tints[i % tints.length]));
+    });
+    this.world.add(mast, flags);
+  }
+
   buildClouds() {
     const th = this.theme, rnd = this.rnd, a = this.area;
-    const n = th.night ? 10 : 24;
-    const mesh = new T.InstancedMesh(PROPS.cloud(), new T.MeshBasicMaterial({ color: th.cloud, fog: false }), n);
+    const seaside = this.track.theme === "sea";
+    const n = th.night ? 10 : seaside ? 19 : 24;
+    const cumulus = seaside ? fuse([
+      [new T.SphereGeometry(1,20,12),"#f3f6ff",[0,0,0],[0,0,0],[1.86,.51,1.06]],
+      [new T.SphereGeometry(.83,20,12),"#f8faff",[-.62,.25,0]],
+      [new T.SphereGeometry(.92,20,12),"#ffffff",[.32,.42,-.19]],
+      [new T.SphereGeometry(.64,20,12),"#f2f5ff",[1.31,.10,.08]],
+      [new T.SphereGeometry(.75,20,12),"#f2f7ff",[-1.47,.05,.22]],
+    ]) : PROPS.cloud();
+    if (seaside) {
+      // Baked cool undersides; a real sun light on these very distant meshes
+      // would make the undersides grey as the dynamic track shadows move.
+      const heights = cumulus.attributes.position, tints = cumulus.attributes.color;
+      const shade = new T.Color("#b5d4fb"), light = new T.Color("#fffaf3");
+      for(let j=0;j<heights.count;j++) {
+        C.copy(shade).lerp(light,smooth(-.46,.42,heights.getY(j)+.14*heights.getX(j)));
+        tints.setXYZ(j,C.r,C.g,C.b);
+      }
+    }
+    const skyMat = new T.MeshBasicMaterial({ vertexColors: seaside, color: th.cloud, fog: false });
+    const mesh=new T.InstancedMesh(cumulus,skyMat,n);
     for (let k = 0; k < n; k++) {
       const ang = rnd() * TAU, r = 500 + rnd() * 1500, s = 40 + rnd() * 70;
       mesh.setMatrixAt(k, M.compose(P.set(a.cx + Math.cos(ang) * r, 190 + rnd() * 260, a.cz + Math.sin(ang) * r), Q.setFromEuler(E.set(0, rnd() * TAU, 0)), S.set(s, s * 0.55, s)));
@@ -747,7 +897,7 @@ export class View {
   // Убрать машины прошлого заезда вместе с их материалами и текстурами номеров
   clearCars() {
     for (const c of this.cars) {
-      for (const part of [c.group, c.holder, c.tag]) {
+      for (const part of [c.group, c.holder, c.tag, c.roadGlint]) {
         if (!part) continue;
         this.world.remove(part);
         this.dispose(part);
@@ -769,6 +919,10 @@ export class View {
       model.holder = new T.Group();
       model.holder.add(model.shadow);
       this.world.add(model.group, model.holder);
+      if (this.track.theme === "sea") {
+        model.roadGlint = makeRoadGlint(LIVERIES[car.livery].color);
+        this.world.add(model.roadGlint);
+      }
       model.group.rotation.order = "YXZ";
       model.tag = null;
       if (!car.player && !race.attract) {
@@ -839,6 +993,11 @@ export class View {
         const colors = e.value === 2 ? ["#ffb03a", "#ffe27a", "#ffffff"] : ["#5fe2ff", "#bff4ff", "#ffffff"];
         this.burst(this.bits, car.x - Math.sin(car.yaw) * 2.2, car.y + 0.5, car.z - Math.cos(car.yaw) * 2.2, e.value === 2 ? 22 : 12, colors, { speed: 6, up: 3, gravity: 8, size: 0.22, stretch: 2.6, life: 0.45, spin: 8, vx: Math.sin(car.va) * car.v * 0.5, vz: Math.cos(car.va) * car.v * 0.5 });
         if (near) this.kick = Math.max(this.kick, e.value === 2 ? 0.9 : 0.6);
+        for (const sign of [-1, 1]) {
+          const sx = Math.sin(car.yaw), cz = Math.cos(car.yaw);
+          this.bits.spawn(car.x - sx * 2.4 + cz * sign * 0.52, car.y + 0.46, car.z - cz * 2.4 - sx * sign * 0.52,
+            sx * car.v * 0.3, 0.12, cz * car.v * 0.3, 0.24, colors[0], { size: 0.34, stretch: 7.8, yaw: car.yaw });
+        }
       } else if (e.type === "finish" && car.player) {
         this.celebrate(car);
         this.slow = 1.3; // короткое замедление на финише
@@ -895,14 +1054,14 @@ export class View {
         m.group.visible = car.ghostT <= 0 || Math.floor(this.time * 12) % 2 === 0;
         m.group.position.set(car.x, car.y, car.z);
         m.group.rotation.set(-car.pitch, car.yaw, 0);
-        const roll = -car.steer * 0.06 * sp - clamp(car.slip, -0.6, 0.6) * 0.16;
+        const roll = -car.steer * 0.09 * sp - clamp(car.slip, -0.64, 0.64) * 0.21;
         m.lean.rotation.z += (roll - m.lean.rotation.z) * damp(10, dt);
         m.lean.position.y = Math.sin(this.time * 31 + k) * 0.012 * sp + (car.offroad ? Math.sin(this.time * 47 + k) * 0.05 * sp : 0);
         for (const w of m.wheels) {
           w.mesh.rotation.x += (car.v * dt) / 0.52;
-          if (w.front) w.pivot.rotation.y = -car.steer * 0.42;
+          if (w.front) w.pivot.rotation.y = -car.steer * 0.48 - clamp(car.slip,-.43,.43) * (car.drift ? .35 : .12);
         }
-        m.tailMat.color.set(car.braking ? "#ff2a1e" : "#8e1414");
+        m.tailMat.color.set(car.braking ? "#ffd0d2" : "#ff455d");
         const fire = car.nitroT > 0 ? 1 : car.boostT > 0 ? 0.6 : 0;
         for (const f of m.flames) {
           f.visible = fire > 0;
@@ -913,6 +1072,18 @@ export class View {
         m.holder.position.set(car.x, ground + car.ground + 0.06, car.z);
         m.holder.rotation.y = car.yaw;
         m.holder.scale.setScalar(1 / (1 + (car.air - car.ground) * 0.25));
+        if (m.roadGlint) {
+          const g = m.roadGlint, air = Math.max(0, car.air - car.ground);
+          g.visible = m.group.visible && !car.offroad && air < .6;
+          if (g.visible) {
+            g.rotation.y = car.yaw;
+            const rear = 1.65 + sp * .35;
+            g.position.set(car.x - Math.sin(car.yaw) * rear, ground + .085, car.z - Math.cos(car.yaw) * rear);
+            g.scale.set(4.0, 1, 6.1 + (this.reduced ? 0 : sp * 2.4));
+            g.material.uniforms.amount.value = (1 - air / .6) * (.8 + Math.min(sp,.9) * .2);
+            g.material.uniforms.brake.value = car.braking ? 1 : 0;
+          }
+        }
         if (m.tag) {
           const dist = Math.hypot(car.x - cam.position.x, car.z - cam.position.z);
           m.tag.visible = dist > 17 && dist < 120;
@@ -957,8 +1128,8 @@ export class View {
     } else if (focus) {
       const car = focus;
       const tall = 1 - smooth(0.62, 1.35, cam.aspect); // 1 — портрет, 0 — альбом
-      let dist = lerp(8.6, 12.6, tall), height = lerp(3.7, 8.4, tall), ahead = lerp(6, 7.5, tall), offset = 0;
-      let fov = lerp(58, 77, tall);
+      let dist = lerp(7.85, 11.6, tall), height = lerp(3.15, 7.6, tall), ahead = lerp(8.3, 7.5, tall), offset = 0;
+      let fov = lerp(56, 76, tall);
       if (mode === "intro") {
         const e = 1 - smooth(0, 1, t);
         offset = e * 2.5;
@@ -977,18 +1148,22 @@ export class View {
       } else this.orbit = 0;
       const sp = clamp(car.v / (PHYS.vmax * PHYS.nitroTop), 0, 1);
       this.kick += ((car.nitroT > 0 || car.boostT > 0 ? 1 : 0) - this.kick) * damp(5, dt);
-      fov += sp * 13 + this.kick * 8;
+      fov += sp * 10 + this.kick * 6;
       if (car.nitroT > 0 && mode === "race") this.shake = Math.max(this.shake, 0.045);
-      const want = car.va + wrapAngle(car.yaw - car.va) * 0.3;
+      const slip = wrapAngle(car.yaw-car.va);
+      const want = car.va + slip * (car.drift ? 0.17 : 0.38);
       const ground = car.y - car.air;
       if (this.snap) {
         this.camYaw = want;
+        this.camSlide = 0;
         this.camY = ground;
         this.snap = false;
       }
       this.camYaw += wrapAngle(want - this.camYaw) * damp(5.5, dt);
       this.camY += (ground + car.air * 0.5 - this.camY) * damp(8, dt);
-      const yaw = this.camYaw + offset;
+      const slide = mode === "race" && !this.reduced ? clamp(slip*.76,-.38,.38) : 0;
+      this.camSlide += (slide-this.camSlide)*damp(7,dt);
+      const yaw = this.camYaw + offset - this.camSlide;
       const back = dist * (1 - this.kick * 0.08);
       const turn = mode === "race" ? 1 : mode === "intro" ? smooth(0.5, 1, t) : 0.25;
       cam.position.set(car.x - Math.sin(yaw) * back, this.camY + height, car.z - Math.cos(yaw) * back);
@@ -1000,7 +1175,10 @@ export class View {
       // камера не уходит под землю за бортом
       const floor = this.heightAt(cam.position.x, cam.position.z) + 1.2;
       if (cam.position.y < floor) cam.position.y = floor;
-      this.look.set(car.x + Math.sin(this.camYaw) * ahead * turn, this.camY + 1.3, car.z + Math.cos(this.camYaw) * ahead * turn);
+      const aim = tr.yaw[(car.i + Math.round((9 + car.v*.28) / tr.ds)) % tr.n];
+      const follow = mode === "race" && !car.wrong ? wrapAngle(aim-this.camYaw) * .36 : 0;
+      this.look.set(car.x + Math.sin(this.camYaw+follow) * ahead * turn,
+        this.camY + 1.85+car.air*.28, car.z + Math.cos(this.camYaw+follow) * ahead * turn);
       cam.lookAt(this.look);
       const shift = mode === "menu" ? this.shift : null;
       if (shift !== this.shifted) {
@@ -1015,8 +1193,9 @@ export class View {
       }
       const rush = mode === "race" ? clamp((car.v - PHYS.vmax * 1.02) / (PHYS.vmax * 0.22), 0, 1) : 0;
       const draft = mode === "race" && car.draft ? 0.55 : 0;
-      this.streaks.update(dt, Math.max(rush, draft, this.kick * (mode === "race" ? 1 : 0)), car.v);
-      this.final.uniforms.blur.value = mode === "race" && !this.reduced ? Math.max(this.kick * 0.6, rush * 0.35) : 0;
+      const flow = mode === "race" ? smooth(.62, .96, sp) * .58 : 0;
+      this.streaks.update(dt, this.reduced ? 0 : Math.max(flow, rush, draft, this.kick * (mode === "race" ? .79 : 0)),car.v);
+      this.final.uniforms.blur.value = mode === "race" && !this.reduced ? Math.max(this.kick * .27, rush * .18, flow * .19) : 0;
       // тень от солнца следует за машиной
       if (this.sunLight && this.renderer.shadowMap.enabled) {
         const sd = this.theme.sun[2];
@@ -1067,18 +1246,23 @@ export class View {
     const rearX = car.x - sx * 1.5, rearZ = car.z - cz * 1.5, y = car.y - car.air + car.ground;
     const onGround = car.air - car.ground < 0.1;
     if (car.drift && onGround) {
-      a.smoke += dt * (mine ? 34 : 16);
+      a.smoke += dt * (mine ? 33 : 13);
       while (a.smoke > 1) {
         a.smoke--;
-        const side = Math.random() < 0.5 ? 1 : -1;
-        this.smoke.spawn(rearX + cz * side, y + 0.35, rearZ - sx * side, (Math.random() - 0.5) * 2, 1 + Math.random() * 1.5, (Math.random() - 0.5) * 2, 0.5 + Math.random() * 0.35, this.theme.night ? "#c9cdf2" : "#f4f6fa", { size: 0.7, grow: 2.8, drag: 1.5 });
+        for(const side of mine ? [-1,1] : [Math.random()>.5?1:-1]) {
+          const swirl=(Math.random()-.5)*2.1, yLift=.78+Math.random()*1.14;
+          this.smoke.spawn(rearX + cz * side*1.02, y+.66, rearZ - sx*side*1.02,
+            swirl-sx*1.3, yLift, -swirl-cz*1.3, .65+Math.random()*.35,
+            this.theme.night?"#c9d6ff":Math.random()>.52?"#fff1f4":"#e7eaff",
+            {size:.94+Math.random()*.57,grow:2.3,drag:1.50});
+        }
       }
       // искры из-под задних колёс: занос копит мини-турбо — сначала голубые, потом оранжевые и гуще
       const tier = car.charge >= PHYS.turbo2 ? 2 : car.charge >= PHYS.turbo1 ? 1 : 0;
       if (Math.random() < dt * (mine ? 22 + tier * 26 : 8)) {
         const side = Math.random() < 0.5 ? 1 : -1;
         const color = tier === 2 ? (Math.random() < 0.5 ? "#ffb03a" : "#fff0a8") : tier === 1 ? (Math.random() < 0.5 ? "#5fe2ff" : "#ffffff") : Math.random() < 0.5 ? "#ffd76a" : "#ff9a3d";
-        this.bits.spawn(rearX + cz * side, y + 0.15, rearZ - sx * side, -sx * 3 + (Math.random() - 0.5) * 5, 2 + Math.random() * 3.5, -cz * 3 + (Math.random() - 0.5) * 5, 0.25 + Math.random() * 0.2, color, { size: tier ? 0.15 : 0.11, stretch: 2.2, gravity: 13, spin: 9 });
+        this.bits.spawn(rearX + cz * side, y + 0.15, rearZ - sx * side, -sx * 3 + (Math.random() - 0.5) * 5, 2 + Math.random() * 3.5, -cz * 3 + (Math.random() - 0.5) * 5, 0.25 + Math.random() * 0.2, color, { size: tier ? 0.105 : 0.086, stretch: 2.4, gravity: 13, spin: 9 });
       }
       a.mark += dt;
       if (a.mark > 0.03) {

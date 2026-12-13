@@ -12,6 +12,29 @@ import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=8c79c
 import { RADIUS, CONTACT, FLIGHT } from "./wheel.js?v=8c79cf94";
 
 const pie = Math.PI;
+const CAROUSEL_ORB = new T.SphereGeometry(1, 10, 7).toNonIndexed();
+// Bake each set of lacquered shapes into a single horse; only the ride's
+// articulated motion needs per-frame transforms.
+function carouselHorse(poses, materials) {
+  const pos=[], normals=[], colors=[];
+  const cp=new T.Vector3(),cn=new T.Vector3(),nm=new T.Matrix3(),p=new T.Object3D();
+  const v=CAROUSEL_ORB.attributes.position,n=CAROUSEL_ORB.attributes.normal;
+  for(const [x,y,z,sx,sy,sz,color,rz] of poses){
+    p.position.set(x,y,z);p.scale.set(sx,sy,sz);p.rotation.z=rz;p.updateMatrix();
+    nm.getNormalMatrix(p.matrix);
+    for(let i=0;i<v.count;i++){
+      cp.fromBufferAttribute(v,i).applyMatrix4(p.matrix);
+      cn.fromBufferAttribute(n,i).applyNormalMatrix(nm);
+      pos.push(cp.x,cp.y,cp.z);normals.push(cn.x,cn.y,cn.z);
+      colors.push(color.r,color.g,color.b);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute("normal",new T.Float32BufferAttribute(normals,3));
+  geo.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  return new T.Mesh(geo,materials);
+}
 const D2R = pie / 180;
 const clamp = T.MathUtils.clamp;
 const glossy = (color, extra = {}) => new T.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.15, ...extra });
@@ -22,7 +45,7 @@ const glowColor = (c, k = 2.2) => new T.Color(c).multiplyScalar(k);
 // Цвета огоньков по порядку и оформление колёс
 export const LIGHTS = ["#ffd84a", "#ff6fa8", "#7fe8ff", "#8dff8a", "#ffa04a", "#c79bff", "#ff5f6d", "#5fd0ff"];
 const LOOKS = [
-  { rim: "#ff6fa8", spoke: "#ffffff", cab: ["#ffd84a", "#7fe8ff", "#8dff8a", "#ff9fc8"], sky: ["#1b2a6b", "#5b3a8a"] },
+  { rim: "#ff6fa8", spoke: "#ffffff", cab: ["#ffba3f", "#ff519f", "#ffad30", "#ff78c7"], sky: ["#133f91", "#3359a3"] },
   { rim: "#3fb4ff", spoke: "#e8f6ff", cab: ["#ffd84a", "#ff6fa8", "#8dff8a", "#ffffff"], sky: ["#14306b", "#2f5aa0"] },
   { rim: "#ffa02e", spoke: "#fff4d8", cab: ["#7fe8ff", "#ff6fa8", "#c79bff", "#8dff8a"], sky: ["#22205a", "#6a3a7a"] },
   { rim: "#8dff8a", spoke: "#ffffff", cab: ["#ff6fa8", "#ffd84a", "#7fe8ff", "#ffa04a"], sky: ["#10285a", "#2a6a7a"] },
@@ -100,9 +123,19 @@ function ogonek(color) {
 // ---------- Енотик Фоня с корзинкой ----------
 function raccoon() {
   const g = new T.Group();
-  const grey = matte("#9aa0b0", { roughness: 0.75 }),
-    dark = matte("#3a3a48", { roughness: 0.7 }),
-    light = matte("#f2eee8", { roughness: 0.7 });
+  const hair = canvasTexture(128, 64, (ctx,w,h) => {
+    ctx.fillStyle="#b6b6b6"; ctx.fillRect(0,0,w,h); const r=rng(90);
+    for(let i=0;i<870;i++){const x=r()*w,y=r()*h, v=Math.round(100+r()*145);
+      ctx.strokeStyle=`rgb(${v},${v},${v})`;ctx.lineWidth=0.6+r()*0.5;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+2,y+2,x+3.4,y+4.0);ctx.stroke();}
+  });
+  const fur = {roughness:0.83,bumpMap:hair,bumpScale:0.015};
+  const grey = matte("#827d8c",fur), dark=matte("#2a2538",fur), light=matte("#f7e6d9",fur);
+  const gold = metal("#b57928",{roughness:0.34}), leather=matte("#703626"), red=matte("#b82c42",{roughness:.7});
+  const lens=glossy("#82b9ff",{roughness:.19,metalness:.27,emissive:"#375a9f",emissiveIntensity:.23});
+  const sphere = (r,mat,x,y,z,sx=1,sy=1,sz=1) => {
+    const m=new T.Mesh(new T.SphereGeometry(r,16,12),mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);return m;
+  };
   const body = new T.Group();
   g.add(body);
   const torso = new T.Mesh(new T.SphereGeometry(0.42, 22, 16), grey);
@@ -119,11 +152,49 @@ function raccoon() {
   const skull = new T.Mesh(new T.SphereGeometry(0.36, 22, 16), grey);
   skull.scale.set(1.12, 0.95, 1);
   head.add(skull);
+  // Short, swept cheek tufts break the smooth outline without touching eyes
+  // or goggles. One instanced mesh follows the same animated head.
+  const fibers = new T.ConeGeometry(1,1,5,2,true);
+  const points = fibers.attributes.position;
+  const fiberColors = [];
+  const low = new T.Color("#aaa2b2"), high = new T.Color("#e5d8d5"), shade = new T.Color();
+  for (let i = 0; i < points.count; i++) {
+    const y=points.getY(i), u=y+.5;
+    points.setX(i,points.getX(i)+.32*u*u);
+    points.setZ(i,points.getZ(i)+.47*u*u);
+    shade.copy(low).lerp(high,u);
+    fiberColors.push(shade.r,shade.g,shade.b);
+  }
+  fibers.computeVertexNormals();
+  fibers.setAttribute("color",new T.Float32BufferAttribute(fiberColors,3));
+  const furTufts=new T.InstancedMesh(fibers,matte("#fff8ed",{vertexColors:true,side:T.DoubleSide}),72);
+  furTufts.name="Fonya swept cheek fur";
+  const tuftPose=new T.Object3D(), tuftUp=new T.Vector3(0,1,0), tuftDir=new T.Vector3();
+  const tuftColor=new T.Color(), variation=rng(5907);
+  for (let side of [-1,1]) for (let i=0;i<36;i++) {
+    const row=Math.floor(i/9), col=i%9, az=.036+col*.067+variation()*.033;
+    const dy=-.183+row*.067+(variation()-.5)*.037;
+    const ring=Math.sqrt(1-(dy/.342)**2);
+    tuftDir.set(side*(.88+row*.024),-.25-row*.047,(az-.22)*.8).normalize();
+    const length=.047+variation()*.036+(row===0?.013:0);
+    tuftPose.position.set(side*.403*ring*Math.cos(az),dy,.36*ring*Math.sin(az));
+    tuftPose.position.addScaledVector(tuftDir,length*.19);
+    tuftPose.quaternion.setFromUnitVectors(tuftUp,tuftDir);
+    tuftPose.scale.set(.013+variation()*.006,length,.009+variation()*.006);
+    tuftPose.updateMatrix();
+    const id=(side<0?0:36)+i;
+    furTufts.setMatrixAt(id,tuftPose.matrix);
+    tuftColor.set(row<2?"#d0bcc2":"#9a8ba2").multiplyScalar(.86+variation()*.17);
+    furTufts.setColorAt(id,tuftColor);
+  }
+  furTufts.computeBoundingSphere();
+  head.add(furTufts);
   // Маска
-  const mask = new T.Mesh(new T.SphereGeometry(0.2, 16, 10), dark);
-  mask.scale.set(1.9, 0.55, 0.6);
-  mask.position.set(0, 0.04, 0.24);
-  head.add(mask);
+  for(const side of [-1,1]){
+    const mask=sphere(.186,dark,side*.164,.038,.257,1.10,.72,.56);
+    mask.rotation.z=side*.28;head.add(mask);
+  }
+  head.add(sphere(.135,light,0,.078,.304,.35,1.40,.58));
   const muzzle = new T.Mesh(new T.SphereGeometry(0.16, 16, 12), light);
   muzzle.scale.set(1.2, 0.8, 0.9);
   muzzle.position.set(0, -0.11, 0.27);
@@ -131,17 +202,41 @@ function raccoon() {
   const nose = new T.Mesh(new T.SphereGeometry(0.055, 12, 8), glossy("#20161e"));
   nose.position.set(0, -0.07, 0.42);
   head.add(nose);
+  const smile=sphere(.105,matte("#40263b"),0,-.165,.365,.83,.57,.27);
+  const tongue=sphere(.034,matte("#e88596"),0,-.181,.389,1.22,.58,.34);
+  head.add(smile,tongue);
+  for(const s of [-1,1]) {
+    const rim=new T.Mesh(new T.TorusGeometry(.096,.018,8,24),gold);
+    rim.position.set(s*.109,.305,.282);rim.rotation.x=-.30;rim.rotation.z=s*.16;
+    head.add(rim,sphere(.09,lens,s*.109,.308,.28,1,.97,.45));
+    const strap = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([
+      new T.Vector3(s*.17,.284,.272),new T.Vector3(s*.296,.258,.175),new T.Vector3(s*.325,.235,-.11)
+    ]),11,.024,6,false),leather);
+    head.add(strap);
+  }
+  const knot=sphere(.14,red,-.18,.79,.22,1,.77,.71);
+  const collar=new T.Mesh(new T.TorusGeometry(.24,.062,9,25),red);
+  collar.position.set(0,.81,.053);collar.rotation.x=pie/2-.17;collar.scale.set(1.08,.91,1);
+  body.add(collar,knot);
+  const scarf=new T.Group();scarf.position.set(-.23,.8,.14);
+  for(const [w,l,z] of [[.145,.51,.10],[.11,.40,-.044]]){
+    const sh=new T.Shape();sh.moveTo(0,w*.5);sh.bezierCurveTo(-l*.39,.17,-l*.66,-.13,-l,-.028);
+    sh.lineTo(-l*.79,-w*.58);sh.bezierCurveTo(-l*.53,-.067,-l*.31,-.106,0,-w*.47);sh.closePath();
+    const m=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:.027,bevelEnabled:true,bevelThickness:.012,bevelSize:.014,bevelSegments:2,curveSegments:9}),red);
+    m.position.z=z; scarf.add(m);
+  }
+  body.add(scarf);
   for (const s of [-1, 1]) {
-    const eye = new T.Mesh(new T.SphereGeometry(0.06, 14, 10), glossy("#ffffff", { roughness: 0.2 }));
-    eye.position.set(s * 0.13, 0.05, 0.33);
+    const eye = sphere(.079,glossy("#fff8ef",{roughness:.25}),s*.146,.065,.341,1,1.15,.66);
     head.add(eye);
-    const pupil = new T.Mesh(new T.SphereGeometry(0.038, 12, 8), glossy("#15101a"));
-    pupil.position.set(s * 0.13, 0.05, 0.38);
+    const iris = sphere(.052,glossy("#9b6125"),s*.146+.009,.069,.389,1,1.12,.34);
+    head.add(iris);
+    const pupil = sphere(.036,glossy("#1c1323"),s*.146+.008,.069,.406,1,1.1,.42);
     head.add(pupil);
     const shine = new T.Mesh(SHINE, SHINE_MAT);
-    shine.position.set(s * 0.13 + 0.014, 0.068, 0.415);
+    shine.position.set(s * 0.146 - 0.007, 0.091, 0.419);
     head.add(shine);
-    (head.userData.eyes ||= []).push(eye, pupil, shine);
+    (head.userData.eyes ||= []).push(eye, iris, pupil, shine);
     const ear = new T.Mesh(new T.ConeGeometry(0.12, 0.2, 14), grey);
     ear.position.set(s * 0.26, 0.3, -0.02);
     ear.rotation.z = -s * 0.35;
@@ -151,6 +246,11 @@ function raccoon() {
     inner.position.set(s * 0.255, 0.29, 0.04);
     inner.rotation.z = -s * 0.35;
     head.add(inner);
+    for(let j=-1;j<2;j++){
+      const wh = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([
+        new T.Vector3(s*.126,-.105,.406),new T.Vector3(s*.248,-.097+j*.025,.395),new T.Vector3(s*.355,-.092+j*.053,.327)
+      ]),8,.0036,4,false),light);head.add(wh);
+    }
     const cheek = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), matte("#ffa6c0"));
     cheek.scale.set(1, 0.6, 0.4);
     cheek.position.set(s * 0.24, -0.08, 0.27);
@@ -158,11 +258,21 @@ function raccoon() {
   }
   // Полосатый хвост
   const tail = new T.Group();
-  for (let k = 0; k < 5; k++) {
-    const r = new T.Mesh(new T.SphereGeometry(0.16 - k * 0.012, 14, 10), k % 2 ? dark : grey);
-    r.position.set(0.32 + k * 0.13, 0.25 + k * 0.1, -0.25 - k * 0.05);
-    tail.add(r);
+  const tailCurve = new T.CatmullRomCurve3([[0,0,0],[-.28,.08,-.13],[-.54,.20,-.23],[-.72,.38,-.20],[-.80,.55,-.12]].map(v=>new T.Vector3(...v)));
+  const tailGeo=new T.TubeGeometry(tailCurve,40,.16,10,false);
+  const tv=tailGeo.attributes.position, vc=[], mid=new T.Vector3();
+  const greyC=new T.Color("#a49aad"), darkC=new T.Color("#3e3348");
+  for(let i=0;i<tv.count;i++){
+    const u=Math.floor(i/11)/40;
+    tailCurve.getPointAt(u,mid);
+    const rad=.52+Math.sin(u*pie)*.63+(1-u)*.13;
+    tv.setXYZ(i,mid.x+(tv.getX(i)-mid.x)*rad,mid.y+(tv.getY(i)-mid.y)*rad,mid.z+(tv.getZ(i)-mid.z)*rad);
+    const stripe=T.MathUtils.smoothstep(Math.sin(u*pie*8+.35),-.33,.35), c=greyC.clone().lerp(darkC,stripe);
+    vc.push(c.r,c.g,c.b);
   }
+  tv.needsUpdate=true;tailGeo.setAttribute("color",new T.Float32BufferAttribute(vc,3));tailGeo.computeVertexNormals();
+  tail.position.set(-.24,.23,-.19);
+  tail.add(new T.Mesh(tailGeo,matte("#ffffff",{...fur,vertexColors:true})),sphere(.078,grey,-.80,.55,-.12));
   body.add(tail);
   // Лапки держат корзинку перед собой
   const arms = [];
@@ -221,7 +331,7 @@ function raccoon() {
   basket.position.set(0, 0.62, 0.62);
   g.add(basket);
   g.traverse((o) => o.isMesh && (o.castShadow = true));
-  return { g, body, head, arms, basket, tail };
+  return { g, body, head, arms, basket, tail, scarf };
 }
 
 export class World {
@@ -266,7 +376,7 @@ export class World {
     this.scene.add(this.levelGroup);
     this.fox = raccoon();
     this.fox.g.position.set(0, 0, 0.2);
-    this.fox.g.scale.setScalar(1.25);
+    this.fox.g.scale.setScalar(1.6);
     // Откуда вылетает огонёк — над корзинкой енотика
     this.launchPos = new T.Vector3(0, 0.62 * 1.25 + 0.42, 0.2 + 0.62 * 1.25);
     this.scene.add(this.fox.g);
@@ -316,6 +426,15 @@ export class World {
       bottom = -0.2,
       half = R + 1.5;
     const pts = [new T.Vector3(0, top, 0), new T.Vector3(0, bottom, 0.8), new T.Vector3(-half, H, 0), new T.Vector3(half, H, 0)];
+    const staging = T.MathUtils.smoothstep(cam.aspect, .68, 1.18);
+    if(this.fox) {
+      this.fox.g.position.set(-2.59*staging,0,0.2+1.80*staging);
+      this.fox.g.rotation.y = .26*staging;
+      const size=1.48 + .74*staging;
+      this.fox.g.scale.setScalar(size);
+      this.launchPos.set(this.fox.g.position.x+.15*staging, .62*size+.43, this.fox.g.position.z+.62*size);
+      pts.push(new T.Vector3(this.fox.g.position.x-size*.68,.18,this.fox.g.position.z+.3));
+    }
     const v = new T.Vector3();
     const fits = (cy, dist) => {
       cam.position.set(0, cy + dist * 0.12, dist);
@@ -370,10 +489,17 @@ export class World {
     sg.setAttribute("position", new T.BufferAttribute(pos, 3));
     this.starsField = new T.Points(sg, new T.PointsMaterial({ color: new T.Color(1.8, 1.8, 1.6), size: 0.6, sizeAttenuation: true, toneMapped: false, fog: false }));
     S.add(this.starsField);
-    const moon = new T.Mesh(new T.SphereGeometry(3, 24, 16), new T.MeshBasicMaterial({ color: new T.Color(1.6, 1.55, 1.3), toneMapped: false, fog: false }));
-    moon.position.set(-38, 34, -70);
+    const moon = new T.Mesh(new T.SphereGeometry(2.45, 28, 18), new T.MeshBasicMaterial({
+      color:new T.Color(1.3,1.55,1.92),toneMapped:false,fog:false,
+      map:canvasTexture(192,96,(ctx,w,h)=>{
+        const craters=rng(43);ctx.fillStyle="#e5f1ff";ctx.fillRect(0,0,w,h);
+        for(let i=0;i<85;i++){const x=craters()*w,y=craters()*h,r=2+craters()*12;
+          const g=ctx.createRadialGradient(x-.1*r,y-.16*r,.1*r,x,y,r);g.addColorStop(0,"#6178a273");g.addColorStop(.71,"#758bb735");g.addColorStop(1,"#b7dafa00");ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);}
+      })
+    }));
+    moon.position.set(-19, 18.5, -63);
     S.add(moon);
-    const mg = glowSprite("#fff4c8", 22, 0.35);
+    const mg = glowSprite("#8fbbff", 14, 0.32);
     mg.material.fog = false;
     mg.position.copy(moon.position);
     S.add(mg);
@@ -388,6 +514,17 @@ export class World {
     path.scale.set(1.4, 1, 1);
     path.receiveShadow = true;
     S.add(path);
+    // Гирлянды по сторонам площади, позади колеса и вне зоны броска.
+    const garland = new T.InstancedMesh(new T.SphereGeometry(0.13, 8, 6),
+      new T.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), 48);
+    const transform = new T.Matrix4();
+    for (let i = 0; i < 48; i++) {
+      const u = (i % 24) / 23;
+      const z = i < 24 ? -9 : -17;
+      garland.setMatrixAt(i, transform.makeTranslation((u - 0.5) * 29, 2.8 + 0.5 * (1 - Math.cos(u * pie * 8)), z));
+      garland.setColorAt(i, new T.Color(["#ffd179", "#ffa771", "#ff8ab8"][i % 3]));
+    }
+    S.add(garland);
     // Холмы вдали
     for (let k = 0; k < 7; k++) {
       const h = new T.Mesh(new T.SphereGeometry(10 + R() * 8, 20, 12), matte("#1a3550"));
@@ -431,9 +568,13 @@ export class World {
       const trunk = new T.Mesh(new T.CylinderGeometry(0.15, 0.2, 1.2, 8), matte("#4a3428"));
       trunk.position.y = 0.6;
       g.add(trunk);
-      const crown = new T.Mesh(new T.IcosahedronGeometry(1.1, 1), matte("#2f6a4a", { flatShading: true }));
+      const crown = new T.Mesh(new T.IcosahedronGeometry(1.1, 2), matte(x<0?"#6f346e":"#4d426f", { flatShading: false }));
       crown.position.y = 1.9;
       g.add(crown);
+      for(let j=0;j<7;j++){
+        const a=j*2.39, m=new T.Mesh(new T.IcosahedronGeometry(.39+R()*.23,1),matte(j%2?"#7c3d71":"#63417d"));
+        m.position.set(Math.sin(a)*.67,1.65+j*.14,Math.cos(a)*.73);g.add(m);
+      }
       for (let i = 0; i < 7; i++) this.parkBulb(g, Math.cos(i * 0.9) * 0.9, 1.5 + (i % 3) * 0.35, Math.sin(i * 0.9) * 0.9 + 0.3, LIGHTS[(i + 3) % LIGHTS.length]);
       g.position.set(x, 0, z);
       g.scale.setScalar(s);
@@ -448,18 +589,113 @@ export class World {
       g.position.set(x, 0, z);
       S.add(g);
     };
+    const kiosk=(x,z,paint)=>{
+      const g=new T.Group();g.name="lit-ticket-kiosk";g.position.set(x,0,z);g.rotation.y=(x<0?.16:-.16);S.add(g);
+      const brass=metal("#d2a467"), body=matte(paint), wood=matte("#503b60");
+      function put(geo,material,x,y,z){
+        const o=new T.Mesh(geo,material);o.position.set(x,y,z);g.add(o);return o;
+      }
+      put(new T.BoxGeometry(2.42,1.67,1.32),body,0,.92,0);
+      put(new T.BoxGeometry(2.53,.14,1.45),brass,0,.17,0);
+      put(new T.BoxGeometry(2.59,.18,1.48),wood,0,1.77,0);
+      put(new T.ConeGeometry(1.70,.69,4),body,0,2.18,0).rotation.y=pie*.25;
+      put(new T.BoxGeometry(2.58,.11,1.48),brass,0,1.86,0);
+      const top=new T.Shape();top.moveTo(-.77,0);top.lineTo(.77,0);top.lineTo(.77,.39);
+      top.quadraticCurveTo(.76,.80,0,.84);top.quadraticCurveTo(-.76,.80,-.77,.39);top.closePath();
+      const amber=new T.MeshBasicMaterial({color:glowColor("#ffd99c",1.17),toneMapped:false});
+      put(new T.ShapeGeometry(top),amber,0,.69,.677);
+      for(const x of [-.786,-.255,.255,.786])put(new T.BoxGeometry(.045,.76,.045),brass,x,1.02,.702);
+      put(new T.BoxGeometry(1.63,.105,.18),brass,0,.686,.739);
+      put(new T.BoxGeometry(1.53,.04,.05),brass,0,1.12,.706);
+      const crown=put(new T.TorusGeometry(.24,.041,6,16),brass,0,2.49,.07);
+      crown.rotation.y=.3;
+      for(let j=0;j<7;j++)this.parkBulb(g,-1.055+j*.35,1.91,.73,j%2?"#ffd692":"#ffe6ab",.052);
+      const puddle=canvasTexture(64,64,(ctx,w,h)=>{
+        const glow=ctx.createRadialGradient(w/2,h/2,1,w/2,h/2,w*.5);
+        glow.addColorStop(0,"#ffc46a74");glow.addColorStop(.55,"#eab36526");glow.addColorStop(1,"#eab36500");
+        ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+      });
+      const light=put(new T.PlaneGeometry(3.2,2.19),new T.MeshBasicMaterial({
+        map:puddle,transparent:true,opacity:.63,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1
+      }),0,.029,1.17);light.rotation.x=-pie/2;
+    };
+    kiosk(-6.02,-4.32,"#824762");kiosk(6.31,-5.75,"#65588b");
+    // The fair entrance sits behind the wheel and never participates in lamp timing.
+    const gateway=new T.Group();
+    gateway.name="fair-entry-arch";gateway.position.set(0,0,-1.63);
+    S.add(gateway);
+    const panel=metal("#a85a79",{roughness:.46}), trim=metal("#dda967",{roughness:.35});
+    function entry(geo,material,x,y,z){
+      const o=new T.Mesh(geo,material);o.position.set(x,y,z);gateway.add(o);return o;
+    }
+    entry(new T.TorusGeometry(1.225,.13,9,38,pie),panel,0,1.33,0);
+    entry(new T.TorusGeometry(1.236,.051,8,38,pie),trim,0,1.33,.115);
+    for(const side of [-1,1]){
+      entry(new T.BoxGeometry(.265,1.28,.27),panel,side*1.225,.67,0);
+      entry(new T.BoxGeometry(.40,.16,.41),trim,side*1.225,.15,.022);
+      entry(new T.BoxGeometry(.058,.98,.085),trim,side*1.224,.715,.15);
+      for(let j=0;j<4;j++) this.parkBulb(gateway,side*1.224,.48+j*.23,.208,"#ffcf88",.052);
+    }
+    for(let i=0;i<15;i++){
+      const a=i/14*pie;
+      this.parkBulb(gateway,Math.cos(a)*1.235,1.33+Math.sin(a)*1.235,.20,i%3?"#ffe290":"#ffbaab",.052);
+    }
+    entry(new T.BoxGeometry(2.94,.075,.75),panel,0,.026,.26);
+    entry(new T.BoxGeometry(2.51,.091,.67),trim,0,.084,.144);
+    entry(new T.BoxGeometry(2.18,.093,.37),panel,0,.124,-.083);
+    const badge=new T.Shape();
+    for(let i=0;i<10;i++){
+      const radius=i%2?.089:.184,a=pie/2+i*pie/5;
+      const x=Math.cos(a)*radius,y=Math.sin(a)*radius;
+      if(i)badge.lineTo(x,y);else badge.moveTo(x,y);
+    }
+    badge.closePath();
+    const entryStar=new T.Mesh(new T.ShapeGeometry(badge),new T.MeshBasicMaterial({color:glowColor("#ffd571",1.24),toneMapped:false}));
+    entryStar.position.set(0,2.77,.16);
+    gateway.add(entryStar);
+    // Low flowers frame the pavement without covering the wheel or tap area.
+    const beds=[[-6.3,4.6],[-4.9,5.75],[-7.2,2.4],[5.5,5.25],[6.9,3.8],[5.9,1.9]];
+    const canopy=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),matte("#ffffff"),beds.length*11);
+    const bloom=new T.InstancedMesh(new T.SphereGeometry(1,8,6),matte("#ffffff",{roughness:.72}),beds.length*35);
+    const flowerDummy=new T.Object3D(), pigment=new T.Color();
+    beds.forEach(([x,z],k)=>{
+      for(let j=0;j<11;j++){
+        const a=j*2.399963, r=Math.sqrt(j/10)*1.09;
+        flowerDummy.position.set(x+Math.cos(a)*r,.26+.085*Math.cos(a*2),z+Math.sin(a)*r*.69);
+        flowerDummy.scale.set(.55-j*.018,.27+j%3*.065,.43);
+        flowerDummy.rotation.set(.16,a,0);flowerDummy.updateMatrix();
+        canopy.setMatrixAt(k*11+j,flowerDummy.matrix);
+        canopy.setColorAt(k*11+j,pigment.set(j%3?"#50804a":"#6d9856"));
+      }
+      for(let j=0;j<7;j++){
+        const a=j*2.399963+k, r=Math.sqrt(j/7)*.98;
+        const ex=x+Math.cos(a)*r,ey=.56+.07*Math.sin(a),ez=z+Math.sin(a)*r*.70;
+        const tint=["#df80b7","#b696fd","#ff98c8","#f4a8cc"][(j+k)%4];
+        for(let l=0;l<5;l++){
+          const b=l*pie*.4+a;
+          flowerDummy.position.set(ex+Math.cos(b)*.073,ey,ez+Math.sin(b)*.093);
+          flowerDummy.scale.set(.095,.049,.063);
+          flowerDummy.rotation.set(.08,-b,.14);flowerDummy.updateMatrix();
+          bloom.setMatrixAt(k*35+j*5+l,flowerDummy.matrix);
+          bloom.setColorAt(k*35+j*5+l,pigment.set(tint));
+        }
+      }
+    });
+    canopy.name="Fairground flower bank";
+    canopy.receiveShadow=true;
+    S.add(canopy,bloom);
     tent(-9.5, -4, "#ff6fa8", "#fff0f6", 1.1);
     tent(10, -5, "#3fb4ff", "#f0f8ff", 1.2);
     tent(-15, -11, "#ffd84a", "#fff8e0", 1.3);
     tent(16, -12, "#8dff8a", "#f0fff0", 1.2);
     for (const [x, z, s] of [[-6.5, -7, 1.1], [7, -8, 1], [-12, 1, 1.2], [12.5, 0.5, 1.1], [-19, -4, 1.4], [20, -3, 1.3], [0, -14, 1.5], [-4, -16, 1.2], [5, -17, 1.3]]) tree(x, z, s);
-    for (const x of [-5.5, -3, 3, 5.5]) post(x, 4.2);
+    for (const x of [-5.5, -3, 3, 5.5]) post(x, 1.28);
     // Гирлянда между фонарями
     for (let k = 0; k < 28; k++) {
       const x = -6 + k * (12 / 27),
         y = 2.45 - Math.sin((k / 27) * pie) * 0.5;
       const g = new T.Group();
-      g.position.set(x, 0, 4.2);
+      g.position.set(x, 0, 1.28);
       S.add(g);
       this.parkBulb(g, 0, y, 0, LIGHTS[k % LIGHTS.length], 0.07);
     }
@@ -468,23 +704,56 @@ export class World {
     const base = new T.Mesh(new T.CylinderGeometry(2, 2.1, 0.3, 28), glossy("#ff6fa8"));
     base.position.y = 0.15;
     car.add(base);
-    const roof = new T.Mesh(new T.ConeGeometry(2.3, 1.2, 28), glossy("#ffd84a"));
-    roof.position.y = 3.2;
-    car.add(roof);
+    const stripedCanopy=new T.LatheGeometry([
+      new T.Vector2(2.28,0),new T.Vector2(2.29,.10),new T.Vector2(1.94,.18),
+      new T.Vector2(1.50,.37),new T.Vector2(1.01,.70),new T.Vector2(.47,.99),new T.Vector2(.03,1.08),
+    ],48).toNonIndexed();
+    const cs=stripedCanopy.attributes.position, tints=new Float32Array(cs.count*3), gold=new T.Color("#ffe397"), pink=new T.Color("#d967b5");
+    for(let k=0;k<cs.count;k+=3){
+      const theta=Math.atan2(cs.getX(k)+cs.getX(k+1)+cs.getX(k+2),cs.getZ(k)+cs.getZ(k+1)+cs.getZ(k+2));
+      const c=Math.floor((theta+pie+.0001)/pie*12)%2?pink:gold;
+      for(let j=0;j<3;j++)tints.set([c.r,c.g,c.b],(k+j)*3);
+    }
+    stripedCanopy.setAttribute("color",new T.BufferAttribute(tints,3));
+    const roof=new T.Mesh(stripedCanopy,glossy("#ffffff",{vertexColors:true,side:T.DoubleSide}));
+    roof.position.y=2.61;car.add(roof);
+    const trimMat=metal("#ffc866",{roughness:.36});
+    for(const [r,y,s] of [[2.28,2.664,.052],[2.25,2.61,.024],[2.06,.273,.069],[2.08,.114,.044]]){
+      const rim=new T.Mesh(new T.TorusGeometry(r,s,7,48),trimMat);rim.rotation.x=pie/2;rim.position.y=y;car.add(rim);
+    }
+    const crown=new T.Mesh(new T.OctahedronGeometry(.27),glossy("#ffd16f",{emissive:"#d3852e",emissiveIntensity:.3}));
+    crown.position.y=3.77;car.add(crown);
     const pole = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 3, 10), metal("#ffd84a"));
     pole.position.y = 1.6;
     car.add(pole);
     this.horses = [];
+    const carouselLacquer=glossy("#ffffff",{vertexColors:true,roughness:.43});
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * pie * 2;
       const h = new T.Group();
-      const body = new T.Mesh(new T.CapsuleGeometry(0.18, 0.5, 6, 10), glossy(["#ffffff", "#ffd0e0", "#d0f0ff"][i % 3]));
-      body.rotation.z = pie / 2;
-      h.add(body);
-      const head = new T.Mesh(new T.CapsuleGeometry(0.1, 0.25, 4, 8), glossy("#ffffff"));
-      head.position.set(0.38, 0.22, 0);
-      head.rotation.z = -0.5;
-      h.add(head);
+      const poses=[];
+      const coat=new T.Color(["#fcdbbe","#e5a892","#d8e6ff"][i%3]);
+      const saddle=new T.Color(["#8953b4","#4f93b7","#d9728f"][i%3]);
+      const mane=new T.Color(i%2?"#704459":"#715444"), hoof=new T.Color("#494156");
+      const orb=(x,y,z,sx,sy,sz,c,rz=0)=>poses.push([x,y,z,sx,sy,sz,c,rz]);
+      orb(0,0,0,.395,.186,.126,coat);
+      orb(.245,.144,0,.116,.255,.111,coat,-.49);
+      orb(.405,.302,0,.164,.104,.092,coat,-.39);
+      orb(.478,.264,0,.092,.057,.091,coat);
+      orb(.314,.402,0,.040,.075,.062,coat,.11);
+      orb(.175,.228,0,.071,.168,.085,mane,-.55);
+      orb(-.365,-.047,0,.072,.191,.076,mane,-.49);
+      orb(-.065,.148,0,.168,.075,.145,saddle,0);
+      for(const s of [-1,1]){
+        orb(.410,.334,s*.079,.026,.023,.014,hoof);
+        orb(-.214,-.16,s*.071,.057,.135,.064,coat,-.37);
+        orb(-.254,-.242,s*.069,.053,.044,.066,hoof,-.22);
+        orb(.267,-.117,s*.078,.058,.138,.059,coat,.70);
+        orb(.328,-.208,s*.078,.055,.051,.060,hoof,.61);
+      }
+      const horse=carouselHorse(poses,carouselLacquer);
+      h.add(horse);
+      h.userData.horse=horse;
       const rod = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 2.6, 6), metal("#ffd84a"));
       rod.position.y = 0.3;
       h.add(rod);
@@ -498,7 +767,7 @@ export class World {
       const a = (i / 16) * pie * 2;
       this.parkBulb(car, Math.cos(a) * 2.3, 2.65, Math.sin(a) * 2.3, LIGHTS[i % LIGHTS.length], 0.09);
     }
-    car.position.set(13.5, 0, -1);
+    car.position.set(7.7, 0, -4.5);
     S.add(car);
     this.carousel = car;
     this.setParkLit(0.25);
@@ -575,12 +844,12 @@ export class World {
       inner.position.z = z;
       rot.add(inner);
     }
-    const spokeMat = metal(look.spoke, { roughness: 0.35 });
+    const spokeMat = metal("#e9ad56", { metalness: 0.57, roughness: 0.29, emissive: "#61301a", emissiveIntensity: 0.36 });
     const nSp = level.size === "big" ? 20 : 16;
     this.chase = [];
     for (let i = 0; i < nSp; i++) {
       const a = (i / nSp) * pie * 2;
-      const sp = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, R, 6), spokeMat);
+      const sp = new T.Mesh(new T.CylinderGeometry(0.042, 0.058, R, 7), spokeMat);
       sp.position.set((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, 0);
       sp.rotation.z = a - pie / 2;
       rot.add(sp);
@@ -619,31 +888,67 @@ export class World {
     star.position.z = 0.26;
     rot.add(star);
     this.hubStar = star;
+    // Двойная латунная гирлянда на кольце: мелкие бусины, не игровые лампы.
+    const beads = new T.InstancedMesh(new T.SphereGeometry(0.045, 7, 5),
+      new T.MeshBasicMaterial({ color: "#ffe6aa", toneMapped: false }), 96);
+    const bead = new T.Matrix4();
+    for (let i = 0; i < beads.count; i++) {
+      const a = i / 48 * pie * 2;
+      const r = i < 48 ? R - 0.12 : R * 0.62 - 0.06;
+      beads.setMatrixAt(i, bead.makeTranslation(Math.cos(a) * r, Math.sin(a) * r, 0.24));
+    }
+    rot.add(beads);
+    this.landingPulse = new T.Mesh(new T.TorusGeometry(0.39, 0.026, 6, 32),
+      new T.MeshBasicMaterial({ color: "#ffe39b", transparent: true, depthWrite: false, toneMapped: false }));
+    this.landingPulse.position.set(0, H - R - 0.28, 0.52);
+    this.landingPulse.visible = false;
+    this.landAt = -10;
+    G.add(this.landingPulse);
     // Кабинки висят на внутреннем ободе и всегда смотрят вниз
     this.cabins = [];
     const nCab = level.size === "big" ? 10 : 8;
+    const profile=ps=>new T.LatheGeometry(ps.map(p=>new T.Vector2(...p)),24);
+    const lower=profile([[.018,-.63],[.15,-.605],[.236,-.555],[.283,-.464],[.294,-.391]]);
+    const upper=profile([[.292,-.161],[.274,-.113],[.173,-.065],[.05,-.051]]);
+    const glazing=profile([[.287,-.414],[.297,-.323],[.296,-.228],[.28,-.152]]);
+    const globe=new T.SphereGeometry(1,18,12);
+    const railGeo=new T.TorusGeometry(.292,.019,7,28).rotateX(-pie/2);
+    const stileGeo=new T.CylinderGeometry(.010,.012,.27,7);
+    const hingeGeo=new T.CylinderGeometry(.017,.017,.19,7);
+    const brass=metal("#ffd287");
+    const pane = new T.MeshPhysicalMaterial({
+      color:"#ffefdd",roughness:.16,metalness:.27,clearcoat:1,transparent:true,opacity:.27,depthWrite:false,
+    });
     for (let i = 0; i < nCab; i++) {
       const a = (i / nCab) * pie * 2 + pie / nCab;
       const piv = new T.Group();
       piv.position.set(Math.cos(a) * R * 0.62, Math.sin(a) * R * 0.62, 0);
       rot.add(piv);
       const hang = new T.Group();
+      hang.name="Glazed fairground gondola";
       piv.add(hang);
       const c = look.cab[i % look.cab.length];
-      const cab = new T.Mesh(new RoundedBoxGeometry(0.5, 0.42, 0.5, 2, 0.1), glossy(c));
-      cab.position.y = -0.36;
-      hang.add(cab);
-      const roof = new T.Mesh(new T.ConeGeometry(0.34, 0.18, 4), glossy("#ffffff"));
-      roof.rotation.y = pie / 4;
-      roof.position.y = -0.1;
-      hang.add(roof);
-      const window_ = new T.Mesh(new T.PlaneGeometry(0.3, 0.16), new T.MeshBasicMaterial({ color: new T.Color("#fff0b0").multiplyScalar(0.5), toneMapped: false }));
-      window_.position.set(0, -0.34, 0.26);
+      const enamel = glossy(c, {metalness:.19});
+      for (const shape of [lower,upper])hang.add(new T.Mesh(shape,enamel));
+      hang.add(new T.Mesh(glazing,pane));
+      const litColor = i%2 ? "#ffc3f2" : "#fff0b0";
+      const window_=new T.Mesh(globe,new T.MeshBasicMaterial({color:new T.Color(litColor).multiplyScalar(.49),toneMapped:false}));
+      window_.position.y=-.282;window_.scale.set(.251,.148,.251);
       hang.add(window_);
-      const rod = new T.Mesh(new T.CylinderGeometry(0.015, 0.015, 0.2, 6), metal("#dddddd"));
-      rod.position.y = -0.05;
+      for(const y of [-.403,-.155]){
+        const ring=new T.Mesh(railGeo,brass);ring.position.y=y;hang.add(ring);
+      }
+      const stiles=new T.InstancedMesh(stileGeo,brass,8), item=new T.Object3D();
+      for(let j=0;j<8;j++){
+        const theta=pie*(j+.5)/4;
+        item.position.set(Math.cos(theta)*.288,-.276,Math.sin(theta)*.288);
+        item.updateMatrix();stiles.setMatrixAt(j,item.matrix);
+      }
+      hang.add(stiles);
+      const rod = new T.Mesh(hingeGeo,brass);
+      rod.position.y = -0.035;
       hang.add(rod);
-      this.cabins.push({ hang, window_ });
+      this.cabins.push({ hang, window_, litColor });
     }
     // Огоньки на ободе: уже горящие и новые
     this.lampMeshes = new Map();
@@ -759,6 +1064,7 @@ export class World {
       this.flyer.bulb.material.color.set(color);
       this.flyer.bulb.material.emissive.copy(glowColor(color, 1.25));
       this.flyer.halo.material.color.set(color);
+      this.flyer.halo.material.opacity=.75;
       this.flyer.g.visible = true;
       this.flying = { t0: this.time, from: this.launchPos.clone(), to: new T.Vector3(0, cy, 0.3) };
       this.fox.arms.forEach((a) => (a.userData.kick = this.time));
@@ -769,9 +1075,9 @@ export class World {
       this.addLamp(e.lamp, true);
       const lit = Math.ceil(((wheel.level.supply - e.left) / wheel.level.supply) * this.cabins.length);
       for (let i = 0; i < lit; i++) {
-        this.cabins[i].window_.material.color.set("#fff0b0").multiplyScalar(1.6);
+        this.cabins[i].window_.material.color.set(this.cabins[i].litColor).multiplyScalar(1.6);
       }
-      this.foxJoy = this.time;
+      this.foxJoy = this.landAt = this.time;
       this.burst(new T.Vector3(0, cy, 0.4), 16, [LIGHTS[e.lamp.n % LIGHTS.length], "#ffffff"], 3);
       this.wheelLight.intensity = 6 * (1 - wheel.left / (wheel.lamps.length + wheel.left));
       this.paintBasket(wheel.left);
@@ -809,6 +1115,10 @@ export class World {
   sync(wheel, dt, assist, showLanding) {
     const t = this.time,
       calm = this.motion.matches;
+    const age = (t - this.landAt) / 0.55;
+    this.landingPulse.visible = age < 1;
+    this.landingPulse.scale.setScalar(calm ? 1 : 1 + 1.65 * clamp(age, 0, 1));
+    this.landingPulse.material.opacity = 0.85 * Math.max(0, 1 - age);
     const th = wheel.theta();
     this.rot.rotation.z = th * D2R;
     this.landingMark.visible = showLanding && wheel.state === "play";
@@ -829,7 +1139,7 @@ export class World {
       const p = clamp((t - this.bounce.t0) / 0.65, 0, 1);
       const to = this.launchPos;
       this.flyer.g.position.lerpVectors(this.bounce.from, to, p);
-      this.flyer.g.position.x = Math.sin(p * pie) * 0.9;
+      this.flyer.g.position.x += Math.sin(p * pie) * 0.9;
       this.flyer.g.position.y += Math.sin(p * pie) * 0.6;
       this.flyer.g.rotation.z = calm ? 0 : p * pie * 3;
       this.flyer.g.visible = p < 1;
@@ -843,6 +1153,7 @@ export class World {
       this.flyer.bulb.material.color.set(color);
       this.flyer.bulb.material.emissive.copy(glowColor(color, 1.25));
       this.flyer.halo.material.color.set(color);
+      this.flyer.halo.material.opacity=.38;
       this.flyer.g.position.copy(this.launchPos);
       if (!calm) this.flyer.g.position.y += Math.sin(t * 4) * 0.04;
     } else if (!this.flying && !this.bounce) this.flyer.g.visible = false;
@@ -853,7 +1164,11 @@ export class World {
     this.ring.material.color.copy(ringColor);
     this.ringGlow.material.color.copy(ringColor).multiplyScalar(0.5);
     this.ring.scale.setScalar(calm ? 1 : 1 + Math.sin(t * 5) * 0.06);
-    this.pathDots.forEach((d, k) => (d.material.opacity = ready ? 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(t * 6 - k)) : 0.1));
+    this.pathDots.forEach((d,k)=>{
+      const p=(k+.8)/(this.pathDots.length+1), from=this.launchPos;
+      d.position.set(from.x*(1-p),T.MathUtils.lerp(from.y,this.contactY,p),T.MathUtils.lerp(from.z,.32,p));
+      d.material.opacity=ready ? .2+.48*(.5+.5*Math.sin(t*7-k)) : .08;
+    });
     // Метка встречи и красная вспышка у мешающего огонька
     if (this.bumpMark.visible) {
       const f = clamp(1 - (t - this.bumpT) / 1.1, 0, 1);
@@ -898,7 +1213,9 @@ export class World {
       const want = this.flying ? -0.4 : 0;
       hu.look = (hu.look || 0) + (want - (hu.look || 0)) * Math.min(1, dt * 9);
       f.head.rotation.x = hu.look;
-      f.head.rotation.y = Math.sin(t * 24) * 0.22 * oops;
+      f.head.rotation.y = (!calm && this.flying ? .21 : .08) + Math.sin(t * 24) * 0.22 * oops;
+      f.scarf.rotation.y = calm ? 0 : Math.sin(t*3.1)*.18 + (this.flying ? .2 : 0);
+      f.scarf.rotation.z = calm ? 0 : Math.sin(t*3.8)*.075 + (this.flying ? .12 : 0);
     }
     // Падающая звезда над парком
     if (!this.meteor) {
@@ -924,7 +1241,7 @@ export class World {
       const p = clamp((t - this.doneT) / 1.5, 0, 1);
       this.setParkLit(0.25 + 0.75 * p);
       this.chase.forEach((b, k) => b.material.color.set(LIGHTS[(k + Math.floor(t * 6)) % LIGHTS.length]).multiplyScalar(calm ? 1.6 : 1.2 + Math.sin(t * 8 + k) * 0.8));
-      this.cabins.forEach((c) => c.window_.material.color.set("#fff0b0").multiplyScalar(2));
+      this.cabins.forEach((c) => c.window_.material.color.set(c.litColor).multiplyScalar(2));
       this.wheelLight.intensity = 9;
       this.hubStar.rotation.z = calm ? 0 : t * 2;
       const want = Math.floor((t - this.doneT) / 0.45);
@@ -936,8 +1253,12 @@ export class World {
         this.onFirework?.();
       }
     }
-    for (const h of this.horses) h.position.y = 1.4 + (calm ? 0 : Math.sin(t * 2 + h.userData.ph) * 0.15);
-    if (!calm) this.carousel.rotation.y = t * 0.3;
+    for (const h of this.horses) {
+      const phase=t*2.05+h.userData.ph;
+      h.userData.horse.position.y=calm ? 0 : Math.sin(phase)*.24;
+      h.userData.horse.rotation.z=calm ? 0 : Math.cos(phase)*.11;
+    }
+    this.carousel.rotation.y=calm ? 0 : t*.28;
     // Камера
     this.camera.position.set(0, this.cam.y + this.cam.dist * 0.12, this.cam.dist);
     this.camera.lookAt(0, this.cam.y, 0);

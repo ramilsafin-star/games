@@ -1,4 +1,4 @@
-// 3D «Дворового кубка»: двор с полем, ворота с сеткой, забор, домики, зрители-зверята, гирлянда флажков,
+// 3D «Дворового кубка»: двор с полем, ворота с сеткой, забор, домики, зрители, гирлянда флажков,
 // футболисты с большими головами, мяч, следы и искры. Игра идёт в плоскости z = 0, вид сбоку.
 import * as T from "../vendor/three/three.module.min.js?v=b03c5ace";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=b03c5ace";
@@ -59,19 +59,20 @@ function rng(seed) {
 }
 
 // ---------- Футболисты ----------
-// fur — шерсть, belly — мордочка и животик, shirt/shorts — форма, ear — уши
+// Старые ключи и прозвища — часть сохранений и лиги; теперь это эмблемы команд.
 export const ANIMALS = {
-  fox: { name: "Лисёнок", fur: "#ff8a3d", belly: "#fff3e4", ear: "pointy", inner: "#3a2a2e", nose: "#2b2030", shirt: "#2fbf8a", shorts: "#ffffff", tail: "fox" },
-  raccoon: { name: "Енотик", fur: "#9aa0b4", belly: "#f2f2f6", ear: "round", inner: "#5a5f72", nose: "#22222e", shirt: "#8f5bff", shorts: "#2b2b3d", mask: true, tail: "ring" },
-  bunny: { name: "Зайка", fur: "#ffffff", belly: "#fff0f4", ear: "long", inner: "#ffb3c8", nose: "#ff7fa0", shirt: "#3f9cff", shorts: "#ffffff" },
-  bear: { name: "Мишка", fur: "#b07a4a", belly: "#f2d6b0", ear: "round", inner: "#8a5a34", nose: "#3b2730", shirt: "#ff4f6d", shorts: "#ffffff" },
-  frog: { name: "Лягушонок", fur: "#6fd35f", belly: "#efffd8", ear: "none", inner: "#ff9fb0", nose: "#2a6a2a", shirt: "#ffc533", shorts: "#3a7aff", eyesTop: true },
-  panda: { name: "Панда", fur: "#ffffff", belly: "#ffffff", ear: "round", inner: "#22222e", nose: "#22222e", shirt: "#ff8f3f", shorts: "#22222e", panda: true },
-  cat: { name: "Котик", fur: "#f7b267", belly: "#fff4e6", ear: "pointy", inner: "#ff9fb0", nose: "#ff7f9a", shirt: "#ff5fa2", shorts: "#ffffff", tail: "cat", whiskers: true, stripes: "#e08a3c" },
-  koala: { name: "Коала", fur: "#a9b4c6", belly: "#eef2f8", ear: "fluffy", inner: "#f4f6fb", nose: "#3a3646", shirt: "#2fc7b8", shorts: "#2b2b3d", bigNose: true },
+  fox: { name: "Лисёнок", skin: "#eaa072", hair: "#51291d", iris: "#79401c", shirt: "#f66a1e", sleeve: "#fff1df", shorts: "#272732", trim: "#fff6e8", boot: "#252630", style: "striker", mark: "◆" },
+  raccoon: { name: "Енотик", skin: "#bd7a4d", hair: "#32201c", iris: "#563925", shirt: "#ffd12c", shorts: "#4b2d8d", trim: "#fff4b8", boot: "#633bb6", style: "cap", mark: "▰" },
+  bunny: { name: "Зайка", skin: "#eb9e77", hair: "#a43720", iris: "#418148", shirt: "#2862d7", shorts: "#fff5e5", trim: "#fff7e6", boot: "#2451b7", style: "pony", mark: "Ⅱ" },
+  bear: { name: "Мишка", skin: "#c08655", hair: "#513121", iris: "#4e3025", shirt: "#68bb2a", shorts: "#283a34", trim: "#dcff9d", boot: "#204d3c", style: "keeper", mark: "●" },
+  frog: { name: "Лягушонок", skin: "#eeaa7d", hair: "#d68b2a", iris: "#377b9f", shirt: "#bd2532", jersey: "#f4e4d7", sleeve: "#b72432", shorts: "#b1243c", trim: "#fff5e9", boot: "#343443", style: "blond", mark: "✦" },
+  panda: { name: "Панда", skin: "#9d603e", hair: "#271e20", iris: "#462a21", shirt: "#7045b6", shorts: "#262532", trim: "#f2e7ff", boot: "#322c55", style: "band", mark: "◐" },
+  cat: { name: "Котик", skin: "#d09176", hair: "#78412d", iris: "#5b733c", shirt: "#df4586", shorts: "#f8e5ee", trim: "#ffeed0", boot: "#7a2757", style: "curls", mark: "✧" },
+  koala: { name: "Коала", skin: "#bd855d", hair: "#30252b", iris: "#543f55", shirt: "#20a6a4", shorts: "#2b3247", trim: "#c8fff2", boot: "#215268", style: "sweep", mark: "◇" },
 };
+const PLAYER_ORB = new T.SphereGeometry(1, 16, 12);
 // Форма из раздевалки: рисунок футболки
-function shirtTexture(color, number, kit) {
+function shirtTexture(color, number, kit, trim, mark) {
   return canvasTexture(256, 128, (x, w, h) => {
     x.fillStyle = kit === "gold" ? "#ffcf3f" : color;
     x.fillRect(0, 0, w, h);
@@ -100,204 +101,207 @@ function shirtTexture(color, number, kit) {
       x.fillRect(0, 0, w, h);
     }
     x.fillStyle = kit === "gold" ? "#b0306a" : "#ffffff";
-    x.fillRect(0, 52, w, 12);
+    x.fillRect(0, 27, w, 6);
     x.font = "900 68px system-ui, sans-serif";
     x.textAlign = "center";
     x.textBaseline = "middle";
     x.lineWidth = 8;
-    x.strokeStyle = "#0004";
+    x.strokeStyle = "#23202e85";
     for (const cx of [64, 192]) {
       x.strokeText(String(number), cx, 72);
       x.fillText(String(number), cx, 72);
     }
+    // Значок команды: условный силуэт талисмана на груди и спине.
+    for (const cx of [93, 221]) {
+      x.save();
+      x.translate(cx, 12);
+      x.fillStyle = "#25263f";
+      x.beginPath();
+      x.moveTo(-10, -8); x.lineTo(10, -8); x.lineTo(8, 3);
+      x.quadraticCurveTo(6, 8, 0, 11); x.quadraticCurveTo(-6, 8, -8, 3);
+      x.closePath();
+      x.fill();
+      x.fillStyle = trim;
+      const dot = (px, py, r) => { x.beginPath(); x.arc(px, py, r, 0, pie * 2); x.fill(); };
+      dot(0, 3, 5);
+      if (mark === "Ⅱ") {
+        x.fillRect(-4, -7, 2.5, 8);
+        x.fillRect(1.5, -7, 2.5, 8);
+      } else if (mark === "◆" || mark === "✧") {
+        x.beginPath();
+        x.moveTo(-6, -6); x.lineTo(0, -1); x.lineTo(6, -6); x.lineTo(5, 4); x.lineTo(-5, 4);
+        x.closePath(); x.fill();
+      } else if (mark === "✦") {
+        dot(-4, -1, 2.4); dot(4, -1, 2.4);
+      } else {
+        const d = mark === "◇" ? 6 : 4.7;
+        dot(-d, -0.5, 2.5); dot(d, -0.5, 2.5);
+      }
+      if (mark === "▰" || mark === "◐") {
+        x.fillStyle = "#25263f";
+        x.fillRect(-4, 1, 8, 2.4);
+      }
+      x.restore();
+    }
   });
 }
-function footballer(kind, number, kit = "home") {
+function footballer(kind, number, kit = "home", spectator = false) {
   const A = ANIMALS[kind];
-  const g = new T.Group(),
-    body = new T.Group();
+  const g = new T.Group(), body = new T.Group();
   g.add(body);
-  const fur = matte(A.fur, { roughness: 0.75 }),
-    light = matte(A.belly),
-    dark = matte(A.inner);
-  // Тело в футболке с номером
-  const shirtTex = shirtTexture(A.shirt, number, kit);
+  const skin = matte(A.skin), warm = matte(new T.Color(A.skin).lerp(new T.Color("#a3372b"), 0.26));
+  const hair = matte(A.hair, { roughness: 0.54 });
+  const hi = matte(new T.Color(A.hair).lerp(new T.Color("#ffca87"), 0.23));
+  const white = matte("#fff8ed"), seam = matte(A.trim);
+  const shortMat = matte(A.shorts), black = matte("#24202a"), mouth = matte("#74362f");
+  const kitColor = kit === "gold" ? "#ffc533" : A.shirt;
+  const sleeveMat = matte(A.sleeve || kitColor);
+  const shirtTex = shirtTexture(A.jersey || A.shirt, number, kit, A.trim, A.mark);
   const shirtMat = kit === "gold" ? new T.MeshPhysicalMaterial({ map: shirtTex, roughness: 0.3, metalness: 0.35, clearcoat: 0.8 }) : new T.MeshStandardMaterial({ map: shirtTex, roughness: 0.6 });
-  const torso = new T.Mesh(new T.SphereGeometry(0.46, 24, 18), shirtMat);
-  torso.scale.set(1, 1.05, 0.92);
-  torso.position.y = 0.72;
-  body.add(torso);
-  const shorts = new T.Mesh(new T.CylinderGeometry(0.42, 0.44, 0.3, 20), matte(A.shorts));
-  shorts.position.y = 0.38;
-  body.add(shorts);
-  // Ноги: бедро вращается — так бьёт по мячу
-  const legs = [];
-  for (const s of [-1, 1]) {
-    const hip = new T.Group();
-    hip.position.set(0, 0.36, s * 0.18);
-    const leg = new T.Mesh(new T.CylinderGeometry(0.1, 0.11, 0.28, 10), fur);
-    leg.position.y = -0.14;
-    hip.add(leg);
-    const sock = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.08, 10), matte("#ffffff"));
-    sock.position.y = -0.26;
-    hip.add(sock);
-    const boot = new T.Mesh(new RoundedBoxGeometry(0.34, 0.14, 0.2, 2, 0.06), glossy(A.shirt === "#ffc533" ? "#3a7aff" : "#2b2b3d", { roughness: 0.3 }));
-    boot.position.set(0.08, -0.32, 0);
-    hip.add(boot);
-    body.add(hip);
-    legs.push(hip);
+
+  function mesh(parent, geometry, material, x, y, z) {
+    const m = new T.Mesh(geometry, material);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
   }
-  // Ручки
-  const arms = [];
+  function orb(parent, material, x, y, z, a, b, c) {
+    const m = mesh(parent, PLAYER_ORB, material, x, y, z);
+    m.scale.set(a, b, c);
+    return m;
+  }
+  function tube(parent, material, x, y, z, top, bottom, length) {
+    return mesh(parent, new T.CylinderGeometry(top, bottom, length, 12), material, x, y, z);
+  }
+  const torso = tube(body, shirtMat, 0, 0.91, 0, 0.385, 0.30, 0.66);
+  torso.scale.x = 0.73;
+  orb(body, sleeveMat, 0, 1.18, 0, 0.267, 0.16, 0.37);
+  // Контрастный воротник, шея и футбольные шорты.
+  orb(body, seam, 0.024, 1.28, 0, 0.195, 0.055, 0.211);
+  tube(body, skin, 0, 1.33, 0, 0.142, 0.157, 0.17);
+  orb(body, shortMat, 0, 0.545, 0, 0.23, 0.18, 0.309);
+
+  const legs = [], knees = [], arms = [], boots = [];
+  if (!spectator) {
+    for (const s of [-1, 1]) {
+      const hip = new T.Group();
+      hip.position.set(0, 0.49, s * 0.166);
+      body.add(hip);
+      legs.push(hip);
+      tube(hip, shortMat, 0, 0.003, 0, 0.151, 0.132, 0.26);
+      orb(hip, seam, 0, -0.035, s * 0.132, 0.019, 0.084, 0.018);
+      tube(hip, skin, 0, -.151, 0, .102, .093, .13);
+      const shin = new T.Group(); shin.position.y = -.211;
+      hip.add(shin); knees.push(shin);
+      orb(shin, skin, 0, .003, 0, .092, .074, .089);
+      tube(shin, white, 0, -.134, 0, .100, .080, .206);
+      tube(shin, matte(kitColor), 0, -.059, 0, .102, .100, .036);
+      tube(shin, matte(kitColor), 0, -.105, 0, .098, .096, .022);
+      const bootMat = glossy(A.boot, { roughness: 0.37 });
+      boots.push(mesh(shin, new RoundedBoxGeometry(.342, .154, .205, 2, .052), bootMat, .069, -.197, 0));
+      orb(shin, black, .072, -.247, 0, .18, .018, .106);
+      for (let l = 0; l < 3; l++) orb(shin, white, .108 - l * .043, -.122 + l * .004, 0, .010, .008, .066);
+      for (const z of [-.063,.063]) {
+        orb(shin, seam, -.009, -.260, z, .026, .014, .022);
+        orb(shin, seam, .150, -.260, z, .025, .014, .022);
+      }
+    }
+  }
   for (const s of [-1, 1]) {
-    const arm = new T.Mesh(new T.CapsuleGeometry(0.09, 0.22, 6, 10), fur);
-    arm.position.set(0, 0.78, s * 0.46);
+    const arm = new T.Group();
+    arm.position.set(0, 1.15, s * 0.34);
     arm.rotation.x = s * 0.5;
     body.add(arm);
     arms.push(arm);
+    orb(arm, sleeveMat, 0, -0.088, 0, 0.132, 0.166, 0.14);
+    if (!spectator) {
+      tube(arm, seam, 0.014, -0.193, 0, 0.119, 0.115, 0.044);
+      tube(arm, skin, 0.027, -0.31, 0, 0.093, 0.074, 0.224);
+      orb(arm, A.style === "keeper" ? white : skin, 0.073, -0.445, 0, 0.088, 0.092, 0.082);
+      orb(arm, A.style === "keeper" ? white : skin, 0.116, -0.399, -s * 0.046, 0.041, 0.061, 0.036);
+    }
   }
-  // Большая голова
   const head = new T.Group();
   head.position.y = 1.62;
   body.add(head);
-  const skull = new T.Mesh(new T.SphereGeometry(0.62, 32, 24), fur);
-  head.add(skull);
-  if (A.panda) {
-    for (const s of [-1, 1]) {
-      const patch = new T.Mesh(new T.SphereGeometry(0.16, 14, 10), dark);
-      patch.scale.set(0.6, 1, 1.2);
-      patch.position.set(0.5, 0.06, s * 0.2);
-      head.add(patch);
-    }
-  }
-  const muzzle = new T.Mesh(new T.SphereGeometry(0.3, 20, 14), light);
-  muzzle.scale.set(0.7, 0.75, 1);
-  muzzle.position.set(0.44, -0.16, 0);
-  head.add(muzzle);
-  if (A.mask) {
-    const mask = new T.Mesh(new T.SphereGeometry(0.62, 32, 12, -0.9, 1.8, 1.25, 0.45), dark);
-    mask.scale.setScalar(1.015);
-    head.add(mask);
-  }
-  const nose = new T.Mesh(new T.SphereGeometry(0.075, 12, 10), glossy(A.nose, { roughness: 0.2 }));
-  nose.position.set(0.66, -0.08, 0);
-  if (A.bigNose) {
-    nose.scale.set(1.4, 2.2, 1.9);
-    nose.position.set(0.66, -0.04, 0);
-  }
-  head.add(nose);
-  // Усы котика
-  if (A.whiskers) {
-    const wm = matte("#5a4a4a");
-    for (const s of [-1, 1])
-      for (const k of [-1, 1]) {
-        const wsk = new T.Mesh(new T.CylinderGeometry(0.008, 0.008, 0.34, 4), wm);
-        wsk.rotation.x = pie / 2 + s * 0.15;
-        wsk.rotation.z = k * 0.12;
-        wsk.position.set(0.66, -0.16 + k * 0.03, s * 0.2);
-        head.add(wsk);
-      }
-  }
-  // Полоски на лбу котика
-  if (A.stripes) {
-    for (const k of [-1, 0, 1]) {
-      const st = new T.Mesh(new T.CapsuleGeometry(0.035, 0.16, 4, 6), matte(A.stripes));
-      st.position.set(0.3, 0.5, k * 0.13);
-      st.rotation.z = 0.9;
-      head.add(st);
-    }
-  }
-  // Глаза смотрят вперёд (+x)
+  // Глаза и лицо направлены вдоль +X: лицо хорошо читается и в профиль на поле.
+  orb(head, skin, 0, 0.177, 0, 0.455, 0.477, 0.437);
+  orb(head, skin, 0.129, -0.042, 0, 0.315, 0.252, 0.366);
   const eyes = [];
+  const iris = matte(A.iris);
   for (const s of [-1, 1]) {
-    const ey = A.eyesTop ? 0.5 : 0.1,
-      ex = A.eyesTop ? 0.25 : 0.5;
-    if (A.eyesTop) {
-      const bulge = new T.Mesh(new T.SphereGeometry(0.2, 14, 10), fur);
-      bulge.position.set(0.2, 0.46, s * 0.26);
-      head.add(bulge);
-    }
-    const white = new T.Mesh(new T.SphereGeometry(0.14, 16, 12), matte("#ffffff"));
-    white.position.set(ex, ey, s * 0.22);
-    head.add(white);
-    const pupil = new T.Mesh(new T.SphereGeometry(0.085, 12, 10), glossy("#1d1420", { roughness: 0.1 }));
-    pupil.position.set(ex + 0.1, ey + 0.01, s * 0.22);
-    head.add(pupil);
-    const shine = new T.Mesh(new T.SphereGeometry(0.025, 8, 6), new T.MeshBasicMaterial({ color: "#ffffff" }));
-    shine.position.set(ex + 0.18, ey + 0.05, s * 0.2);
-    head.add(shine);
-    eyes.push(white, pupil, shine);
-    const cheek = new T.Mesh(new T.SphereGeometry(0.08, 10, 8), matte("#ff9fb8"));
-    cheek.scale.set(0.4, 0.6, 1);
-    cheek.position.set(0.5, -0.18, s * 0.34);
-    head.add(cheek);
-    // Уши
-    if (A.ear === "pointy") {
-      const ear = new T.Mesh(new T.ConeGeometry(0.2, 0.42, 4), fur);
-      ear.position.set(-0.05, 0.62, s * 0.3);
-      ear.rotation.x = s * 0.35;
-      head.add(ear);
-      const tip = new T.Mesh(new T.ConeGeometry(0.1, 0.18, 4), dark);
-      tip.position.set(-0.05, 0.8, s * 0.36);
-      tip.rotation.x = s * 0.35;
-      head.add(tip);
-    } else if (A.ear === "round") {
-      const ear = new T.Mesh(new T.SphereGeometry(0.2, 14, 10), A.panda ? dark : fur);
-      ear.position.set(-0.1, 0.52, s * 0.4);
-      head.add(ear);
-      if (!A.panda) {
-        const inner = new T.Mesh(new T.SphereGeometry(0.11, 12, 8), dark);
-        inner.position.set(0.0, 0.52, s * 0.43);
-        head.add(inner);
-      }
-    } else if (A.ear === "fluffy") {
-      // Коала: большие пушистые уши со светлой серединкой
-      const ear = new T.Mesh(new T.SphereGeometry(0.3, 16, 12), fur);
-      ear.scale.set(0.7, 1, 1);
-      ear.position.set(-0.12, 0.42, s * 0.56);
-      head.add(ear);
-      const inner = new T.Mesh(new T.SphereGeometry(0.18, 12, 10), light);
-      inner.scale.set(0.5, 1, 1);
-      inner.position.set(-0.02, 0.42, s * 0.6);
-      head.add(inner);
-    } else if (A.ear === "long") {
-      const ear = new T.Mesh(new T.CapsuleGeometry(0.11, 0.62, 6, 12), fur);
-      ear.position.set(-0.12, 0.92, s * 0.2);
-      ear.rotation.x = s * 0.18;
-      head.add(ear);
-      const inner = new T.Mesh(new T.CapsuleGeometry(0.05, 0.5, 6, 8), dark);
-      inner.position.set(-0.02, 0.92, s * 0.2);
-      inner.rotation.x = s * 0.18;
-      head.add(inner);
+    orb(head, skin, -0.057, 0.058, s * 0.422, 0.103, 0.146, 0.075);
+    if (!spectator) orb(head, warm, -0.016, 0.057, s * 0.467, 0.057, 0.083, 0.029);
+    const eye = new T.Group();
+    eye.position.set(0.372, 0.172, s * 0.198);
+    eye.rotation.y = -s * 0.27;
+    head.add(eye);
+    orb(eye, black, 0.013, 0.003, 0, 0.074, 0.107, 0.106);
+    orb(eye, white, 0.033, -0.007, 0, 0.068, 0.092, 0.096);
+    orb(eye, iris, 0.091, -0.009, -s * 0.009, 0.025, 0.063, 0.058);
+    orb(eye, black, 0.111, -0.009, -s * 0.009, 0.015, 0.043, 0.038);
+    orb(eye, white, 0.124, 0.021, s * 0.015, 0.010, 0.021, 0.019);
+    eyes.push(eye);
+    const brow = orb(head, hair, 0.395, 0.309, s * 0.203, 0.035, 0.038, 0.122);
+    brow.rotation.set(s * -0.21, -s * 0.31, -0.17);
+    if (!spectator) {
+      const blush = orb(head, warm, 0.329, 0.012, s * 0.304, 0.027, 0.057, 0.075);
+      blush.rotation.y = -s * 0.8;
     }
   }
-  // Ротик-улыбка
-  const smile = new T.Mesh(new T.TorusGeometry(0.09, 0.022, 6, 16, pie), matte("#5a2a3a"));
-  smile.position.set(0.6, -0.27, 0);
-  smile.rotation.set(pie, pie / 2, 0);
-  head.add(smile);
-  // Хвост
-  if (A.tail) {
-    const tail = new T.Group();
-    tail.position.set(-0.4, 0.5, 0);
-    const n = 5;
-    for (let k = 0; k < n; k++) {
-      const thin = A.tail === "cat";
-      const seg = new T.Mesh(new T.SphereGeometry(thin ? 0.09 : 0.15 + Math.sin((k / n) * pie) * 0.06, 12, 10), A.tail === "ring" && k % 2 ? dark : k === n - 1 && (A.tail === "fox" || thin) ? (thin ? matte(A.stripes) : light) : fur);
-      // Кошачий хвост — тонкий, загнут вверх
-      if (thin) seg.position.set(-k * 0.1, k * k * 0.05, 0);
-      else seg.position.set(-k * 0.14, k * 0.1, 0);
-      tail.add(seg);
-    }
-    body.add(tail);
-    body.userData.tail = tail;
+  orb(head, skin, 0.435, 0.054, 0, 0.101, 0.078, 0.080);
+  const smile = orb(head, mouth, 0.408, -0.106, 0, 0.029, 0.069, 0.119);
+  smile.rotation.x = -0.12;
+  orb(head, white, 0.429, -0.085, 0.006, 0.016, 0.027, 0.096).rotation.x = -0.12;
+  if (A.style === "striker" && !spectator) {
+    const bandage = orb(head, matte("#fff6e5"), 0.312, 0.021, 0.332, 0.033, 0.042, 0.092);
+    bandage.rotation.set(-0.15, -0.84, 0.04);
   }
-  g.traverse((o) => o.isMesh && (o.castShadow = true));
+
+  // Макушка и затылок, прическа/повязка различают игроков даже с дальней камеры.
+  orb(head, hair, -0.126, 0.355, 0, 0.375, 0.328, 0.453);
+  orb(head, hair, -0.241, 0.181, 0, 0.259, 0.346, 0.395);
+  if (A.style === "cap") {
+    orb(head, matte("#7542bc"), -0.047, 0.462, 0, 0.454, 0.252, 0.458);
+    orb(head, matte("#a56df4"), 0.382, 0.433, 0, 0.282, 0.037, 0.294).rotation.z = -0.14;
+  }
+  if (A.style === "keeper" || A.style === "curls") {
+    for (let i = 0; i < (spectator ? 5 : 11); i++) {
+      const a = i * 2.40;
+      orb(head, i % 3 ? hair : hi, -0.021 + Math.cos(a) * 0.24, 0.53 + (i % 3) * 0.048, Math.sin(a) * 0.31, 0.143, 0.147, 0.139);
+    }
+  } else if (A.style !== "cap") {
+    for (let i = 0; i < (spectator ? 3 : 6); i++) {
+      const z = i * 0.123 - (spectator ? 0.12 : 0.30);
+      const tuft = orb(head, i % 2 ? hair : hi, 0.211 - Math.abs(z) * 0.26, 0.462 - z * 0.22, z, 0.282, 0.107, 0.117);
+      tuft.rotation.set(0, -0.43 + z, A.style === "blond" ? -0.94 : -0.63 + z * 0.42);
+    }
+    if (!spectator && (A.style === "striker" || A.style === "blond")) {
+      for (let i = 0; i < 3; i++)
+        orb(head, i === 1 ? hi : hair, -0.127 + i * 0.10, 0.644 - i * 0.021, -0.27 + i * 0.24, 0.244, 0.10, 0.11).rotation.z = -0.58 - i * 0.22;
+    }
+  }
+  let pony = null;
+  if (A.style === "pony") {
+    const band = mesh(head, new T.TorusGeometry(0.431, 0.038, 8, 24), matte("#ffd044"), -0.10, 0.465, 0);
+    band.rotation.set(pie / 2, 0, -0.29);
+    band.scale.set(0.9, 1, 1);
+    pony = new T.Group();
+    pony.position.set(-0.367, 0.494, 0);
+    head.add(pony);
+    orb(pony, matte("#ffc540"), -0.024, 0.023, 0, 0.095, 0.134, 0.12);
+    orb(pony, hair, -0.147, 0.16, 0, 0.214, 0.213, 0.208).rotation.z = -0.45;
+    orb(pony, hi, -0.254, 0.125, 0.064, 0.212, 0.116, 0.172).rotation.z = 0.53;
+    orb(pony, hair, -0.365, 0.027, 0.081, 0.173, 0.102, 0.116).rotation.z = 0.81;
+  } else if (A.style === "band") {
+    const band = mesh(head, new T.TorusGeometry(0.413, 0.046, 8, 20), seam, -0.057, 0.347, 0);
+    band.rotation.x = pie / 2;
+  }
+  if (!spectator) g.traverse((o) => o.isMesh && (o.castShadow = true));
   const shadow = blobShadow(1.6);
   g.add(shadow);
-  return { group: g, body, head, legs, arms, eyes, shadow, kind };
+  return { group: g, body, head, legs, knees, arms, eyes, shadow, boots, pony, kind };
 }
-
 
 // ---------- Значки бонусов ----------
 export const ITEM_COLORS = { star: "#ffd84a", speed: "#ffb02e", snow: "#7fe0ff", magnet: "#ff5f7f", big: "#ff8fd0" };
@@ -708,10 +712,15 @@ export class World {
       this.clouds.push(c);
     }
     // Газон: полосы скоса, разметка
-    const grass = canvasTexture(1024, 256, (x, w, h) => {
+    const grass = canvasTexture(1536, 384, (x, w, h) => {
       for (let i = 0; i < 16; i++) {
-        x.fillStyle = i % 2 ? "#5fcf5a" : "#6edc66";
+        x.fillStyle = i % 2 ? "#73ab44" : "#7fb84b";
         x.fillRect((i * w) / 16, 0, w / 16 + 1, h);
+      }
+      const turf = rng(287);
+      for (let i = 0; i < 6900; i++) {
+        x.fillStyle = i % 2 ? "#17432422" : "#f1ffba31";
+        x.fillRect(turf() * w, turf() * h, 1 + turf() * 3, 1 + turf() * 4);
       }
       x.strokeStyle = "#ffffffe6";
       x.lineWidth = 6;
@@ -737,64 +746,110 @@ export class World {
     field.rotation.x = -pie / 2;
     field.receiveShadow = true;
     S.add(field);
-    const lawn = new T.Mesh(new T.PlaneGeometry(200, 120), matte("#58c050"));
+    const lawn = new T.Mesh(new T.PlaneGeometry(200, 120), matte("#74ab46"));
     lawn.rotation.x = -pie / 2;
     lawn.position.y = -0.02;
     lawn.receiveShadow = true;
     S.add(lawn);
-    // Забор из цветных досок
-    const plankCols = ["#ff8f5f", "#ffd25f", "#7fd0ff", "#ff9fd0", "#9fe07a", "#c8a0ff"];
-    const plankGeo = new RoundedBoxGeometry(0.62, 3.2, 0.14, 2, 0.06);
-    const planks = new T.InstancedMesh(plankGeo, new T.MeshStandardMaterial({ roughness: 0.8 }), 60);
-    const d = new T.Object3D();
-    for (let i = 0; i < 60; i++) {
-      d.position.set(-21 + i * 0.7, 1.55 + Math.sin(i * 1.7) * 0.08, -4.6);
-      d.rotation.set(0, 0, Math.sin(i * 2.3) * 0.03);
-      d.updateMatrix();
-      planks.setMatrixAt(i, d.matrix);
-      planks.setColorAt(i, new T.Color(plankCols[i % plankCols.length]));
+    // Chain-link court and low brick curb: the cover's real courtyard, not a toy palisade.
+    const wire = [];
+    const panelZ = -4.58, xmin=-21, xmax=21,Hf=3.42;
+    for(let i=-12;i<115;i++){
+      const origin=xmin+i*.415;
+      for(const sign of [-1,1]){
+        const end=origin+sign*Hf*.71, l=Math.max(xmin,Math.min(origin,end)),r=Math.min(xmax,Math.max(origin,end));
+        if(l>=r)continue;
+        wire.push(l,.24+(l-origin)/(sign*.71),panelZ,r,.24+(r-origin)/(sign*.71),panelZ);
+      }
     }
-    planks.castShadow = planks.receiveShadow = true;
-    S.add(planks);
-    const rail = new T.Mesh(new T.BoxGeometry(42, 0.18, 0.1), matte("#a8743f"));
-    rail.position.set(0, 2.4, -4.5);
-    S.add(rail);
-    // Зрители за забором: головы зверят подпрыгивают
+    const wireGeo=new T.BufferGeometry();
+    wireGeo.setAttribute("position",new T.Float32BufferAttribute(wire,3));
+    S.add(new T.LineSegments(wireGeo,new T.LineBasicMaterial({color:"#aac3b0",transparent:true,opacity:.75,fog:true})));
+    const postMat=matte("#536d59",{metalness:.27}), broad=matte("#9d8064");
+    const curb=new T.Mesh(new RoundedBoxGeometry(42,.42,.33,1,.04),broad);
+    curb.position.set(0,.14,panelZ);curb.receiveShadow=true;S.add(curb);
+    const rail=new T.Mesh(new T.BoxGeometry(42,.135,.14),postMat);rail.position.set(0,Hf+.24,panelZ);S.add(rail);
+    const beam=rail.clone();beam.position.y=1.89;beam.scale.y=.48;S.add(beam);
+    const pg=new T.CylinderGeometry(.085,.116,3.8,9), xf=new T.Object3D();
+    const posts=new T.InstancedMesh(pg,postMat,14);
+    for(let i=0;i<14;i++){xf.position.set(-20.9+i*3.2,1.96,panelZ);xf.updateMatrix();posts.setMatrixAt(i,xf.matrix);}
+    posts.castShadow=true;S.add(posts);
+    // Half-height painted timber facing below the wire, like the cover.
+    // The tall net remains clear above it so faces and both goals stay visible.
+    const picketGeo=new RoundedBoxGeometry(.34,1,.091,1,.035);
+    const pickets=new T.InstancedMesh(picketGeo,matte("#ffffff",{roughness:.78}),94);
+    const nailheads=new T.InstancedMesh(new T.SphereGeometry(.033,8,5),matte("#8e7156",{metalness:.20}),188);
+    const fenceColor=["#efa58f","#f1cb79","#9ac7dd","#a9d79d","#c9ade3","#f0b8ce"];
+    const color=new T.Color();
+    for(let i=0;i<pickets.count;i++) {
+      const x=-20.61+i*.442,h=1.29+.23*(.5+.5*Math.sin(i*2.17));
+      xf.position.set(x,.23+h*.5,panelZ+.074);
+      xf.scale.set(1,h,1);
+      xf.rotation.z=.017*Math.sin(i*4.1);
+      xf.updateMatrix();
+      pickets.setMatrixAt(i,xf.matrix);
+      pickets.setColorAt(i,color.set(fenceColor[i%fenceColor.length]).multiplyScalar(.95+.07*Math.sin(i*1.9)));
+      for(let j=0;j<2;j++){
+        xf.position.set(x,.46+j*.78,panelZ+.131);
+        xf.scale.set(1,1,.38);
+        xf.rotation.z=0;xf.updateMatrix();
+        nailheads.setMatrixAt(i*2+j,xf.matrix);
+      }
+    }
+    pickets.name="Painted wooden fence";
+    nailheads.name="Painted fence nail heads";
+    pickets.receiveShadow=true;
+    S.add(pickets,nailheads);
+    // Зрители за забором: болельщики подпрыгивают
     this.fans = [];
     const fanKinds = ["bunny", "bear", "frog", "panda", "raccoon", "fox", "bunny", "bear", "frog", "panda"];
     fanKinds.forEach((k, i) => {
-      const f = footballer(k, 0);
-      f.group.position.set(-15 + i * 3.3 + R(), 2.05, -5.2);
-      f.group.rotation.y = pie / 2 - 0.2 + (R() - 0.5) * 0.4;
+      const f = footballer(k, 0, "home", true);
+      f.group.position.set(-15 + i * 3.3 + R(), .75, -5.9);
+      f.group.rotation.y = -pie / 2 - 0.2 + (R() - 0.5) * 0.4;
       f.group.scale.setScalar(0.8);
       f.shadow.visible = false;
       S.add(f.group);
-      this.fans.push({ ...f, base: 2.05, ph: R() * 6 });
+      this.fans.push({ ...f, base: .75, ph: R() * 6 });
     });
     // Домики и деревья за забором
     const houseCols = [
-      ["#fff3d6", "#ff6b5f"],
-      ["#ffe0e8", "#5f8bff"],
-      ["#e0f0ff", "#ffb02e"],
-      ["#e8ffe0", "#c85fff"],
+      ["#ebcc8e", "#ca6c4d"],
+      ["#e0b0ad", "#8680c6"],
+      ["#bdd6ce", "#628bc9"],
+      ["#e9cc99", "#db9a53"],
     ];
     this.windows = [];
     for (let k = 0; k < 7; k++) {
       const h = new T.Group();
       const [wc, rc] = houseCols[k % 4];
-      const H = 3 + R() * 2;
+      const H = 4.7 + R() * 3.2;
       const wall = new T.Mesh(new RoundedBoxGeometry(4, H, 3, 2, 0.15), matte(wc));
       wall.position.y = H / 2;
       h.add(wall);
-      const roof = new T.Mesh(new T.ConeGeometry(3.2, 2, 4), matte(rc, { flatShading: true }));
-      roof.position.y = H + 1;
+      const roof = new T.Mesh(new T.ConeGeometry(3.1, 1.24, 4), matte(rc, { flatShading: true }));
+      roof.position.y = H + .62;
       roof.rotation.y = pie / 4;
       h.add(roof);
-      for (let w = 0; w < 2; w++) {
-        const win = new T.Mesh(new RoundedBoxGeometry(0.8, 0.9, 0.1, 2, 0.08), glossy("#9fe0ff", { emissive: "#fff3c0", emissiveIntensity: 0.15 }));
-        win.position.set(-0.9 + w * 1.8, H * 0.62, 1.52);
-        h.add(win);
-        this.windows.push(win);
+      const lintel=matte("#f0dec1"),wood=matte("#88543f"),leaf=matte("#6b883c");
+      for (let row=0; row<2; row++)for (let w = 0; w < 2; w++) {
+        const wx=-.93+w*1.86,wy=H*(row===0?.37:.70);
+        const win = new T.Mesh(new RoundedBoxGeometry(0.70, .91, .095, 2, 0.061), glossy("#78a4bb", { emissive: "#fff3c0", emissiveIntensity: 0.15 }));
+        win.position.set(wx,wy,1.58);h.add(win);this.windows.push(win);
+        for(const [sx,sy,ex,ey] of [[-.40,0,.105,1.02],[.40,0,.105,1.02],[0,.49,.88,.084],[0,-.48,.88,.084],[0,0,.064,.865],[0,.055,.673,.055]]){
+          const frame=new T.Mesh(new T.BoxGeometry(ex,ey,.094),lintel);
+          frame.position.set(wx+sx,wy+sy,1.635);h.add(frame);
+        }
+        if(row===1){
+          const planter=new T.Mesh(new T.BoxGeometry(.83,.19,.29),wood);
+          planter.position.set(wx,wy-.54,1.75);h.add(planter);
+          for(let j=0;j<4;j++){
+            const l=new T.Mesh(new T.SphereGeometry(.129,8,6),leaf);
+            l.position.set(wx+(j-1.5)*.167,wy-.386+Math.sin(j*3+k)*.03,1.78);h.add(l);
+            const bloom=new T.Mesh(new T.SphereGeometry(.074,8,6),matte(j%2?"#df6595":"#e7cc7c"));
+            bloom.position.copy(l.position);bloom.position.y+=.10;h.add(bloom);
+          }
+        }
       }
       h.position.set(-24 + k * 8 + R() * 2, 0, -12 - R() * 5);
       h.rotation.y = (R() - 0.5) * 0.4;
@@ -813,22 +868,7 @@ export class World {
       t.traverse((o) => o.isMesh && (o.castShadow = true));
       S.add(t);
     }
-    // Гирлянда флажков над полем
-    this.flags = [];
-    const flagCols = ["#ff4f6d", "#ffc533", "#3fdc7a", "#3fb4ff", "#8f5bff"];
-    for (const [x0, x1] of [[-12, 0], [0, 12]]) {
-      for (let i = 0; i <= 12; i++) {
-        const u = i / 12,
-          x = x0 + (x1 - x0) * u,
-          y = 9.4 - Math.sin(u * pie) * 1.3;
-        const f = new T.Mesh(new T.ConeGeometry(0.28, 0.6, 3), matte(flagCols[(i + (x0 < 0 ? 0 : 2)) % 5], { side: T.DoubleSide }));
-        f.rotation.set(pie, 0, 0);
-        f.scale.z = 0.12;
-        f.position.set(x, y - 0.3, -3.8);
-        S.add(f);
-        this.flags.push(f);
-      }
-    }
+    this.bunting = this.buildBunting();
     // Ворота
     this.goals = [-1, 1].map((s) => this.goal(s));
     // Цветы вдоль края поля спереди (ниже уровня игры, не мешают)
@@ -836,7 +876,7 @@ export class World {
     for (let k = 0; k < 40; k++) {
       const x = -14 + k * 0.72 + R() * 0.3;
       const f = new T.Group();
-      const c = ["#ff6fa8", "#ffd23f", "#ffffff", "#b47cff", "#ff8f3f"][k % 5];
+      const c = ["#db7d99", "#ffd23f", "#ffffff", "#b47cff", "#ff8f3f"][k % 5];
       for (let p = 0; p < 5; p++) {
         const pe = new T.Mesh(petal, matte(c));
         pe.position.set(Math.cos((p / 5) * pie * 2) * 0.12, 0.25, Math.sin((p / 5) * pie * 2) * 0.12);
@@ -868,9 +908,81 @@ export class World {
     S.add(this.trail);
     this.makeParticles();
     this.buildExtras();
+    this.buildCupBackdrop();
     this.players = [];
   }
+  buildBunting() {
+    // Sewn pennants sag on the rope between real poles behind the touchline.
+    const S=this.scene, pos=[], color=[], bend=[], indices=[];
+    const cloth=["#dc4564","#ffcb35","#51bf78","#399de6","#a260db"];
+    const ropeMat=matte("#655645"), timber=matte("#7a735f");
+    const z=-5.15, ropeY=u=>5.3-Math.sin(u*pie)*.78;
+    for(const [x0,x1,offset] of [[-13.6,-4.75,0],[4.75,13.6,2]]){
+      const samples=Array.from({length:13},(_,i)=>new T.Vector3(x0+(x1-x0)*i/12,ropeY(i/12),z));
+      const rope=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(samples),24,.018,5,false),ropeMat);
+      S.add(rope);
+      for(const x of [x0,x1]){
+        const mast=new T.Mesh(new T.CylinderGeometry(.036,.054,5.45,7),timber);
+        mast.position.set(x,2.7,z); S.add(mast);
+      }
+      for(let j=1;j<=9;j++){
+        const u=j/10, x=x0+(x1-x0)*u, y=ropeY(u), base=pos.length/3, pigment=new T.Color(cloth[(j+offset)%cloth.length]);
+        for(const [dx,dy,dz,w,k] of [[-.31,0,0,0,.92],[0,0,.015,0,1.08],[.31,0,0,0,.91],[-.18,-.27,.048,.42,.80],[.19,-.27,.045,.44,1],[.025,-.685,.099,1,.69]]) {
+          pos.push(x+dx,y+dy,z+dz);color.push(pigment.r*k,pigment.g*k,pigment.b*k);bend.push(w);
+        }
+        for(const n of [0,3,1,1,3,4,1,4,2,3,5,4])indices.push(base+n);
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute("color",new T.Float32BufferAttribute(color,3));
+    geo.setAttribute("bend",new T.Float32BufferAttribute(bend,1));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    const clock={value:0}, wind={value:1};
+    const fabric=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.86});
+    fabric.onBeforeCompile=shader=>{
+      shader.uniforms.buntingClock=clock;shader.uniforms.buntingWind=wind;
+      shader.vertexShader="uniform float buntingClock, buntingWind; attribute float bend;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+        float wave=sin(buntingClock*3.1+position.x*1.1);
+        transformed.z+=bend*wave*.24*buntingWind;
+        transformed.x+=bend*wave*.071*buntingWind;
+        transformed.y+=bend*wave*wave*.06*buntingWind;`);
+    };
+    const pennants=new T.Mesh(geo,fabric);
+    pennants.name="Windborne courtyard bunting";
+    S.add(pennants);
+    return {pennants,clock,wind};
+  }
   // ---------- Огни, украшения, бонусы, шарики, подавалка, кольца ----------
+  buildCupBackdrop() {
+    // Props sit entirely behind the back fence and never cover either goal.
+    const S = this.scene;
+    const pole = new T.CylinderGeometry(0.095, 0.13, 6, 8);
+    const metal = matte("#454764"), warm = glossy("#f8ce70", { emissive: "#ffb052", emissiveIntensity: 0.5 });
+    for (const x of [-14.6, 14.6]) {
+      const m = new T.Mesh(pole, metal);
+      m.position.set(x, 3, -6.9);
+      S.add(m);
+      const screen = new T.Mesh(new RoundedBoxGeometry(1.7, 0.72, 0.27, 2, 0.1), metal);
+      screen.position.set(x, 6, -6.9);
+      S.add(screen);
+      const lamp = new T.Mesh(new T.BoxGeometry(1.38, 0.43, 0.07), warm);
+      lamp.position.set(x, 6, -6.73);
+      S.add(lamp);
+    }
+    const sign = canvasTexture(768, 160, (c, w, h) => {
+      const grad = c.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, "#e69041"); grad.addColorStop(0.28, "#bc4c45");
+      grad.addColorStop(0.74, "#254a84"); grad.addColorStop(1, "#3d9bcc");
+      c.fillStyle = grad; c.fillRect(0, 0, w, h);
+      c.strokeStyle = "#ffe6b4"; c.lineWidth = 6; c.strokeRect(12, 12, w - 24, h - 24);
+      c.textAlign = "center"; c.textBaseline = "middle"; c.font = "bold 63px system-ui";
+      c.fillStyle = "#ffefc9"; c.fillText("ДВОРОВОЙ КУБОК", w / 2, h / 2 + 3);
+    });
+    const panel = new T.Mesh(new T.PlaneGeometry(7.7, 1.6), new T.MeshBasicMaterial({ map: sign }));
+    panel.position.set(0, 4.65, -6.4);
+    S.add(panel);
+  }
   buildExtras() {
     const S = this.scene,
       R = rng(23);
@@ -1146,7 +1258,7 @@ export class World {
       t.repeat.set(rx, ry);
       return new T.MeshBasicMaterial({ map: t, transparent: true, side: T.DoubleSide, depthWrite: false });
     };
-    const backNet = new T.Mesh(new T.PlaneGeometry(2.6, F.bar, 8, 8), netMat(8, 10));
+    const backNet = new T.Mesh(new T.PlaneGeometry(2.6, F.bar, 14, 14), netMat(8, 10));
     backNet.rotation.y = pie / 2;
     backNet.position.set(s * F.half, F.bar / 2, 0);
     g.add(backNet);
@@ -1159,7 +1271,7 @@ export class World {
     g.add(sideNet);
     g.traverse((o) => o.isMesh && o.material === white && (o.castShadow = true));
     this.scene.add(g);
-    return { group: g, backNet, base: Float32Array.from(backNet.geometry.attributes.position.array), shake: 0 };
+    return { group: g, backNet, base: Float32Array.from(backNet.geometry.attributes.position.array), shake: 0, side: s, hitY: 0, power: .5 };
   }
   // kinds — [левый, правый]; kit — форма левого игрока (из раздевалки); solo — правого нет (испытание)
   setPlayers(kinds, kit = "home", solo = false) {
@@ -1178,10 +1290,8 @@ export class World {
       magnet.position.y = 0.06;
       magnet.visible = false;
       f.group.add(magnet);
-      const boots = [];
-      f.group.traverse((o) => o.isMesh && o.geometry.type === "RoundedBoxGeometry" && o !== ice && boots.push(o));
       this.scene.add(f.group);
-      return { ...f, swing: 0, stunned: 0, celebrate: 0, ice, magnet, boots, bigK: 1 };
+      return { ...f, swing: 0, stunned: 0, celebrate: 0, ice, magnet, bigK: 1 };
     });
   }
   // ---------- События ----------
@@ -1190,6 +1300,10 @@ export class World {
     if (p) p.swing = 1;
     const b = this.ballMesh.position;
     const star = kind === "star";
+    if (!this.motion.matches && b.y < 1.2) {
+      this.burst(new T.Vector3(b.x, 0.11, b.z + 0.2), star ? 25 : 17,
+        ["#e6ec83", "#8ab23e", "#c5e672", "#ab8241"], star ? 3.8 : 2.4);
+    }
     this.burst(b, star ? 50 : 12, star ? ["#ffe066", "#ff8fd0", "#7fe8ff", "#ffffff"] : ["#ffffff", "#fff3a0"], star ? 6 : 2.5);
     this.wave(b, star ? "#ffe066" : "#ffffff", star ? 3.2 : 1.5, star ? 0.5 : 0.28);
     if (star) {
@@ -1204,11 +1318,15 @@ export class World {
     const p = this.players[side];
     if (p) p.swing = 1;
   }
-  goalScored(side, star) {
+  goalScored(side, star, hit = null) {
     // Сетка ворот, в которые забили, колышется
     const gi = side === 0 ? 1 : 0;
-    this.goals[gi].shake = 1;
-    const at = new T.Vector3(gi ? 9 : -9, 1.6, 0);
+    const net=this.goals[gi];
+    const y=clamp(Number.isFinite(hit?.y)?hit.y:1.55,.18,FIELD.bar-.12);
+    net.hitY=y-FIELD.bar*.5;
+    net.power=.27+clamp(Math.abs(hit?.vx||0)/25,0,.32);
+    net.shake=this.motion.matches?0:1;
+    const at = new T.Vector3(gi ? 9 : -9, y, 0);
     this.confetti(at);
     this.confetti(at.clone().setY(3));
     this.burst(at, 70, ["#ffe066", "#ff4f6d", "#3fb4ff", "#3fdc7a", "#ffffff"], 7);
@@ -1217,7 +1335,11 @@ export class World {
     this.wave(at, star ? "#ff8fd0" : "#ffe066", 9, 0.9);
     this.flashLight.position.set(at.x * 0.85, 3, 2.5);
     this.flashLight.intensity = 14;
-    this.punch(at.x * 0.55, 1.6, 0.9);
+    // Lower three-quarter shot of the celebrating player and net, then
+    // restore the full pitch well before the automatic kickoff.
+    const scorer=this.players[side]?.group.position.x ?? (at.x*.54);
+    const nearby=Math.abs(at.x-scorer)<7.8;
+    this.punch(nearby?(scorer*.65+at.x*.35):at.x*.63,1.42,nearby?1.36:1.04,nearby?.53:.35);
     if (this.fireworksOn) this.fireworks(3);
     this.shake(star ? 0.45 : 0.3);
     const p = this.players[side];
@@ -1225,9 +1347,9 @@ export class World {
     for (const f of this.fans) f.cheer = 2.5;
   }
   // Камера ненадолго подъезжает к точке (x, y)
-  punch(x, y, dur = 0.9) {
+  punch(x, y, dur = 0.9, depth = 0.22) {
     if (this.motion.matches) return;
-    this.punchAt = { x, y, t: 0, dur };
+    this.punchAt = { x, y, t: 0, dur, depth };
   }
   stun(side) {
     const p = this.players[side];
@@ -1312,7 +1434,10 @@ export class World {
       const sw = Math.sin((1 - v.swing) * pie) * v.swing * 1.6;
       v.legs[0].rotation.z = run ? Math.sin(ph) * 0.7 : 0;
       v.legs[1].rotation.z = sw > 0.01 ? sw * 1.6 : run ? -Math.sin(ph) * 0.7 : 0;
-      v.arms[0].rotation.z = run ? -Math.sin(ph) * 0.6 : 0;
+      const stride = Math.sin(ph), air = p.y > .05;
+      v.knees[0].rotation.z = (-Math.max(0, -stride) * (run ? .49 : 0) - (air ? .33 : 0)) * calm;
+      v.knees[1].rotation.z = (-Math.max(0, stride) * (run ? .47 : 0) - (air ? .43 : 0)) * (1 - sw) * calm;
+      v.arms[0].rotation.z = run ? -stride * 0.6 : 0;
       v.arms[1].rotation.z = run ? Math.sin(ph) * 0.6 : 0;
       v.body.position.y = run ? Math.abs(Math.sin(ph)) * 0.08 : Math.sin(t * 3 + i) * 0.02 * calm;
       v.body.rotation.z = p.vy > 0.5 ? 0.15 : 0;
@@ -1333,7 +1458,7 @@ export class World {
         v.arms[0].rotation.x = -0.5;
         v.arms[1].rotation.x = 0.5;
       }
-      if (v.body.userData.tail) v.body.userData.tail.rotation.z = Math.sin(t * 6 + i) * 0.3;
+      if (v.pony) v.pony.rotation.z = Math.sin(t * (run ? 12 : 6) + i) * (run ? 0.21 : 0.08) * calm;
       const blink = (t + i * 1.3) % 3.6 > 3.48;
       for (const e of v.eyes) e.scale.y = blink ? 0.15 : 1;
       v.shadow.position.y = 0.015 - p.y;
@@ -1473,7 +1598,8 @@ export class World {
       c.position.x += c.userData.speed * dt * calm;
       if (c.position.x > 80) c.position.x = -80;
     }
-    this.flags.forEach((f, i) => (f.rotation.z = Math.sin(t * 2 + i * 0.7) * 0.15 * calm));
+    this.bunting.clock.value=t;
+    this.bunting.wind.value=this.motion.matches?0:1;
     for (const f of this.fans) {
       f.cheer = Math.max(0, (f.cheer || 0) - dt);
       const jump = f.cheer > 0 ? Math.abs(Math.sin(t * 10 + f.ph)) * 0.8 : Math.abs(Math.sin(t * 1.5 + f.ph)) * 0.08 * calm;
@@ -1526,12 +1652,20 @@ export class World {
       }
     }
     this.flashLight.intensity *= Math.pow(0.004, dt);
-    // Сетка ворот колышется после гола
+    // A hit pushes the mesh outward at the ball's height. The wave
+    // spreads and dies out, while the tied perimeter stays on the posts.
     for (const g of this.goals) {
       if (g.shake <= 0) continue;
-      g.shake = Math.max(0, g.shake - dt * 0.8);
-      const a = g.backNet.geometry.attributes.position;
-      for (let i = 0; i < a.count; i++) a.setZ(i, g.base[i * 3 + 2] + Math.sin(g.base[i * 3] * 3 + t * 18) * Math.sin(g.base[i * 3 + 1] * 2) * 0.35 * g.shake);
+      g.shake = this.motion.matches?0:Math.max(0, g.shake - dt * 0.8);
+      const age = (1-g.shake)/.8, a = g.backNet.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) {
+        const j=i*3, x=g.base[j], y=g.base[j+1];
+        const pin=Math.max(0,1-(x/1.3)**2)*Math.max(0,1-(y/(FIELD.bar*.5))**2);
+        const dist=Math.hypot(x,y-g.hitY), tau=Math.max(0,age-dist*.113);
+        const feel=Math.min(1,tau*11)*Math.exp(-tau*5.7-dist*.62);
+        const rebound=Math.sin(tau*14.1)*feel*pin*g.power*g.side*(g.shake>0?1:0);
+        a.setZ(i,g.base[j+2]+rebound);
+      }
       a.needsUpdate = true;
     }
     // Частицы
@@ -1585,10 +1719,15 @@ export class World {
       if (this.punchAt) {
         const pa = this.punchAt;
         pa.t += dt;
-        const k = Math.sin(Math.min(1, pa.t / pa.dur) * pie) * 0.22;
+        const phase=Math.min(1,pa.t/pa.dur);
+        const zoomIn=Math.sin(phase*pie);
+        const narrow=this.camera.aspect<1.10?.68:1;
+        const k=zoomIn*pa.depth*narrow;
         this.camera.position.x += (pa.x - this.camera.position.x) * k;
-        this.camera.position.z += (pa.y + 6 - this.camera.position.z) * k * 0.6;
-        this.lookNow.x += (pa.x - this.lookNow.x) * k * 1.2;
+        this.camera.position.y += (4.6 - this.camera.position.y) * k * .65;
+        this.camera.position.z += (pa.y + 5.2 - this.camera.position.z) * k * .84;
+        this.lookNow.x += (pa.x - this.lookNow.x) * k * 1.15;
+        this.lookNow.y += (pa.y - this.lookNow.y) * k * .68;
         if (pa.t >= pa.dur) this.punchAt = null;
       }
       if (this.shakeAmp > 0.001) {
@@ -1628,7 +1767,6 @@ export class World {
     scene.add(key);
     const f = footballer(kind, 10);
     f.shadow.visible = false;
-    f.group.rotation.y = -0.6 - pie / 2 + pie / 2;
     f.group.rotation.y = -pie / 2 + 0.55;
     scene.add(f.group);
     const cam = new T.PerspectiveCamera(30, 1, 0.1, 50);

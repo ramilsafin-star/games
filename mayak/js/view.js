@@ -5,12 +5,12 @@ import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=092eaf93";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=092eaf93";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=092eaf93";
-import { makeSky, makeSea, makeFoam, makeDecals } from "./sea.js?v=092eaf93";
+import { makeSky, makeSea, makeFoam, makeDecals } from "./sea.js?v=coast-7";
 import { Particles, Marks, DOT, BUBBLE, SPARK, PUFF, STREAK, RAIN, MARK_ASK, MARK_ALARM, MARK_GRAB } from "./fx.js?v=092eaf93";
 import {
   BOAT_LOOK, LAMP_Y, SHARED, bellGeometry, boatGeometry, harborGeometry, lifeRingGeometry, lighthouseGeometry,
   reefGeometry, shadeBodyGeometry, shadeMaterial, shoreGeometry, toyMaterial, whaleGeometry, findGeometry,
-} from "./models.js?v=092eaf93";
+} from "./models.js?v=coast-3";
 import { BOATS, SHADES, BUOY_R, WHALE } from "./rules.js?v=092eaf93";
 
 // Уровни графики: 0 — низкий (без свечения, мелкая картинка, мало капель), 1 — средний, 2 — высокий
@@ -81,7 +81,7 @@ export class BayView {
     this.decals = makeDecals(96);
     this.particles = new Particles(1500);
     this.marks = new Marks(40);
-    this.scene.add(this.sky.mesh, this.sea.mesh, this.foam.mesh, this.decals.mesh, this.particles.mesh, this.marks.mesh);
+    this.scene.add(this.sky.mesh, this.sea.mesh, this.foam.mesh, this.foam.breaker, this.decals.mesh, this.particles.mesh, this.marks.mesh);
 
     this.toy = toyMaterial();
     this.land = new T.Group(); // берег, деревня, маяк — пересобираются под форму бухты
@@ -129,9 +129,14 @@ export class BayView {
     // «меньше движения» в системе: молния мягче, без тряски
     this.calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    this.composer = new EffectComposer(renderer);
+    const gl = renderer.getContext();
+    this.floatTargets = Boolean(gl.getExtension("EXT_color_buffer_float") ||
+      gl.getExtension("EXT_color_buffer_half_float"));
+    const target = this.floatTargets ? undefined : new T.WebGLRenderTarget(1,1,{type:T.UnsignedByteType});
+    this.composer = new EffectComposer(renderer,target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.5, 0.55, 0.9);
+    this.bloom.enabled = this.floatTargets && LEVELS[this.level].bloom;
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.resize();
@@ -172,7 +177,7 @@ blending: T.CustomBlending,
         uniform vec3 uColor;
         varying float vFade;
         void main() {
-          float a = (0.012 + 0.2 * pow(vFade, 2.4)) * uPower;
+          float a = (0.022 + 0.20 * pow(vFade, 2.03) + 0.055 * sin(vFade * 3.14159)) * uPower;
           gl_FragColor = vec4(uColor * a, 1.0);
         }
       `,
@@ -216,6 +221,10 @@ blending: T.CustomBlending,
       const tower = new T.Mesh(lighthouseGeometry(this.paint), this.toy);
       this.tower = tower;
       tower.position.set(bay.light.x, 0.1, -bay.light.z);
+      // The cover's taller silhouette; the sea-level beam footprint is unchanged.
+      const towerY = 1.24;
+      tower.scale.set(1.13, towerY, 1.13);
+      const lanternY = 0.1 + LAMP_Y * towerY;
       const village = harborGeometry();
       const harbor = new T.Mesh(village.geometry, this.toy);
       harbor.position.set(bay.harbor.x, 0, 0);
@@ -235,8 +244,8 @@ blending: T.CustomBlending,
       this.windowsLit = -1;
       this.land.add(shore, tower, harbor, this.bell, win);
       this.harborLight.position.set(bay.harbor.x, 1.6, -0.3);
-      this.lampLight.position.set(bay.light.x, LAMP_Y + 0.2, -bay.light.z + 0.6);
-      this.lamp = new T.Vector3(bay.light.x, LAMP_Y, -bay.light.z);
+      this.lampLight.position.set(bay.light.x, lanternY + 0.2, -bay.light.z + 0.6);
+      this.lamp = new T.Vector3(bay.light.x, lanternY, -bay.light.z);
       const end = bay.depth + 5.5;
       this.sea.mesh.scale.set(bay.hw * 2 + 150, end + 14, 1);
       this.sea.mesh.position.set(0, 0, -(end - 14) / 2);
@@ -294,7 +303,7 @@ blending: T.CustomBlending,
     const next = pref > 0 ? pref - 1 : level ?? autoLevel();
     this.level = clamp(next, 0, 2);
     if (pref > 0) this.quality = 1;
-    this.bloom.enabled = LEVELS[this.level].bloom;
+    this.bloom.enabled = this.floatTargets && LEVELS[this.level].bloom;
     if (this.width) this.resize();
   }
   // color — цвет луча [r, g, b] или null (радужный); paint — краска маяка { stripe, roof }
@@ -630,7 +639,7 @@ blending: T.CustomBlending,
 
     // --- лучи ---
     const beam = game.beam;
-    sea.uTime.value = t;
+    sea.uTime.value = this.calm ? t * 0.2 : t;
     sea.uWarm.value.set(this.warm.r, this.warm.g, this.warm.b);
     sea.uStorm.value = this.storm;
     sea.uBolt.value = boltNow;
@@ -641,9 +650,9 @@ blending: T.CustomBlending,
     sea.uSpotAxes.value.set(beam.a, beam.b, beamPower);
     this.placeCone(this.cone, beam, this.lamp.x, this.lamp.y, this.lamp.z);
     this.placeCone(this.coneCore, beam, this.lamp.x, this.lamp.y, this.lamp.z, 0.55);
-    const flicker = (1 + 0.06 * Math.sin(t * 9)) * beamPower;
-    this.cone.uniforms.uPower.value = 0.55 * flicker;
-    this.coneCore.uniforms.uPower.value = 0.8 * flicker;
+    const flicker = (this.calm ? 1 : 1 + 0.06 * Math.sin(t * 9)) * beamPower;
+    this.cone.uniforms.uPower.value = 0.72 * flicker;
+    this.coneCore.uniforms.uPower.value = 0.92 * flicker;
     this.beamLight.position.set(beam.x, 3, -beam.z);
     this.beamLight.intensity = 15 * beamPower;
     this.beamLight.distance = 5.5 + beam.a * 1.4;
@@ -668,6 +677,8 @@ blending: T.CustomBlending,
     sea.uHarbor.value.z = game.harborGlow;
     this.foam.uniforms.uTime.value = t;
     this.foam.uniforms.uLit.value = this.flash;
+    this.foam.uniforms.uStorm.value = this.storm;
+    this.foam.breaker.visible = !this.calm;
     this.hemi.intensity = 1.25 + this.flash * 1.3 + this.dawn * 0.9 + boltNow * 2.2 - this.storm * 0.25;
     this.toy.userData.glow.value = 1 - this.dawn * 0.35;
 

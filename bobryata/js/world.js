@@ -10,6 +10,8 @@ import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=6ce5c
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=6ce5cfe1";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=6ce5cfe1";
 import { shoreField, landHeight } from "./race.js?v=6ce5cfe1";
+import { beaver, timber, timberAssets } from "./postal-model.js?v=courier-relief-1";
+import { riverScenery, animateScenery } from "./river-scenery.js?v=postal261212";
 
 const pie = Math.PI;
 const clamp = T.MathUtils.clamp;
@@ -18,13 +20,13 @@ const matte = (color, extra = {}) => new T.MeshStandardMaterial({ color, roughne
 const W3 = (x, y, h = 0) => new T.Vector3(x, h, -y);
 
 export const THEMES = {
-  meadow: { sky: ["#5fc8ff", "#d6f4ff"], water: ["#2f9fe8", "#7fdcff"], grass: "#6fd36a", grass2: "#9fe07a", sand: "#ffe2a0", road: "#d9a868", trees: ["#3fbf5a", "#5bd46d", "#2fa04c"], flowers: ["#ff6fa8", "#ffd23f", "#ffffff", "#b47cff"] },
+  meadow: { sky: ["#5fc8ff", "#d6f4ff"], water: ["#0a6c85", "#22c8bd"], grass: "#65952f", grass2: "#84b944", sand: "#c5a672", road: "#be8752", trees: ["#347947", "#4e9846", "#68ae48"], flowers: ["#ff6fa8", "#ffd23f", "#ffffff", "#b47cff"] },
   lake: { sky: ["#7fb8ff", "#e8f4ff"], water: ["#2f7fe0", "#6fc8ff"], grass: "#5fc86a", grass2: "#8fdc7a", sand: "#f6dca0", road: "#d4a266", trees: ["#2fa04c", "#3fbf5a", "#1f8a4c"], flowers: ["#ffffff", "#ffd23f", "#7fb8ff"] },
   sunset: { sky: ["#ff9f7a", "#ffe0c0"], water: ["#4f6fd8", "#ff9fb0"], grass: "#9fd05a", grass2: "#c8e06a", sand: "#ffd8a0", road: "#d8965e", trees: ["#ff8f3f", "#ffb02e", "#e8452f"], flowers: ["#ff5f5f", "#ffd23f", "#ff9f3f"] },
   lilies: { sky: ["#8fd8ff", "#f0fff4"], water: ["#1fa08a", "#5fe0c0"], grass: "#7fdc6a", grass2: "#a8e88a", sand: "#f0e6b0", road: "#d9b070", trees: ["#5bd46d", "#7fdc6a", "#3fbf5a"], flowers: ["#ff8fd0", "#ffffff", "#ffd23f"] },
   islands: { sky: ["#3fb4ff", "#e0f8ff"], water: ["#1f8fe8", "#4fe0f0"], grass: "#5fd06a", grass2: "#8fe07a", sand: "#fff0c0", road: "#e0b878", trees: ["#2fa04c", "#3fbf5a", "#5bd46d"], flowers: ["#ff6fa8", "#ffd23f", "#ffffff"], palms: true },
 };
-export const CAPS = ["#ff8f1f", "#3f8cff", "#ff5fa8", "#3fdc7a"];
+export const CAPS = ["#c93531", "#3f8cff", "#ff5fa8", "#3fdc7a"];
 
 function canvasTexture(w, h, draw) {
   const c = document.createElement("canvas");
@@ -49,6 +51,14 @@ const glowSprite = (color, size, opacity = 0.9) => {
   s.scale.setScalar(size);
   return s;
 };
+const bridgeShadow = canvasTexture(64, 64, (ctx) => {
+  const edge = ctx.createRadialGradient(32, 32, 10, 32, 32, 31);
+  edge.addColorStop(0, "rgba(10,48,55,.52)");
+  edge.addColorStop(.63, "rgba(12,65,57,.31)");
+  edge.addColorStop(1, "rgba(23,87,73,0)");
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, 64, 64);
+});
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -79,117 +89,24 @@ const label = (text, bg, fg, w = 256, h = 64) => {
   return tex;
 };
 
-// ---------- Брёвнышко ----------
-const logGeo = new T.CylinderGeometry(0.11, 0.11, 0.9, 10).rotateZ(pie / 2);
-const logEndGeo = new T.CircleGeometry(0.11, 10);
-const logMat = matte("#c98b55", { roughness: 0.7 }),
-  logEnd = matte("#f2d0a0");
-function log() {
+const { beam, beamMats, rope, ropeMaterial } = timberAssets();
+const log = () => {
   const g = new T.Group();
-  g.add(new T.Mesh(logGeo, logMat));
-  for (const s of [-1, 1]) {
-    const e = new T.Mesh(logEndGeo, logEnd);
-    e.position.x = s * 0.451;
-    e.rotation.y = (s * pie) / 2;
-    g.add(e);
-  }
+  timber(g);
   return g;
-}
+};
 
-// ---------- Бобрёнок ----------
-function beaver(cap) {
-  const g = new T.Group(),
-    body = new T.Group();
-  g.add(body);
-  const fur = matte("#a0683a", { roughness: 0.75 }),
-    light = matte("#f2d6b0"),
-    dark = matte("#5a3a22");
-  const torso = new T.Mesh(new T.SphereGeometry(0.34, 22, 16), fur);
-  torso.scale.set(1, 1.1, 0.95);
-  torso.position.y = 0.42;
-  body.add(torso);
-  const belly = new T.Mesh(new T.SphereGeometry(0.24, 18, 12), light);
-  belly.scale.set(0.9, 1.05, 0.55);
-  belly.position.set(0, 0.4, -0.2);
-  body.add(belly);
-  const head = new T.Group();
-  head.position.set(0, 0.92, -0.04);
-  body.add(head);
-  head.add(new T.Mesh(new T.SphereGeometry(0.3, 22, 16), fur));
-  const snout = new T.Mesh(new T.SphereGeometry(0.16, 16, 12), light);
-  snout.scale.set(1.1, 0.8, 0.9);
-  snout.position.set(0, -0.08, -0.24);
-  head.add(snout);
-  const nose = new T.Mesh(new T.SphereGeometry(0.06, 12, 8), glossy("#3b2730", { roughness: 0.2 }));
-  nose.position.set(0, -0.01, -0.38);
-  head.add(nose);
-  // Два больших зуба
-  for (const s of [-1, 1]) {
-    const tooth = new T.Mesh(new RoundedBoxGeometry(0.06, 0.09, 0.03, 2, 0.01), matte("#ffffff"));
-    tooth.position.set(s * 0.033, -0.17, -0.33);
-    head.add(tooth);
-    // Глазки: белок, зрачок и блик — добрый взгляд
-    const white = new T.Mesh(new T.SphereGeometry(0.066, 14, 10), matte("#ffffff", { roughness: 0.4 }));
-    white.position.set(s * 0.12, 0.08, -0.235);
-    head.add(white);
-    const eye = new T.Mesh(new T.SphereGeometry(0.044, 12, 8), glossy("#1d1420", { roughness: 0.1 }));
-    eye.position.set(s * 0.118, 0.074, -0.282);
-    head.add(eye);
-    const shine = new T.Mesh(new T.SphereGeometry(0.014, 8, 6), new T.MeshBasicMaterial({ color: "#ffffff" }));
-    shine.position.set(s * 0.118 + 0.014, 0.092, -0.322);
-    head.add(shine);
-    const ear = new T.Mesh(new T.SphereGeometry(0.08, 12, 8), dark);
-    ear.position.set(s * 0.22, 0.2, 0.02);
-    head.add(ear);
-    (head.userData.ears ||= []).push(ear);
-    const cheek = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), matte("#ff9fb0"));
-    cheek.scale.set(1, 0.6, 0.4);
-    cheek.position.set(s * 0.19, -0.04, -0.2);
-    head.add(cheek);
-  }
-  // Кепка почтальона
-  // Кепка сидит на макушке, козырёк приподнят — глаза открыты
-  const capTop = new T.Mesh(new T.SphereGeometry(0.31, 20, 12, 0, pie * 2, 0, pie * 0.34), glossy(cap));
-  capTop.position.y = 0.075;
-  head.add(capTop);
-  const visor = new T.Mesh(new T.CylinderGeometry(0.19, 0.19, 0.03, 18, 1, false, pie / 2, pie), glossy(cap));
-  visor.position.set(0, 0.235, -0.15);
-  visor.rotation.x = -0.28;
-  head.add(visor);
-  // Плоский хвост-лопата
-  const tail = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.06, 18).scale(1, 1, 1.45), matte("#6b4428", { roughness: 0.45 }));
-  tail.position.set(0, 0.16, 0.42);
-  tail.rotation.x = -0.55;
-  body.add(tail);
-  // Лапки
-  const feet = [];
-  for (const s of [-1, 1]) {
-    const foot = new T.Mesh(new T.SphereGeometry(0.1, 10, 8), dark);
-    foot.scale.set(1, 0.5, 1.4);
-    foot.position.set(s * 0.16, 0.05, -0.05);
-    body.add(foot);
-    feet.push(foot);
-    const arm = new T.Mesh(new T.CapsuleGeometry(0.06, 0.18, 6, 8), fur);
-    arm.position.set(s * 0.3, 0.55, -0.12);
-    arm.rotation.x = -1.1;
-    body.add(arm);
-  }
-  // Брёвнышки на спине (до 12, по 3 в ряд)
-  const stack = new T.Group();
-  stack.position.set(0, 0.62, 0.18);
-  body.add(stack);
-  const logs = [];
-  for (let k = 0; k < 12; k++) {
-    const l = log();
-    l.scale.setScalar(0.62);
-    l.position.set(0, Math.floor(k / 3) * 0.14, (k % 3) * 0.14 - 0.14);
-    l.visible = false;
-    stack.add(l);
-    logs.push(l);
-  }
-  g.traverse((o) => o.isMesh && (o.castShadow = true));
-  g.scale.setScalar(1.15);
-  return { group: g, body, head, feet, logs, stack, tail, ears: head.userData.ears };
+function resources(root) {
+  const found = new Set();
+  root.traverse((o) => {
+    if (o.geometry) found.add(o.geometry);
+    if (o.isInstancedMesh) found.add(o);
+    for (const mat of Array.isArray(o.material) ? o.material : [o.material]) if (mat) {
+      found.add(mat);
+      if (mat.map) found.add(mat.map);
+    }
+  });
+  return found;
 }
 
 export class World {
@@ -197,33 +114,38 @@ export class World {
     this.canvas = canvas;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
-    this.renderer.toneMapping = T.NeutralToneMapping;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.scene = new T.Scene();
     const pmrem = new T.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.38;
     pmrem.dispose();
-    this.scene.fog = new T.Fog(0xd6f4ff, 30, 90);
-    this.camera = new T.PerspectiveCamera(52, 1, 0.1, 300);
-    this.hemi = new T.HemisphereLight(0xffffff, 0x88c870, 1.15);
+    this.scene.fog = new T.Fog(0xd6f4ff, 22, 111);
+    this.camera = new T.PerspectiveCamera(56, 1, 0.1, 190);
+    this.hemi = new T.HemisphereLight(0xe4f6ff, 0xb0875a, 1.08);
     this.scene.add(this.hemi);
-    this.sun = new T.DirectionalLight(0xfff0d8, 2.2);
+    this.sun = new T.DirectionalLight(0xffdca9, 2.5);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 60 });
-    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.bias = -0.00045;
+    this.sun.shadow.normalBias = 0.033;
+    const rim = new T.DirectionalLight(0xa6eaff, 0.55);
+    rim.position.set(7, 5, -12);
+    this.scene.add(rim);
     this.scene.add(this.sun, this.sun.target);
     this.time = 0;
     this.tweens = [];
     this.motion = matchMedia("(prefers-reduced-motion: reduce)");
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.5, 0.4, 1.35);
+    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.30, 0.45, 1.12);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    polish(this.composer);
+    polish(this.composer, { vibrance: 0.20, contrast: 0.07, vignette: 0.13, sharpen: 0.14 });
     this.glow = { on: true, slow: 0, seen: 0 };
     this.trackGroup = new T.Group();
     this.scene.add(this.trackGroup);
@@ -252,8 +174,14 @@ export class World {
   // ---------- Трасса ----------
   setRace(race, caps) {
     const G = this.trackGroup;
-    G.traverse((o) => o.geometry && o.geometry.dispose());
+    const previous = resources(G);
+    this.coast?.dispose();
+    this.scene.background?.dispose();
     G.clear();
+    this.buoys = [];
+    this.fans = [];
+    this.cheer = 0;
+    this.tweens.length = 0;
     this.race = race;
     const def = race.def,
       M = race.map;
@@ -263,38 +191,78 @@ export class World {
     this.scene.background = canvasTexture(4, 256, (x, w, h) => {
       const g = x.createLinearGradient(0, 0, 0, h);
       g.addColorStop(0, th.sky[0]);
+      g.addColorStop(0.55, th.sky[0]);
       g.addColorStop(1, th.sky[1]);
       x.fillStyle = g;
       x.fillRect(0, 0, w, h);
     });
     this.scene.fog.color.set(th.sky[1]);
-    // Вода — большая гладь с волнами и бликами
+    const shore = shoreField(def, M);
+    this.shoreAt=shore;
+    this.printPool.forEach(p=>{p.life=0;});
+    this.prints.visible=false;
+    const res = 4, pad = 2;
+    const GW = (def.w + pad * 2) * res + 1, GH = (def.h + pad * 2) * res + 1;
+    const mask = new Uint8Array(GW * GH);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      mask[j * GW + i] = Math.round(shore(i / res - pad, j / res - pad) * 255);
+    }
+    const coast = new T.DataTexture(mask, GW, GH, T.RedFormat);
+    coast.minFilter = coast.magFilter = T.LinearFilter;
+    coast.unpackAlignment = 1;
+    coast.needsUpdate = true;
+    this.coast = coast;
+    // The bathymetry is derived from the exact same shore field as the land mesh.
+    // Narrow, moving foam follows the waterline instead of being painted on the track.
     const water = new T.Mesh(
-      new T.PlaneGeometry(400, 400, 1, 1),
+      new T.PlaneGeometry(330, 330),
       new T.ShaderMaterial({
-        uniforms: { time: { value: 0 }, deep: { value: new T.Color(th.water[0]) }, shallow: { value: new T.Color(th.water[1]) }, fogColor: { value: new T.Color(th.sky[1]) } },
-        vertexShader: "varying vec3 wp; void main(){ vec4 w = modelMatrix * vec4(position,1.0); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
-        fragmentShader: `uniform float time; uniform vec3 deep; uniform vec3 shallow; uniform vec3 fogColor; varying vec3 wp;
+        uniforms: {
+          time: { value: 0 }, coast: { value: coast },
+          extent: { value: new T.Vector2(def.w + pad * 2, def.h + pad * 2) },
+          deep: { value: new T.Color(th.water[0]) }, shallow: { value: new T.Color(th.water[1]) },
+          fogColor: { value: new T.Color(th.sky[1]) },
+        },
+        vertexShader: `varying vec3 wp; void main(){
+          vec4 w = modelMatrix * vec4(position,1.); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+        fragmentShader: `uniform float time; uniform sampler2D coast; uniform vec2 extent;
+          uniform vec3 deep, shallow, fogColor; varying vec3 wp;
           void main(){
-            float w = sin(wp.x*1.3 + time*1.4)*0.5 + sin(wp.z*1.7 - time*1.1)*0.5 + sin((wp.x+wp.z)*0.7 + time*0.8);
-            vec3 c = mix(deep, shallow, 0.45 + 0.12*w);
-            float spark = smoothstep(0.93, 1.0, sin(wp.x*4.1 + time*2.0)*sin(wp.z*3.7 - time*1.7));
-            c += vec3(1.0)*spark*0.55;
-            float d = length(cameraPosition - wp);
-            c = mix(c, fogColor, smoothstep(30.0, 90.0, d));
-            gl_FragColor = vec4(c, 1.0); }`,
+            vec2 p = wp.xz, uv = (vec2(p.x,-p.y)+2.)/extent;
+            float land = texture2D(coast, clamp(uv, 0., 1.)).r;
+            land *= step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
+            float a = sin(p.x*1.22+p.y*.63+time*1.47);
+            float b = sin(p.x*.96-p.y*1.41+time*1.57);
+            float ripple = sin(p.y*6.2 + p.x*.91 + a*1.45 + time*2.7);
+            float drift = sin(p.x*6.9 - p.y*2.7 + b*3.1 + sin(p.y*2.1)*.52 - time*.9);
+            float caustic = smoothstep(.58,.93, a*b*.80+ripple*.29) * .19;
+            vec3 c = mix(deep, shallow, .18 + .19*a + .16*b + .51*smoothstep(.03,.51,land) + caustic);
+            vec3 V = normalize(cameraPosition - wp);
+            vec3 N = normalize(vec3(.084*(a+b), 1., .053*(b+ripple)));
+            float fresnel = pow(1.0-max(dot(V,N),0.),4.);
+            c = mix(c,fogColor,fresnel*.47);
+            vec3 L = normalize(vec3(-.69,.55,.72));
+            float gleam = pow(max(dot(normalize(V+L),N),0.),32.);
+            float seams = smoothstep(.72,.99,ripple)*smoothstep(.06,.9,drift);
+            float gloss = (seams*.12 + gleam*.12) * (.37 + .63*smoothstep(.09,.45,abs(a*b)));
+            float edge = 1.0-smoothstep(.020,.062,abs(land-.508+(ripple+b)*.010));
+            float broken = smoothstep(-.75,.48, .70*sin(p.x*14.+b*2.1)+.46*sin(p.y*17.-time*2.9));
+            float foam = edge * broken * .67;
+            c += vec3(.38, .72, .76)*gloss;
+            c = mix(c,vec3(.70,.97,1.),foam);
+            c = mix(c, vec3(.12,.67,.67), smoothstep(.16,.38,land) * (1.-smoothstep(.42,.53,land))*.29);
+            c = mix(c, fogColor, smoothstep(25.,112.,length(cameraPosition-wp))*.73);
+            gl_FragColor = vec4(c,1.);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
       }),
     );
     water.rotation.x = -pie / 2;
     water.position.set(def.w / 2, -0.02, -def.h / 2);
     G.add(water);
     this.water = water;
-    // Острова: высота из сглаженной маски суши, цвет — песок у воды, трава, дорога
-    const res = 3,
-      pad = 4;
-    const GW = (def.w + pad * 2) * res + 1,
-      GH = (def.h + pad * 2) * res + 1;
-    const shore = shoreField(def, M);
     const pos = [],
       col = [],
       idx = [];
@@ -302,6 +270,7 @@ export class World {
       cg = new T.Color(th.grass),
       cg2 = new T.Color(th.grass2),
       cs = new T.Color(th.sand),
+      stone = new T.Color("#7a7569"),
       cr = new T.Color(th.road),
       cr2 = new T.Color();
     for (let gy = 0; gy < GH; gy++)
@@ -313,9 +282,10 @@ export class World {
         pos.push(x, h, -y);
         const rd = M.road.nearest(x, y).d;
         // Трава, по середине — утоптанная дорожка, у воды — песок; переходы мягкие
-        c.copy(cg).lerp(cg2, 0.5 + 0.5 * Math.sin(x * 0.9 + y * 0.7));
-        if (y > def.start + 1.5 && y < def.finish - 0.5) c.lerp(cr2.copy(cr).multiplyScalar(0.94 + 0.06 * Math.sin(x * 5 + y * 3)), 1 - T.MathUtils.smoothstep(rd, 0.45, 0.8));
-        c.lerp(cs, 1 - T.MathUtils.smoothstep(v, 0.62, 0.88));
+        c.copy(cg).lerp(cg2, 0.45 + 0.24 * Math.sin(x * 0.8 + y * 1.3) + 0.12 * Math.cos(x * 4.1 - y * 3.2));
+        c.lerp(cr2.copy(cr).multiplyScalar(0.94 + 0.06 * Math.sin(x * 5 + y * 3)), 1 - T.MathUtils.smoothstep(rd, 0.51, 1.12));
+        c.lerp(cs, 1 - T.MathUtils.smoothstep(v, 0.66, 0.85));
+        c.lerp(stone, (1 - T.MathUtils.smoothstep(v, 0.58, 0.68)) * (0.50 + 0.31 * Math.sin(x * 16.2 - y * 8.3)));
         col.push(c.r, c.g, c.b);
       }
     for (let gy = 0; gy < GH - 1; gy++)
@@ -328,9 +298,21 @@ export class World {
     geo.setAttribute("color", new T.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const ground = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
+    const groundMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
+    groundMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = "varying vec3 turfPosition;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n turfPosition = position;");
+      shader.fragmentShader = "varying vec3 turfPosition;\n" + shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        vec2 st = turfPosition.xz;
+        float speck = fract(sin(dot(floor(st * 121.), vec2(127.1,311.7))) * 43758.5453);
+        float grove = sin(st.x*14.2 + st.y*31.7) * cos(st.y*13.9-st.x*17.4);
+        diffuseColor.rgb *= (.93 + .14*speck + .055*grove);
+        diffuseColor.rgb += max(0., speck - .96) * .16;
+      `);
+    };
+    const ground = new T.Mesh(geo, groundMat);
     ground.receiveShadow = true;
     G.add(ground);
+    this.scenery = riverScenery(G, def, M, th, shore, R);
     this.decorate(def, M, th, R);
     // Ворота: арка на дороге и буйки поперёк воды
     for (const gy of def.gates) G.add(this.gate(def, M, gy, "#ffc533"));
@@ -352,16 +334,31 @@ export class World {
       G.add(g);
       return { g, p, shown: true };
     });
-    // Мостики: доски поперёк хода, верёвочные перила
+    // One instanced bridge kit serves every playable cell, including shared shortcuts.
     this.bridgeKeys = new Set();
-    this.bridgeMesh = new T.InstancedMesh(new RoundedBoxGeometry(0.98, 0.1, 0.3, 2, 0.03), matte("#d9a066", { roughness: 0.7 }), 3000);
-    this.bridgeMesh.count = 0;
-    this.bridgeMesh.castShadow = this.bridgeMesh.receiveShadow = true;
-    this.bridgeMesh.frustumCulled = false;
-    G.add(this.bridgeMesh);
+    const capacity = M.W * M.H;
+    this.bridgeMesh = new T.InstancedMesh(beam, beamMats, capacity * 3);
+    this.bridgeRope = new T.InstancedMesh(rope, ropeMaterial, capacity * 6);
+    this.bridgePosts = new T.InstancedMesh(beam, beamMats, capacity * 2);
+    // Faint contact shadows under the timber show the gap between the bridge and water.
+    // The entire race uses one transparent instanced batch and no new collision geometry.
+    this.bridgeShade = new T.InstancedMesh(new T.PlaneGeometry(1.48, 1.24).rotateX(-pie / 2),
+      new T.MeshBasicMaterial({ map: bridgeShadow, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), capacity);
+    this.bridgeShade.name = "Soft water contact under log bridges";
+    this.bridgeShade.count = 0;
+    this.bridgeShade.frustumCulled = false;
+    this.bridgeShade.renderOrder = 1;
+    G.add(this.bridgeShade);
+    this.bridgeTimbers = ["#dbb387", "#ffe4be", "#c89f80", "#eac293"].map((c) => new T.Color(c));
+    for (const m of [this.bridgeMesh, this.bridgeRope, this.bridgePosts]) {
+      m.count = 0;
+      m.castShadow = m.receiveShadow = true;
+      m.frustumCulled = false;
+      G.add(m);
+    }
     this.bridgeAnim = [];
     // Призрачные мостики
-    this.ghost = new T.InstancedMesh(new RoundedBoxGeometry(0.92, 0.08, 0.92, 2, 0.04), new T.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), 16);
+    this.ghost = new T.InstancedMesh(new RoundedBoxGeometry(0.92, 0.08, 0.92, 2, 0.04), new T.MeshBasicMaterial({ transparent: true, opacity: 0.38, depthWrite: false }), 16);
     this.ghost.count = 0;
     this.ghost.frustumCulled = false;
     for (let i = 0; i < 16; i++) this.ghost.setColorAt(i, new T.Color("#7dff9a"));
@@ -378,22 +375,26 @@ export class World {
       b.group.position.copy(W3(r.x, r.y));
       G.add(b.group);
       if (!r.bot) {
-        const arrow = new T.Mesh(new T.ConeGeometry(0.22, 0.4, 4), new T.MeshStandardMaterial({ color: "#ffe066", emissive: "#ffd23f", emissiveIntensity: 1.2 }));
-        arrow.rotation.x = pie;
-        arrow.position.y = 2.05;
-        b.group.add(arrow);
-        b.arrow = arrow;
+        const badge = new T.Mesh(new T.TorusGeometry(.35, .033, 8, 32),
+          new T.MeshBasicMaterial({ color: "#ffe09c", transparent: true, opacity: 0.78, depthWrite: false }));
+        badge.rotation.x = -pie / 2;
+        badge.position.y = .022;
+        b.group.add(badge);
+        b.badge = badge;
       } else {
         const name = new T.Sprite(new T.SpriteMaterial({ map: label(r.name, caps[i], "#ffffff", 192, 56), depthTest: false, transparent: true }));
         name.scale.set(0.3 * name.material.map.userData.aspect, 0.3, 1);
-        name.position.y = 1.9 + (i % 3) * 0.34; // таблички на разной высоте — не слипаются
+        name.position.y = 1.78 + (i % 3) * 0.25; // таблички на разной высоте — не слипаются
         name.renderOrder = 10;
         b.group.add(name);
         b.name = name;
       }
-      return { ...b, run: 0, shown: r.planks };
+      return { ...b, run: i * 1.97, shown: -1 };
     });
+    const current = resources(G);
+    for (const asset of previous) if (!current.has(asset)) asset.dispose();
     this.cam.init = false;
+    this.cam.bridgeView = 0;
   }
   gate(def, M, gy, color, finish) {
     const g = new T.Group();
@@ -436,7 +437,7 @@ export class World {
         }),
       );
       chk.rotation.x = -pie / 2;
-      chk.position.copy(W3(rx, gy, 0.33));
+      chk.position.copy(W3(rx, gy, 0.38));
       g.add(chk);
       // Почтовый ящик и друзья-получатели
       const box = new T.Group();
@@ -450,7 +451,7 @@ export class World {
       g.add(box);
       this.fans = [];
       for (let k = 0; k < 3; k++) {
-        const f = beaver(["#ffd23f", "#b47cff", "#7fe8ff"][k]);
+        const f = beaver(["#ffd23f", "#b47cff", "#7fe8ff"][k], { fan: true });
         f.logs.forEach((l) => (l.visible = false));
         f.group.position.copy(W3(rx - 3 + k * 1.2 + (k > 1 ? 4.6 : 0), gy + 2.2 + (k % 2) * 0.6, 0.3));
         f.group.rotation.y = pie;
@@ -458,7 +459,6 @@ export class World {
         this.fans.push(f);
       }
     }
-    g.traverse((o) => o.isMesh && (o.castShadow = true));
     return g;
   }
   roadXAt(y) {
@@ -473,60 +473,6 @@ export class World {
   }
   decorate(def, M, th, R) {
     const G = this.trackGroup;
-    const free = (x, y) => {
-      const i = Math.floor(x),
-        j = Math.floor(y);
-      return M.isLand(i, j) && M.road.nearest(x, y).d > 1.25 && M.isLand(i + 1, j) && M.isLand(i - 1, j) && M.isLand(i, j + 1) && M.isLand(i, j - 1);
-    };
-    const tree = () => {
-      const t = new T.Group();
-      const trunk = new T.Mesh(new T.CylinderGeometry(0.1, 0.14, 0.8, 8), matte("#8a5a35"));
-      trunk.position.y = 0.4;
-      t.add(trunk);
-      if (th.palms) {
-        trunk.scale.set(0.8, 2.6, 0.8);
-        trunk.position.y = 1;
-        trunk.rotation.z = 0.15;
-        for (let k = 0; k < 6; k++) {
-          const leaf = new T.Mesh(new T.ConeGeometry(0.16, 1.2, 4), matte("#3fbf5a", { flatShading: true }));
-          leaf.position.set(0.15, 2.1, 0);
-          leaf.rotation.set(0, (k * pie) / 3, 1.9);
-          t.add(leaf);
-        }
-      } else {
-        const crown = new T.Mesh(new T.IcosahedronGeometry(0.6, 1), matte(th.trees[Math.floor(R() * th.trees.length)], { flatShading: true }));
-        crown.position.y = 1.15;
-        t.add(crown);
-      }
-      t.traverse((o) => o.isMesh && (o.castShadow = true));
-      return t;
-    };
-    // Деревья и цветы на суше в стороне от дороги
-    for (let k = 0; k < def.h * 2.2; k++) {
-      const x = R() * def.w,
-        y = R() * (def.h + 4) - 2;
-      if (!free(x, y)) continue;
-      if (R() < 0.45) {
-        const t = tree();
-        t.position.copy(W3(x, y, 0.28));
-        t.scale.setScalar(0.8 + R() * 0.5);
-        G.add(t);
-      } else {
-        const f = new T.Group();
-        const color = th.flowers[Math.floor(R() * th.flowers.length)];
-        for (let p = 0; p < 5; p++) {
-          const pe = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), matte(color));
-          pe.position.set(Math.cos((p / 5) * pie * 2) * 0.08, 0.2, Math.sin((p / 5) * pie * 2) * 0.08);
-          pe.scale.y = 0.5;
-          f.add(pe);
-        }
-        const mid = new T.Mesh(new T.SphereGeometry(0.05, 8, 6), matte("#ffd23f"));
-        mid.position.y = 0.21;
-        f.add(mid);
-        f.position.copy(W3(x, y, 0.28));
-        G.add(f);
-      }
-    }
     // Камыши у берега
     const reed = new T.ConeGeometry(0.04, 0.9, 5);
     reed.translate(0, 0.45, 0);
@@ -596,26 +542,22 @@ export class World {
       G.add(duck);
       this.ducks.push(duck);
     }
-    // Облака и дальние холмы
+    // Puffy cloud banks with enough height for the low chase camera to see the skyline.
     this.clouds = [];
-    for (let k = 0; k < 10; k++) {
+    const cloudGeo = new T.SphereGeometry(1, 15, 11);
+    const cloudMat = new T.MeshStandardMaterial({ color: "#fff7e6", roughness: 1, emissive: "#a9c5e1", emissiveIntensity: .34 });
+    for (let k = 0; k < 15; k++) {
       const c = new T.Group();
-      for (let p = 0; p < 4; p++) {
-        const s = new T.Mesh(new T.SphereGeometry(1.4 + R(), 14, 10), new T.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#ffffff", emissiveIntensity: 0.3 }));
-        s.position.set(p * 1.6 - 2.4, Math.sin(p) * 0.5, 0);
-        s.scale.y = 0.7;
+      for (let p = 0; p < 5; p++) {
+        const s = new T.Mesh(cloudGeo, cloudMat);
+        s.position.set(p * 1.49 - 2.88, Math.sin(p * 1.35) * .62, (R() - .5) * 1.4);
+        const size = .94 + R();
+        s.scale.set(size * 1.51, size * .82, size * 1.05);
         c.add(s);
       }
-      c.position.copy(W3(-15 + R() * 50, R() * def.h, 12 + R() * 6));
+      c.position.copy(W3(-32 + R() * 85, 22 + R() * (def.h + 77), 10 + R() * 14));
       G.add(c);
       this.clouds.push(c);
-    }
-    for (let k = 0; k < 16; k++) {
-      const side = k % 2 ? 1 : -1;
-      const h = new T.Mesh(new T.SphereGeometry(6 + R() * 5, 16, 10), matte(th.grass2));
-      h.scale.y = 0.5;
-      h.position.copy(W3(def.w / 2 + side * (24 + R() * 10), (k / 16) * (def.h + 20) - 5, -1.5));
-      G.add(h);
     }
   }
   // ---------- События ----------
@@ -623,15 +565,41 @@ export class World {
     const k = i + "," + j;
     if (this.bridgeKeys.has(k)) return;
     this.bridgeKeys.add(k);
-    // Три доски поперёк хода бегущего
+    const center = W3(i + 0.5, j + 0.5, 0.055);
+    // Cardinal alignment keeps every corner of the actual solid cell readable.
+    const angle = Math.round(a / (pie / 2)) * (pie / 2);
+    const along = new T.Vector3(Math.sin(angle), 0, -Math.cos(angle));
+    const across = new T.Vector3(Math.cos(angle), 0, Math.sin(angle));
     for (let q = 0; q < 3; q++) {
       const idx = this.bridgeMesh.count++;
-      const c = W3(i + 0.5, j + 0.5, 0.06);
-      const dir = new T.Vector3(Math.sin(a), 0, -Math.cos(a));
-      const pos = c.clone().addScaledVector(dir, (q - 1) * 0.31);
-      this.bridgeAnim.push({ idx, pos, rot: -a, t: 0 });
+      const color = this.bridgeTimbers[T.MathUtils.euclideanModulo(q + i + j, this.bridgeTimbers.length)];
+      this.bridgeMesh.setColorAt(idx, color);
+      const pos = center.clone().addScaledVector(along, (q - 1) * 0.325);
+      const ties = [];
+      for (const side of [-1, 1]) ties.push({ idx: this.bridgeRope.count++, side });
+      this.bridgeAnim.push({ idx, pos, across, ties, rot: -angle, t: -.07 * q, kicked: false });
     }
-    this.splash([i + 0.5, j + 0.5], 6, "#ffffff");
+    if ((i + j) % 2 === 0) for (const side of [-1, 1]) {
+      const d = this.dummy;
+      d.position.copy(center).addScaledVector(across, side * .505);
+      d.position.y -= .107;
+      d.rotation.set(0, 0, pie / 2);
+      d.scale.set(.74, .66, .66);
+      d.updateMatrix();
+      this.bridgePosts.setMatrixAt(this.bridgePosts.count++, d.matrix);
+      this.bridgePosts.instanceMatrix.needsUpdate = true;
+    }
+    const shade = this.dummy;
+    shade.position.copy(center);
+    shade.position.y = .022;
+    shade.rotation.set(0, -angle, 0);
+    shade.scale.set(1, 1, 1);
+    shade.updateMatrix();
+    this.bridgeShade.setMatrixAt(this.bridgeShade.count++, shade.matrix);
+    this.bridgeShade.instanceMatrix.needsUpdate = true;
+    this.bridgeMesh.instanceColor.needsUpdate = true;
+    this.waterRing(center, .67);
+    this.splash([i + 0.5, j + 0.5], this.motion.matches ? 3 : 10, "#e1fbfa");
   }
   pick(r) {
     const v = this.racers[r.i];
@@ -644,6 +612,7 @@ export class World {
   fall(r) {
     this.splash([r.x, r.y], 18);
     this.puff(W3(r.x, r.y, 0.1), 10, "#ffffff");
+    this.waterRing(W3(r.x, r.y), 1.02);
   }
   celebrate(r) {
     const p = this.racers[r.i].group.position;
@@ -678,57 +647,96 @@ export class World {
       this.ghostLabel.material.map?.dispose();
       this.ghostLabel.material.map = label(text, enough ? "#3fdc7a" : "#ff6f8f", "#ffffff", 128, 64);
       this.ghostLabel.material.needsUpdate = true;
-      this.ghostLabel.scale.set(0.55 * this.ghostLabel.material.map.userData.aspect, 0.55, 1);
+      this.ghostLabel.scale.set(0.39 * this.ghostLabel.material.map.userData.aspect, 0.39, 1);
     }
     const last = pv.cells[Math.min(pv.cells.length - 1, 2)];
-    this.ghostLabel.position.copy(W3(last[0] + 0.5, last[1] + 0.5, 1.3));
+    this.ghostLabel.position.copy(W3(last[0] + 0.5, last[1] + 0.5, .76));
     this.ghostLabel.visible = true;
   }
   // ---------- Кадр ----------
-  sync(race, dt) {
-    const t = this.time,
-      calm = this.motion.matches ? 0.3 : 1;
+  sync(race, dt, mode) {
+    const t = this.time, reduced = this.motion.matches, calm = reduced ? 0.32 : 1;
+    const title = mode === "title";
+    const me = race.racers.find((r) => !r.bot) || race.racers[0];
+    const walk = this.walkVector ||= new T.Vector3();
     race.racers.forEach((r, i) => {
       const v = this.racers[i];
       if (!v) return;
-      const target = W3(r.x, r.y);
       const [ci, cj] = race.map.cell(r.x, r.y);
-      const onBridge = !race.map.isLand(ci, cj);
-      let h = onBridge ? 0.12 : 0.3;
-      if (r.state === "fall") h = -0.5 - (1.1 - r.fall) * 0.4;
-      v.group.position.lerp(target.setY(h), Math.min(1, dt * 20));
-      v.group.rotation.y = -r.a;
+      const onBridge = race.bridged(ci, cj) && !race.map.isLand(ci, cj);
+      let h = onBridge ? 0.185 : 0.30;
+      if (r.state === "fall") h = 0.16 - Math.sin(Math.min(1, (1.1 - r.fall) * 1.5) * pie / 2) * 0.79;
+      const titleX = me.x + (i === 0 ? 1.14 : i === 1 ? -.23 : 2.32 + (i - 2) * 1.02);
+      const titleY = me.y + (i === 0 ? .08 : i === 1 ? .69 : .52 + (i - 2) * 1.06);
+      walk.set(title ? titleX : r.x, h, -(title ? titleY : r.y));
+      if (!this.cam.init) v.group.position.copy(walk);
+      else v.group.position.lerp(walk, 1 - Math.exp(-dt * 22));
+      v.group.scale.setScalar(title && i === 0 ? 1.29 : 1);
+      const a = title ? 3.03 + i * .19 : r.done ? -2.60 : -r.a;
+      if (this.cam.init) v.group.rotation.y += Math.atan2(Math.sin(a - v.group.rotation.y), Math.cos(a - v.group.rotation.y)) * (1 - Math.exp(-dt * 14));
+      else v.group.rotation.y = a;
       const moving = race.state === "run" && r.state === "run" && !r.done;
-      v.run += moving ? dt * 14 : 0;
-      v.body.position.y = moving ? Math.abs(Math.sin(v.run)) * 0.1 : Math.sin(t * 2 + i) * 0.01;
-      v.body.rotation.z = moving ? Math.sin(v.run) * 0.08 : 0;
-      v.feet.forEach((f, k) => (f.position.z = -0.05 + (moving ? Math.sin(v.run + k * pie) * 0.14 : 0)));
-      // Живой бобрёнок: хвост шлёпает на бегу, ушки подрагивают, поклажа подпрыгивает,
-      // а от подобранного брёвнышка он радостно вытягивается
-      v.tail.rotation.x = -0.55 + (moving ? Math.sin(v.run) * 0.4 * calm : Math.sin(t * 2 + i) * 0.07);
-      v.ears.forEach((e, k) => e.scale.setScalar(1 + Math.sin(t * 13 + k * 2 + i) * (moving ? 0.12 : 0.03)));
-      v.stack.position.y = 0.62 + (moving ? Math.abs(Math.sin(v.run + 0.6)) * 0.05 : 0);
-      v.stack.rotation.z = moving ? Math.sin(v.run) * 0.07 * calm : 0;
-      v.pop = (v.pop || 0) * Math.pow(0.02, dt);
-      const pp = Math.sin(v.pop * pie) * v.pop;
-      v.body.scale.set(1 - pp * 0.12, 1 + pp * 0.22, 1 - pp * 0.12);
-      v.head.rotation.x = -pp * 0.5 + (moving ? Math.sin(v.run * 2) * 0.04 : 0);
-      v.body.rotation.y = r.done ? Math.sin(t * 5 + i) * 0.7 : 0;
-      // Брёвнышки на спине — сколько в лапах
+      v.run += moving ? dt * (10.2 + r.speed * .95) : 0;
+      const step = v.run;
+      const load = Math.min(1, r.planks / 9);
+      const steer = r.steer || 0;
+      v.body.position.y = moving ? Math.max(0, Math.abs(Math.sin(step)) - .18) * (onBridge ? .27 : .17) * calm : Math.sin(t * 3 + i) * .024 * calm;
+      v.body.rotation.x = moving ? -.115 - load * .04 + Math.cos(step * 2) * .072 * calm : .015;
+      v.body.rotation.z = moving ? (Math.sin(step) * .09 + steer * .17) * calm : Math.sin(t * 1.85 + i) * .036 * calm;
+      v.legs.forEach((leg, k) => {
+        const wave = Math.sin(step + k * pie);
+        leg.rotation.x = moving ? wave * .83 * calm : .05 + k * .08;
+        leg.position.y = .30 + (moving ? Math.max(0, -wave) * .134 * calm : 0);
+      });
+      v.arms.forEach((arm, k) => {
+        arm.rotation.x = r.done ? Math.sin(t * 9 + k) * .58 - 1.18
+          : moving ? -Math.sin(step + k * pie) * .76 * calm - .19 : -.16 + Math.sin(t * 2.1 + i + k) * .07 * calm;
+      });
+      v.tail.rotation.x = -.35 + (moving ? Math.cos(step + .45) * .38 : Math.sin(t * 2 + i) * .09) * calm;
+      v.tail.rotation.y = Math.sin(moving ? step - .5 : t * 2 + i) * .24 * calm;
+      v.ears.forEach((ear, k) => { ear.rotation.x = Math.sin(t * 12 + k * 2 + i) * (moving ? .15 : .045) * calm; });
+      const cycle = ((t + .71 * i) % 3.2);
+      const blink = cycle > 3.035 ? 1 - .89 * Math.sin((cycle - 3.035) / .165 * pie) : 1;
+      v.eyesOpen.forEach((eye) => { eye.scale.y = blink; });
+      v.scarves.forEach((scarf, k) => {
+        scarf.rotation.x = (moving ? Math.sin(step * .78 + k * .7) * .36 - .24 : -.01 + Math.sin(t * 3.6 + k) * .08) * calm;
+        scarf.rotation.y = (moving ? steer * .24 + Math.sin(step * .55 + k * .55) * .19 : 0) * calm;
+      });
+      v.pack.rotation.x = (moving ? Math.cos(step * 2 + .4) * .105 : 0) * calm;
+      v.stack.rotation.z = (moving ? Math.sin(step) * .12 : 0) * calm;
+      v.pop = (v.pop || 0) * Math.pow(.025, dt);
+      const pop = Math.sin(v.pop * pie) * v.pop;
+      v.body.scale.set(1 - pop * .12, 1 + pop * .22, 1 - pop * .12);
+      v.head.rotation.x = -pop * .4 + (moving ? -.08 + Math.sin(step * 2) * .06 * calm : .012);
+      const look = title ? .12 : r.done ? .29 : moving ? (onBridge ? -.70 : -.31) + steer * .23 : -.17;
+      v.head.rotation.y = this.cam.init ? T.MathUtils.lerp(v.head.rotation.y, look, 1 - Math.exp(-dt * 13)) : look;
+      v.body.rotation.y = r.done ? Math.sin(t * 5 + i) * .19 * calm : (moving ? -.08 + steer * .058 : 0);
       if (v.shown !== r.planks) {
         v.shown = r.planks;
         v.logs.forEach((l, k) => (l.visible = k < r.planks));
       }
-      if (v.arrow) v.arrow.position.y = 2.05 + Math.sin(t * 5) * 0.1;
-      // Имя соперника видно, когда он впереди или в стороне, — а не в толпе прямо у игрока
+      if (v.badge) v.badge.visible = !title && r.state !== "fall" && !r.done;
       if (v.name) {
-        const me = this.racers[race.racers.findIndex((q) => !q.bot)];
-        const near = me ? v.group.position.distanceTo(me.group.position) : 9;
-        v.name.material.opacity = Math.min(T.MathUtils.clamp((v.group.position.distanceTo(this.camera.position) - 4.5) / 2.5, 0, 1), T.MathUtils.clamp((near - 2.6) / 1.6, 0, 1));
+        const hero = this.racers[me.i];
+        const near = hero ? v.group.position.distanceTo(hero.group.position) : 9;
+        v.name.visible = !title;
+        const ahead = clamp((r.y - me.y + .40) / .95, 0, 1);
+        v.name.material.opacity = ahead * Math.min(clamp((v.group.position.distanceTo(this.camera.position) - 3.0) / 2.2, 0, 1), clamp((near - 1.4) / 2.5, 0, .92));
       }
-      if (r.done) v.body.position.y = Math.abs(Math.sin(t * 8 + i)) * 0.3;
-      // Брызги из-под лап на мостике
-      if (moving && onBridge && Math.random() < dt * 8) this.puff(W3(r.x, r.y, 0.05), 1, "#ffffff");
+      if (r.done) v.body.position.y = Math.abs(Math.sin(t * 8 + i)) * .24 * calm;
+      if (moving) {
+        const previous = Math.floor((step - dt * (10.2 + r.speed * .95)) / pie);
+        if (previous !== Math.floor(step / pie)) {
+          if (onBridge) {
+            this.puff(W3(r.x + (previous % 2 ? -.19 : .19), r.y + .15, .06), reduced ? 1 : 3, "#e0f9f4");
+            if (!reduced) {
+              // Paws displace water on each side of the log, not through its middle.
+              const side = previous % 2 ? -1 : 1, angle = r.a;
+              this.waterRing(W3(r.x + side * .56 * Math.cos(angle), r.y - side * .56 * Math.sin(angle)), .49);
+            }
+          } else if (r===me && !reduced) this.pawPrint(r.x,r.y,r.a,previous%2?-1:1);
+        }
+      }
     });
     // Рыбка иногда выпрыгивает из воды рядом с игроком: всплеск, дуга, всплеск
     if (!this.fish) {
@@ -798,28 +806,47 @@ export class World {
         this.placePlank(i, j, r.a);
       }
     }
-    // Камера позади игрока, смотрит вперёд по ходу
-    const me = race.racers.find((r) => !r.bot) || race.racers[0];
-    const v = this.racers[me.i];
-    const fwd = new T.Vector3(Math.sin(me.a), 0, -Math.cos(me.a));
-    const aspect = this.camera.aspect;
-    const back = aspect < 1 ? 6.4 : 5.6,
-      up = aspect < 1 ? 7.2 : 6.0;
-    const wantP = v.group.position.clone().addScaledVector(fwd, -back).add(new T.Vector3(0, up, 0));
-    const wantL = v.group.position.clone().addScaledVector(fwd, 4.5);
-    wantP.y = Math.max(wantP.y, 3);
+    // The camera is offset over one shoulder, but its forward axis still matches steering.
+    // Roll is kept upright on turns. The finish camera swings gently into a front three-quarter view.
+    const v = this.racers[me.i], aspect = this.camera.aspect;
+    const portrait = aspect < 0.92;
+    const fwd = this.cam.fwd ||= new T.Vector3();
+    fwd.set(Math.sin(me.a), 0, -Math.cos(me.a));
+    const wantP = this.cam.wantP ||= new T.Vector3(), wantL = this.cam.wantL ||= new T.Vector3();
+    const anchor = this.cam.anchor ||= new T.Vector3();
+    anchor.copy(v.group.position).setY(.28);
+    if (title) {
+      wantP.set(me.x + (portrait ? .38 : -.16), portrait ? 2.39 : 2.26, -(me.y - (portrait ? 5.85 : 4.40)));
+      wantL.set(me.x + (portrait ? .83 : 1.46), .77, -(me.y + (portrait ? .9 : 1.39)));
+    } else if (me.done) {
+      wantP.copy(anchor).add(new T.Vector3(3.66, 1.88, -3.95));
+      wantL.copy(anchor).add(new T.Vector3(0, .70, .31));
+    } else {
+      const turning = clamp(Math.abs(me.a) * .7 + Math.abs(me.steer || 0) * .25, 0, 1);
+      const bridge = race.bridged(...race.map.cell(me.x, me.y)) && !race.map.isLand(...race.map.cell(me.x, me.y)) && me.state === "run";
+      this.cam.bridgeView = T.MathUtils.lerp(this.cam.bridgeView || 0, bridge ? calm : 0, 1 - Math.exp(-dt * 4.9));
+      const shoulder = (portrait ? 1.18 : 2.48) + (portrait ? .38 : 1.24) * this.cam.bridgeView;
+      const behind = (portrait ? 5.12 : 4.27) + turning * .34 - this.cam.bridgeView * .38;
+      const rise = (portrait ? 4.62 : 3.92) + turning * .69 - this.cam.bridgeView * .53;
+      wantP.copy(anchor).addScaledVector(fwd, -behind);
+      wantP.x += Math.cos(me.a) * shoulder;
+      wantP.z += Math.sin(me.a) * shoulder;
+      wantP.y += rise;
+      wantL.copy(anchor).addScaledVector(fwd, portrait ? 3.1 : 3.50);
+      wantL.y += .10;
+    }
     if (!this.cam.init) {
       this.cam.p.copy(wantP);
       this.cam.look.copy(wantL);
       this.cam.init = true;
     }
-    const k = 1 - Math.pow(0.04, dt);
-    this.cam.p.lerp(wantP, k);
-    this.cam.look.lerp(wantL, k);
+    const follow = 1 - Math.exp(-dt * (reduced ? 11 : me.done ? 3.7 : 6.4));
+    this.cam.p.lerp(wantP, follow);
+    this.cam.look.lerp(wantL, 1 - Math.exp(-dt * (reduced ? 13 : 7.5)));
     this.camera.position.copy(this.cam.p);
     this.camera.lookAt(this.cam.look);
-    this.sun.position.copy(v.group.position).add(new T.Vector3(-6, 14, 8));
-    this.sun.target.position.copy(v.group.position);
+    this.sun.position.copy(anchor).add(new T.Vector3(-8, 14, 8));
+    this.sun.target.position.copy(anchor);
   }
   // ---------- Частицы ----------
   makeParticles() {
@@ -841,8 +868,58 @@ export class World {
     this.confNext = 0;
     const cols = ["#ff4f6d", "#ffc533", "#3fdc7a", "#3fb4ff", "#8f5bff"];
     for (let i = 0; i < c; i++) this.conf.setColorAt(i, new T.Color(cols[i % cols.length]));
-    this.scene.add(this.sparks, this.puffs, this.conf);
+    this.ripples = Array.from({ length: 28 }, () => {
+      const ring = new T.Mesh(new T.RingGeometry(.87, 1, 24), new T.MeshBasicMaterial({
+        color: "#d4ffff", transparent: true, depthWrite: false, opacity: 0, side: T.DoubleSide,
+      }));
+      ring.visible = false;
+      ring.rotation.x = -pie / 2;
+      this.scene.add(ring);
+      return { ring, life: 0, size: 1 };
+    });
+    this.rippleNext = 0;
+    const paw = canvasTexture(64,64,(ctx)=>{
+      ctx.fillStyle="#ffffff";
+      const stamp=(x,y,w,h,ang)=>{ctx.beginPath();ctx.ellipse(x,y,w,h,ang,0,2*pie);ctx.fill();};
+      stamp(32,38,12,16,-.16);
+      for(const [x,y,a] of [[15,19,-.30],[26,13,-.06],[38,12,.07],[49,19,.25]])stamp(x,y,4.7,7.3,a);
+    });
+    const imprint=new T.PlaneGeometry(.31,.38).rotateX(-pie/2);
+    const alpha=new T.InstancedBufferAttribute(new Float32Array(24),1);
+    alpha.setUsage(T.DynamicDrawUsage);imprint.setAttribute('aTrailAlpha',alpha);
+    const ink=new T.ShaderMaterial({
+      uniforms:{mask:{value:paw}}, transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
+      vertexShader:`attribute float aTrailAlpha;varying float vA;varying vec2 vP;void main(){
+        vP=uv;vA=aTrailAlpha;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}`,
+      fragmentShader:`uniform sampler2D mask;varying float vA;varying vec2 vP;void main(){
+        gl_FragColor=vec4(.19,.109,.046,texture2D(mask,vP).a*vA*.46);
+        #include <colorspace_fragment>
+      }`
+    });
+    this.prints=new T.InstancedMesh(imprint,ink,24);
+    this.prints.name="alternating-beaver-footprints";
+    this.prints.frustumCulled=false;this.prints.visible=false;
+    this.printPool=Array.from({length:24},()=>({p:new T.Vector3(),a:0,life:0}));
+    this.printNext=0;
+    this.scene.add(this.sparks, this.puffs, this.conf,this.prints);
     this.dummy = new T.Object3D();
+  }
+  pawPrint(x,y,angle,foot) {
+    const x0=x+Math.cos(angle)*foot*.17-Math.sin(angle)*.21;
+    const y0=y-Math.sin(angle)*foot*.17-Math.cos(angle)*.21;
+    const turf=this.shoreAt(x0,y0);
+    if(turf<.81 || this.race.map.road.nearest(x0,y0).d>.98) return;
+    const mark=this.printPool[this.printNext++%this.printPool.length];
+    const h=landHeight(turf)+(turf>.97?Math.sin(x0*1.3)*Math.cos(y0*1.1)*.05:0);
+    mark.p.set(x0,h+.016,-y0);mark.a=-angle+foot*.12;mark.life=1.35;
+  }
+  waterRing(at, size) {
+    if (this.motion.matches) return;
+    const ring = this.ripples[this.rippleNext++ % this.ripples.length];
+    ring.ring.position.copy(at).setY(.012);
+    ring.ring.visible = true;
+    ring.life = .48;
+    ring.size = size;
   }
   burst(at, count, colors, speed) {
     for (let k = 0; k < count; k++) {
@@ -892,19 +969,46 @@ export class World {
       }
     }
     if (this.onFrame) this.onFrame(dt);
-    if (this.water) this.water.material.uniforms.time.value = t;
-    // Доски мостика падают на место по одной
+    if (this.water) this.water.material.uniforms.time.value = this.motion.matches ? 0 : t;
+    animateScenery(this.scenery, t, this.motion.matches);
+    // Each log rolls and elastically settles the moment that its cell becomes traversable.
     const d = this.dummy;
     for (const b of this.bridgeAnim) {
-      b.t = Math.min(1, b.t + dt * 4);
-      d.position.copy(b.pos).add(new T.Vector3(0, (1 - b.t) * 1.2, 0));
-      d.rotation.set(0, b.rot, 0);
-      d.scale.setScalar(Math.max(0.001, b.t));
+      b.t = this.motion.matches ? 1 : Math.min(1, b.t + dt * 5.4);
+      const u = clamp(b.t, 0, 1), drop = (1 - u) ** 2.7;
+      const bounce = -Math.sin(u * pie * 3) * (1 - u) ** 2 * .096;
+      const tilt = drop * .19 + bounce * 1.3;
+      d.position.copy(b.pos);
+      d.position.y += drop * .30 + bounce;
+      d.rotation.set(tilt, b.rot, 0);
+      d.scale.set(1.075, 1.17, 1.17);
       d.updateMatrix();
       this.bridgeMesh.setMatrixAt(b.idx, d.matrix);
+      for (const tie of b.ties) {
+        d.position.copy(b.pos).addScaledVector(b.across, tie.side * .400);
+        d.position.y += drop * .30 + bounce;
+        d.scale.set(.98, 1.16, 1.16);
+        d.updateMatrix();
+        this.bridgeRope.setMatrixAt(tie.idx, d.matrix);
+      }
+      if (b.t > .45 && !b.kicked) {
+        b.kicked = true;
+        if (!this.motion.matches) this.puff(b.pos, 2, "#c8f5f1");
+      }
     }
-    if (this.bridgeAnim.length) this.bridgeMesh.instanceMatrix.needsUpdate = true;
-    this.bridgeAnim = this.bridgeAnim.filter((b) => b.t < 1);
+    if (this.bridgeAnim.length) {
+      this.bridgeMesh.instanceMatrix.needsUpdate = true;
+      this.bridgeRope.instanceMatrix.needsUpdate = true;
+      this.bridgeAnim = this.bridgeAnim.filter((b) => b.t < 1);
+    }
+    for (const r of this.ripples) if (r.life > 0) {
+      r.life -= dt;
+      const p = clamp(1 - r.life / .48, 0, 1);
+      const scale = r.size * (.45 + p * 1.16);
+      r.ring.scale.set(scale, scale * .71, 1);
+      r.ring.material.opacity = (1 - p) * .57;
+      r.ring.visible = p < 1;
+    }
     for (const b of this.buoys || []) b.position.y = 0.05 + Math.sin(t * 2 + b.userData.bob) * 0.05;
     for (const duck of this.ducks || []) {
       const u = duck.userData,
@@ -912,7 +1016,7 @@ export class World {
       duck.position.copy(W3(u.cx + Math.cos(a) * u.r, u.cy + Math.sin(a) * u.r, 0.05));
       duck.rotation.y = -a;
     }
-    for (const c of this.clouds || []) c.position.x += dt * 0.3;
+    if (!this.motion.matches) for (const c of this.clouds || []) c.position.x += dt * 0.36;
     if (this.fans) for (const [k, f] of this.fans.entries()) f.body.position.y = this.cheer && t - this.cheer < 3 ? Math.abs(Math.sin(t * 9 + k)) * 0.4 : Math.abs(Math.sin(t * 2 + k)) * 0.04;
     this.pool.forEach((s, i) => {
       if (s.life > 0) {
@@ -936,11 +1040,24 @@ export class World {
       const f = s.life > 0 ? s.life / s.max : 0;
       d.position.copy(s.p);
       d.rotation.set(0, 0, 0);
-      d.scale.setScalar(f > 0 ? 0.6 + f * 0.6 : 0);
+      d.scale.set(f * .83, f * 1.19, f * .83);
       d.updateMatrix();
       this.puffs.setMatrixAt(i, d.matrix);
     });
     this.puffs.instanceMatrix.needsUpdate = true;
+    const imprint=this.prints.geometry.attributes.aTrailAlpha;
+    let visiblePrints=false;
+    this.printPool.forEach((s,i)=>{
+      s.life=this.motion.matches?0:Math.max(0,s.life-dt);
+      if(s.life>0){
+        d.position.copy(s.p);d.rotation.set(0,s.a,0);d.scale.setScalar(1);
+        d.updateMatrix();this.prints.setMatrixAt(i,d.matrix);visiblePrints=true;
+      }
+      imprint.setX(i,Math.min(1,s.life*.9));
+    });
+    imprint.needsUpdate=true;
+    this.prints.visible=visiblePrints;
+    this.prints.instanceMatrix.needsUpdate=visiblePrints;
     this.confPool.forEach((s, i) => {
       if (s.life > 0) {
         s.life -= dt;

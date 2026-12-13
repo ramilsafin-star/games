@@ -9,11 +9,11 @@ const STEEL = 0x8f98ad;
 const STEEL_DARK = 0x5a627a;
 
 const SKINS = {
-  grunt: [[0x9ee03c, 0xd9f58c, 0x5fa828], [0xff7ac6, 0xffc2e6, 0xc94f9b], [0xff9a3d, 0xffd38c, 0xc7632a]],
-  spitter: [[0xff8a3d, 0xffc98c, 0xc9601f], [0x45e0ff, 0xb5f5ff, 0x1f9dc9], [0xc9e04a, 0xeef59a, 0x8aa32a]],
+  grunt: [[0x8826dc, 0xc36aef, 0x591e99], [0xff7ac6, 0xffc2e6, 0xc94f9b], [0xff9a3d, 0xffd38c, 0xc7632a]],
+  spitter: [[0xb53acc, 0xe59eed, 0x712282], [0x45e0ff, 0xb5f5ff, 0x1f9dc9], [0xc9e04a, 0xeef59a, 0x8aa32a]],
   brute: [[0xa66cf2, 0xd5b5ff, 0x7240bf], [0x5a7bff, 0xb2c2ff, 0x3550c9], [0x8a4a6f, 0xc98aa8, 0x5a2d48]],
-  shielder: [[0x5378e6, 0x9ec0ff, 0x2e4ba8], [0x9e59ff, 0xd9b8ff, 0x5d2ab8], [0xb8463e, 0xff9a8a, 0x6e2323]],
-  runner: [[0xffd23c, 0xfff3a8, 0xc98a12], [0x4dffa6, 0xbfffdf, 0x1fb36b], [0xff5a26, 0xffb38a, 0xa82812]],
+  shielder: [[0x7945cd, 0xc589f7, 0x45247d], [0x9e59ff, 0xd9b8ff, 0x5d2ab8], [0xb8463e, 0xff9a8a, 0x6e2323]],
+  runner: [[0x9a35ea, 0xdab7ff, 0x601aa5], [0x4dffa6, 0xbfffdf, 0x1fb36b], [0xff5a26, 0xffb38a, 0xa82812]],
 };
 
 function fangs(k, x, y, z, n, width, h, up = true) {
@@ -75,29 +75,49 @@ function buildGrunt(level) {
   const [c, light, shade] = SKINS.grunt[level];
   const k = new Kit();
   const g = new Kit();
-  k.loft(c, [
-    { y: 0.38, rx: 0.34 },
-    { y: 0.48, rx: 0.5, rz: 0.46 },
-    { y: 0.8, rx: 0.6, rz: 0.54 },
-    { y: 1.15, rx: 0.54, rz: 0.5 },
-    { y: 1.42, rx: 0.4, rz: 0.38 },
-    { y: 1.58, rx: 0.16, rz: 0.16 },
-  ], { seg: 16 });
-  k.ball(light, 0, 0.74, 0.36, 0.36, 0.34, 0.2);
-  for (const [x, y, z, r] of [[-0.3, 1.2, -0.3, 0.13], [0.2, 1.36, -0.24, 0.11], [0.34, 0.94, -0.38, 0.12], [-0.12, 0.92, -0.5, 0.14], [0.05, 1.5, -0.08, 0.08]]) k.blob(shade, x, y, z, r, r, r * 0.6);
-  eyes(k, 0.2, 1.2, 0.42, 0.105, 0.09);
-  // Рот с клыками
-  k.ball(DARK, 0, 0.98, 0.47, 0.26, 0.09, 0.07);
-  fangs(k, 0, 0.96, 0.53, 2, 0.28, 0.13);
-  fangs(k, 0, 1.05, 0.53, 3, 0.26, 0.07, false);
-  for (const s of [-1, 1]) {
-    k.cone(BONE, s * 0.27, 1.56, 0.02, 0.07, 0.3, 0.1, 0, s * -0.42, 7);
-    k.ball(light, s * 0.52, 1.24, -0.02, 0.1, 0.05, 0.12, 0, 0, s * 0.3);
+  if (level === 0) {
+    // Один мягкий объём и широкая рельефная пасть: фиолетовый монстр с обложки.
+    k.smooth(c, 0, 1.02, 0, 0.65, 0.67, 0.56);
+    k.ball(light, 0, 0.63, 0.36, 0.43, 0.26, 0.20);
+    k.smooth(0xa143e3, 0, 0.88, 0.418, 0.459, 0.345, 0.197);
+    k.ball(0x2a103f, 0, 0.92, 0.53, 0.395, 0.295, 0.112);
+    k.ball(0xb53087, 0, 0.751, 0.608, 0.232, 0.09, 0.06);
+    k.ball(0xe95aab, -0.088, 0.77, 0.652, 0.12, 0.044, 0.026);
+    fangs(k, 0, 1.107, 0.622, 4, 0.47, 0.17, false);
+    fangs(k, 0, 0.712, 0.633, 3, 0.35, 0.12);
+    eyes(k, 0.238, 1.317, 0.43, 0.173, 0.143, 0x572249, 0x341653, 0.48);
+    for (const s of [-1, 1]) {
+      k.ball(0xffffff, s * 0.209 - 0.023, 1.352, 0.53, 0.025, 0.027, 0.016);
+      k.cone(0xe5ccff, s * 0.492, 1.60, 0.075, 0.16, 0.49, 0.03, 0, -s * 0.56, 12);
+      k.ball(light, s * 0.45, 1.17, 0.29, 0.13, 0.09, 0.094);
+      for (let i = 0; i < 3; i++) k.blob(shade, s * (0.43 + i * 0.035), 1.37 - i * 0.15, -0.29, 0.098 - i * 0.013);
+    }
+    k.cone(0xceb1ff, 0, 1.75, -0.14, 0.105, 0.34, -0.18, 0, 0.15, 9);
+  } else {
+    k.loft(c, [
+      { y: 0.38, rx: 0.34 },
+      { y: 0.48, rx: 0.5, rz: 0.46 },
+      { y: 0.8, rx: 0.6, rz: 0.54 },
+      { y: 1.15, rx: 0.54, rz: 0.5 },
+      { y: 1.42, rx: 0.4, rz: 0.38 },
+      { y: 1.58, rx: 0.16, rz: 0.16 },
+    ], { seg: 16 });
+    k.ball(light, 0, 0.74, 0.36, 0.36, 0.34, 0.2);
+    for (const [x, y, z, r] of [[-0.3, 1.2, -0.3, 0.13], [0.2, 1.36, -0.24, 0.11], [0.34, 0.94, -0.38, 0.12], [-0.12, 0.92, -0.5, 0.14], [0.05, 1.5, -0.08, 0.08]]) k.blob(shade, x, y, z, r, r, r * 0.6);
+    eyes(k, 0.2, 1.2, 0.42, 0.105, 0.09);
+    // Рот с клыками
+    k.ball(DARK, 0, 0.98, 0.47, 0.26, 0.09, 0.07);
+    fangs(k, 0, 0.96, 0.53, 2, 0.28, 0.13);
+    fangs(k, 0, 1.05, 0.53, 3, 0.26, 0.07, false);
+    for (const s of [-1, 1]) {
+      k.cone(BONE, s * 0.27, 1.56, 0.02, 0.07, 0.3, 0.1, 0, s * -0.42, 7);
+      k.ball(light, s * 0.52, 1.24, -0.02, 0.1, 0.05, 0.12, 0, 0, s * 0.3);
+    }
+    addWorldAccent(k, g, level, 1.45, -0.18);
   }
-  addWorldAccent(k, g, level, 1.45, -0.18);
   return {
     body: k.build({ y0: 0.3, y1: 1.2, low: 0.82, high: 1.04 }), light: g,
-    arm: limb(c, shade, 0.34, 0.12, 0.15, 3), leg: leg(c, shade, 0.26, 0.13, 0.15),
+    arm: limb(c, shade, 0.34, 0.12, level === 0 ? 0.207 : 0.15, 3), leg: leg(c, shade, 0.26, 0.13, level === 0 ? 0.19 : 0.15),
     armAt: [0.58, 0.96, 0.05], legAt: [0.27, 0.42, 0], bodyY: 0, scale: 1,
   };
 }

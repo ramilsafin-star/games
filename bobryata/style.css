@@ -716,3 +716,41 @@ button:focus-visible {
 .trk .pc {
   font-size: 30px;
 }
+
+/* The opening hands the scene itself to the player. Keep type and the action
+   clear of the couriers so the title also works on a small landscape screen. */
+.title {
+  align-content: space-between;
+  gap: 12px;
+  padding: clamp(72px, 10vh, 105px) 18px max(35px, calc(env(safe-area-inset-bottom) + 22px));
+  background: linear-gradient(180deg, #17374b3d, #17374b04 36%, #172c3700 71%, #172c3757);
+}
+.title .logo {
+  animation: none;
+}
+.title .logo h1 {
+  justify-content: center;
+  gap: .11em;
+  font-size: clamp(42px, min(11vw, 13vh), 104px);
+  -webkit-text-stroke: clamp(4px, .75vw, 9px) #fff9e9;
+}
+.title .logo h1 span:first-child { color: #b82e29; }
+.title .logo h1 span:last-child { color: #59351d; }
+.title .logo p {
+  margin-top: 9px;
+  color: #4a2d22;
+  background: #fff3d8f5;
+  padding: 7px 15px;
+  font-size: clamp(13px, 2.25vw, 20px);
+}
+.title .big {
+  justify-self: center;
+  background: linear-gradient(#f75f46, #c33332);
+  box-shadow: 0 6px 0 #853025, 0 10px 24px #52291b7a;
+}
+@media (max-height: 490px) {
+  .title { padding-top: 54px; padding-bottom: max(15px, env(safe-area-inset-bottom)); }
+  .title .logo h1 { font-size: min(9vw, 12vh); }
+  .title .logo p { margin-top: 4px; padding: 3px 12px; }
+  .title .big { height: 48px; font-size: 19px; }
+}

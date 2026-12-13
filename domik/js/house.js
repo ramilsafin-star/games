@@ -2,7 +2,8 @@
 import * as T from "../vendor/three/three.module.min.js?v=855b832a";
 import { RoundedBoxGeometry } from "../vendor/three/RoundedBoxGeometry.js?v=855b832a";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js?v=855b832a";
-import { mat, keepAsset, clearParts, easeBack, easeOut, TRUNK_Z } from "./world.js?v=855b832a";
+import { mat, keepAsset, clearParts, easeBack, easeOut, TRUNK_Z } from "./world.js?v=cover2";
+import { grainTexture } from "./grain.js?v=cover1";
 
 export const DECK_Y = 5.6;
 export const WALL_H = 3.1,
@@ -25,20 +26,46 @@ export function part(parent, geo, material, x = 0, y = 0, z = 0) {
   return m;
 }
 const boxes = new Map();
-function rounded(w, h, d, r = 0.04) {
-  const key = [w, h, d, r].join("/");
-  if (!boxes.has(key))
-    boxes.set(key, keepAsset(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1))));
+const woodTexture = keepAsset(grainTexture());
+const woodMaterials = new Map();
+const timberTones = new Set([...WOODS, RAW, "#a9713f", "#b67e46", "#8f5f35", "#8f4d2c", "#e7b369"]);
+function woodMaterial(color) {
+  if (!woodMaterials.has(color))
+    woodMaterials.set(color, keepAsset(new T.MeshStandardMaterial({ color, map: woodTexture, roughness: .8 })));
+  return woodMaterials.get(color);
+}
+function grainUV(geo, w, h, d) {
+  // For each face run the grain along its longer dimension, using local coordinates.
+  const dimensions = [w, h, d], uv = geo.attributes.uv, pos = geo.attributes.position;
+  const faceCount = pos.count / 6;
+  for (let i = 0; i < pos.count; i++) {
+    const face = Math.floor(i / faceCount), axis = Math.floor(face / 2);
+    const rest = [0, 1, 2].filter(a => a !== axis);
+    const along = dimensions[rest[0]] > dimensions[rest[1]] ? rest[0] : rest[1],
+      cross = rest[0] + rest[1] - along,
+      coord = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    uv.setXY(i, coord[cross] * .58 + face * .173, coord[along] * .24 + face * .121);
+  }
+  return geo;
+}
+function rounded(w, h, d, r = 0.04, timber = false, segments = 2) {
+  const key = [w, h, d, r, timber, segments].join("/");
+  if (!boxes.has(key)) {
+    const geometry = new RoundedBoxGeometry(w, h, d, segments, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
+    boxes.set(key, keepAsset(timber ? grainUV(geometry, w, h, d) : geometry));
+  }
   return boxes.get(key);
 }
 export function plank(parent, w, h, d, color, x, y, z, r) {
-  return part(parent, rounded(w, h, d, r), typeof color === "string" ? mat(color, 0.78) : color, x, y, z);
+  const timber = timberTones.has(color);
+  return part(parent, rounded(w, h, d, r, timber, timber ? 1 : 2), timber ? woodMaterial(color) :
+    typeof color === "string" ? mat(color, 0.78) : color, x, y, z);
 }
 function pole(parent, a, b, r, color) {
   const from = new T.Vector3(...a),
     to = new T.Vector3(...b),
     dir = to.clone().sub(from),
-    m = part(parent, new T.CylinderGeometry(r, r, dir.length(), 10), typeof color === "string" ? mat(color, 0.8) : color);
+    m = part(parent, new T.CylinderGeometry(r, r, dir.length(), 10), timberTones.has(color) ? woodMaterial(color) : typeof color === "string" ? mat(color, 0.8) : color);
   m.position.copy(from).lerp(to, 0.5);
   m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
   return m;
@@ -271,8 +298,8 @@ export class TreeHouse {
     const g = this.wallGroup,
       base = DECK_Y + 0.03,
       add = (w, d, x, z, ang = 0) => {
-        const material = new T.MeshStandardMaterial({ color: RAW, roughness: 0.7 }),
-          m = part(g, rounded(w, WALL_H, d, 0.04), material, x, base + WALL_H / 2, z);
+        const material = new T.MeshStandardMaterial({ color: RAW, map: woodTexture, bumpMap: woodTexture, bumpScale: .024, roughness: 0.76 }),
+          m = part(g, rounded(w, WALL_H, d, 0.04, true, 1), material, x, base + WALL_H / 2, z);
         m.rotation.y = ang;
         m.userData.board = this.boards.length;
         m.userData.color = null;
@@ -372,25 +399,40 @@ export class TreeHouse {
       cz = (HOUSE_FRONT + HOUSE_BACK) / 2,
       W = HOUSE_W + 1,
       D = HOUSE_FRONT - HOUSE_BACK + 1.3;
-    plank(g, W, 0.2, D, "#8f5f35", 0, base, cz, 0.05);
+    if (kind !== "mushroom") plank(g, W, 0.2, D, "#8f5f35", 0, base, cz, 0.05);
     if (kind === "gable") {
       const rise = 2,
         half = D / 2,
         len = Math.hypot(half, rise),
         ang = Math.atan2(rise, half);
+      const rows = 6, columns = 10, span = W + .43, tileW = span / columns;
+      const tones = [.78, .87, .95, 1.0, 1.08].map(value =>
+        new T.MeshStandardMaterial({ color: new T.Color(color).multiplyScalar(value), roughness: .64 }));
       for (const s of [-1, 1]) {
         const side = new T.Group();
         side.position.set(0, base + rise / 2 + 0.08, cz + (s * half) / 2);
         side.rotation.x = s * ang;
         g.add(side);
-        // Черепица рядами
-        const rows = 6;
+        // Shingles overlap and their seams are staggered; merge each shade before animation.
+        const batches = tones.map(() => []);
         for (let r = 0; r < rows; r++) {
-          const tile = plank(side, W + 0.4, 0.12, len / rows + 0.14, paint, 0, 0.02 + (r % 2) * 0.02, -len / 2 + (len / rows) * (r + 0.5) - 0.02, 0.05);
-          tile.scale.y = 1;
+          const stagger = (r % 2) * tileW / 2;
+          for (let col = -1; col < columns; col++) {
+            const start = Math.max(0, col * tileW + stagger), end = Math.min(span, (col + 1) * tileW + stagger);
+            if (end <= start) continue;
+            const tile = rounded(end - start - .018, .15, len / rows + .11, .047, false, 1).clone();
+            tile.translate((start + end - span) / 2, .03 + (r % 2) * .029,
+              -len / 2 + (len / rows) * (r + .5));
+            batches[(r * 11 + (col + 1) * 7 + (s > 0 ? 2 : 0)) % tones.length].push(tile);
+          }
+        }
+        for (let i = 0; i < batches.length; i++) {
+          const batch = batches[i];
+          if (batch.length) part(side, mergeGeometries(batch), tones[i]);
+          batch.forEach(tile => tile.dispose());
         }
       }
-      plank(g, W + 0.5, 0.18, 0.28, "#ffffff", 0, base + rise + 0.14, cz, 0.06);
+      plank(g, W + .52, .19, .29, paint, 0, base + rise + .16, cz, .06);
       const tri = new T.Shape();
       tri.moveTo(-half, 0);
       tri.lineTo(half, 0);
@@ -403,23 +445,35 @@ export class TreeHouse {
       }
       g.userData.top = base + rise + 0.3;
     } else if (kind === "mushroom") {
-      // Снизу вверх: иначе нормали смотрят внутрь шляпки и она темнеет
-      const curve = [[0, 2.5], [1.6, 2.28], [3, 1.42], [3.65, 0.45]],
-        points = [[0, 0.02], [3.4, 0.05], ...[...curve].reverse()].map(([a, b]) => new T.Vector2(a, b)),
-        cap = part(g, new T.LatheGeometry(points, 34), paint);
-      cap.position.set(0, base + 0.1, cz);
-      cap.scale.set(1.1, 1, 0.94);
-      // Белые пятнышки лежат на поверхности шляпки
-      for (const [a, u, r] of [[1.57, 1.35, 0.42], [0.72, 1.62, 0.34], [2.4, 1.68, 0.36], [1.12, 2.42, 0.3], [2.02, 2.46, 0.32], [0.05, 1.95, 0.3], [3.05, 1.95, 0.32], [4.4, 1.3, 0.36], [5.4, 1.6, 0.34], [0, 0, 0.38]]) {
-        const i = Math.min(2, Math.floor(u)),
-          [ax, ay] = curve[i],
-          [bx, by] = curve[i + 1],
-          f = u - i,
-          rad = ax + (bx - ax) * f,
-          normal = new T.Vector3(Math.cos(a) * (ay - by), bx - ax, Math.sin(a) * (ay - by)).normalize(),
-          dot = ball(g, Math.cos(a) * rad * 1.1, base + 0.1 + ay + (by - ay) * f, cz + Math.sin(a) * rad * 0.94, r, spotMat);
-        dot.scale.y = 0.26;
-        dot.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), normal);
+      // The rounded red cap curls over ivory gills, as in the cover.
+      const profile = new T.SplineCurve([
+        [0,2.53],[.82,2.50],[1.62,2.30],[2.58,1.86],[3.26,1.23],[3.63,.60],[3.70,.33],[3.61,.18],
+      ].map(([r,y])=>new T.Vector2(r,y)));
+      const capY=base+.1, sx=1.10, sz=.94;
+      const cap=part(g,new T.LatheGeometry(profile.getPoints(45).reverse(),56),paint,0,capY,cz);
+      cap.name="Mushroom roof rounded cap";
+      cap.scale.set(sx,1,sz);
+      const underside=[[0,-.08],[1.02,-.14],[1.92,-.19],[2.67,-.16],[3.22,-.075],[3.61,.18]];
+      const under=part(g,new T.LatheGeometry(underside.map(([r,y])=>new T.Vector2(r,y)),56),
+        new T.MeshStandardMaterial({color:"#f4cfaa",roughness:.86}),0,capY,cz);
+      under.scale.set(sx,1,sz);
+      const ribs=[];
+      for (let i=0;i<50;i++) {
+        const a=i*Math.PI*2/50, from=(i%2 ? underside.slice(2) : underside.slice(1));
+        const line=from.map(([r,y],j)=>new T.Vector3(Math.cos(a+(j*.005))*r*sx,capY+y-.021,cz+Math.sin(a+j*.005)*r*sz));
+        ribs.push(new T.TubeGeometry(new T.CatmullRomCurve3(line),7,i%2?.024:.041,5,false));
+      }
+      const fins=part(g,mergeGeometries(ribs),new T.MeshStandardMaterial({color:"#bd8767",roughness:.92}));
+      fins.name="Mushroom roof 50 radial gills";
+      fins.castShadow=false;
+      ribs.forEach(geo=>geo.dispose());
+      // Oval patches sit flush against the curved surface.
+      for (const [a, u, r] of [[1.57,.39,.42],[.72,.49,.34],[2.4,.51,.36],[1.12,.65,.3],[2.02,.68,.32],[.05,.55,.3],[3.05,.57,.32],[4.4,.39,.36],[5.4,.47,.34],[0,0,.38]]) {
+        const pos=profile.getPoint(u), tangent=profile.getTangent(u),
+          normal=new T.Vector3(-Math.cos(a)*tangent.y/sx,tangent.x,-Math.sin(a)*tangent.y/sz).normalize(),
+          dot=ball(g,Math.cos(a)*pos.x*sx,capY+pos.y,cz+Math.sin(a)*pos.x*sz,r,spotMat);
+        dot.scale.set(1,.20,.83);
+        dot.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal);
       }
       g.userData.top = base + 2.7;
     } else if (kind === "tower") {
@@ -539,7 +593,7 @@ export class TreeHouse {
         const t = i / 9,
           y = t * (topY + 0.1),
           z = foot + (top - foot) * t;
-        plank(g, 1.3, 0.1, 0.24, "#d29a60", x, y, z, 0.03);
+        plank(g, 1.3, 0.1, 0.24, ["#e7b369", "#bd8349", "#d29a60"][i % 3], x, y, z, 0.03);
       }
     } else if (kind === "rope") {
       const hang = new T.Group();

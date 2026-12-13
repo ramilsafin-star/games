@@ -8,11 +8,17 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 40%, #2a2f6e 0%, #141637 55%, #0a0b1f 100%);
+  background: radial-gradient(circle at 83% 19%, #fff8cc 0%, rgba(255,244,184,.62) 7%, transparent 28%), linear-gradient(160deg, #2872c7 0%, #75bee9 58%, #bcecf7 100%);
   font-family: "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+}
+body[data-sky="space"] {
+  background: radial-gradient(ellipse at 50% 46%, #344069 0%, #191f46 30%, #111630 57%, #070d24 100%);
+}
+#sky[aria-pressed="true"] {
+  background: #ede7ff;
 }
 #stage {
   position: fixed;
@@ -34,6 +40,7 @@ body {
 .top > * {
   pointer-events: auto;
 }
+.top > .round { flex: 0 0 auto; }
 .home-slot a,
 .round {
   display: grid;

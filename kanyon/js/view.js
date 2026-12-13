@@ -7,18 +7,19 @@ import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=40ce2712";
 import { ShaderPass } from "../vendor/three/postprocessing/ShaderPass.js?v=40ce2712";
 import { createFx, tone, GLOW, SMOKE, FIRE, RING, STAR } from "./fx.js?v=40ce2712";
-import { jet, wingman, enemyModels, enemyColor, pillar, arch, ridge, ringGate, GEM_GEO, gemMaterial, repairKit, capsule, CAPSULE_COLOR } from "./models.js?v=40ce2712";
+import { jet, wingman, enemyModels, enemyColor, pillar, arch, ridge, ringGate, GEM_GEO, gemMaterial, repairKit, capsule, CAPSULE_COLOR } from "./models.js?v=banked-flaps-1";
 import { SCROLL, FAR } from "./rules.js?v=40ce2712";
+import { mesa, strataMaterial, rimStorm, distantSanctuary, windSand } from "./scenery-art.js?v=art261211d";
 
 // Оформление зон по порядку. rock/rock2 — два оттенка скал, glow — цвет светящихся вкраплений (или null),
 // rain/snow — осадки, lightning — молнии в небе.
 const THEMES = [
-  { top: "#2f66d0", low: "#ffb07a", fog: "#f0a273", rock: "#b0523a", rock2: "#de8a54", floor: "#c58454", lava: 0, sun: "#fff0c8", sunPower: 3.2, sky: "#ffdcc0", ground: "#7a3b2b", amb: 1.25, glow: null, stars: 0 },
+  { top: "#503195", low: "#f7a498", fog: "#ae7998", rock: "#73303e", rock2: "#c75d32", floor: "#a6503e", lava: 0, sun: "#ffca94", sunPower: 3.0, sky: "#e4c4fa", ground: "#613141", amb: 1.23, glow: null, stars: 0, rim: 1 },
   { top: "#081530", low: "#1b6c88", fog: "#14546a", rock: "#2c4667", rock2: "#44739a", floor: "#234a66", lava: 0, sun: "#bff4ff", sunPower: 2.3, sky: "#8fe6ff", ground: "#14263f", amb: 1.3, glow: "#58f0ff", stars: 0.3 },
-  { top: "#1d2333", low: "#58677f", fog: "#4f5d76", rock: "#474f62", rock2: "#6b768c", floor: "#434e60", lava: 0, sun: "#dfe8ff", sunPower: 2.0, sky: "#b4c2dc", ground: "#2a3040", amb: 1.35, glow: null, stars: 0, rain: true, lightning: true },
+  { top: "#1d2333", low: "#58677f", fog: "#4f5d76", rock: "#474f62", rock2: "#6b768c", floor: "#434e60", lava: 0, sun: "#dfe8ff", sunPower: 2.0, sky: "#b4c2dc", ground: "#2a3040", amb: 1.35, glow: null, stars: 0, rain: true, lightning: true, rim: .76 },
   { top: "#2f69b8", low: "#cfeaff", fog: "#9fc7e2", rock: "#6a93bb", rock2: "#cfe8f8", floor: "#93bcd8", lava: 0, sun: "#ffffff", sunPower: 2.5, sky: "#dcefff", ground: "#56789e", amb: 1.25, glow: "#9ff0ff", stars: 0, snow: true },
   { top: "#240c10", low: "#c4421c", fog: "#8a2c16", rock: "#36201f", rock2: "#5e3029", floor: "#3a1a14", lava: 1, sun: "#ffb37a", sunPower: 2.4, sky: "#ffa060", ground: "#ff4a10", amb: 1.4, glow: "#ff8a2a", stars: 0, embers: true },
-  { top: "#0e0824", low: "#57307e", fog: "#3a2462", rock: "#3a3060", rock2: "#5f4c92", floor: "#2f2550", lava: 0, sun: "#e0c4ff", sunPower: 2.1, sky: "#c4a8f4", ground: "#24183c", amb: 1.45, glow: "#c08aff", stars: 0.7, rain: true, lightning: true },
+  { top: "#0e0824", low: "#57307e", fog: "#3a2462", rock: "#3a3060", rock2: "#5f4c92", floor: "#2f2550", lava: 0, sun: "#e0c4ff", sunPower: 2.1, sky: "#c4a8f4", ground: "#24183c", amb: 1.45, glow: "#c08aff", stars: 0.7, rain: true, lightning: true, rim: .87 },
   { top: "#171a52", low: "#ff8fb0", fog: "#b287cc", rock: "#6a65a4", rock2: "#a094dc", floor: "#e6d2ff", lava: 0, sun: "#ffe6f2", sunPower: 2.8, sky: "#dccaff", ground: "#6a5a9a", amb: 1.45, glow: "#ffd27a", stars: 1, clouds: true },
 ];
 const COLOR_KEYS = ["top", "low", "fog", "rock", "rock2", "floor", "sun", "sky", "ground"];
@@ -64,10 +65,12 @@ function floorTextures() {
     }
   };
   const map = canvasTexture(256, ctx => {
-    draw(ctx, "#ffffff", "#8d8d8d", 3, 0);
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = `rgba(0,0,0,${random() * 0.1})`;
-      ctx.fillRect(random() * 256, random() * 256, 2 + random() * 5, 2 + random() * 5);
+    draw(ctx, "#ecdfdb", "#c5b7b2", .52, .35);
+    for (let i = 0; i < 5400; i++) {
+      const x = random() * 256, y = random() * 256;
+      const heavy = i > 4710, w = heavy ? .8 + random() * 3 : .3 + random();
+      ctx.fillStyle = i % 3 ? `rgba(30,8,17,${random() * .23})` : `rgba(255,244,234,${random() * .44})`;
+      ctx.fillRect(x, y, w, heavy ? w * 1.65 : w * .8);
     }
   });
   map.colorSpace = T.SRGBColorSpace;
@@ -89,11 +92,12 @@ export class CanyonView {
     this.look = V(0, 3, -40);
     this.hemi = new T.HemisphereLight("#ffdcc0", "#7a3b2b", 1.25);
     this.sun = new T.DirectionalLight("#fff0c8", 3.2);
-    this.sun.position.set(-40, 70, -50);
+    this.sun.position.set(-52, 33, 22);
     this.fill = new T.DirectionalLight("#ffdcc0", 0.9);
-    this.fill.position.set(50, 25, 40);
+    this.fill.position.set(25, 48, 34);
     scene.add(this.hemi, this.sun, this.fill);
     this.theme = { ...THEMES[0], glowPower: 0 };
+    this.groundScroll = 0;
     for (const key of COLOR_KEYS) this.theme[key] = THEMES[0][key].clone();
     this.theme.glowColor = THEMES[0].glowColor.clone();
     this.bounds = { x: 7, bottom: 0.9, top: 6.6 };
@@ -107,7 +111,7 @@ export class CanyonView {
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     // ---------- Небо: градиент, солнце впереди, звёзды в тёмных зонах ----------
-    this.skyUniforms = { top: { value: new T.Color() }, low: { value: new T.Color() }, sun: { value: new T.Color() }, stars: { value: 0 }, flash: { value: 0 } };
+    this.skyUniforms = { top: { value: new T.Color() }, low: { value: new T.Color() }, sun: { value: new T.Color() }, stars: { value: 0 }, flash: { value: 0 }, dawn: { value: 1 }, time: { value: 0 } };
     const sky = new T.Mesh(new T.SphereGeometry(900, 24, 16), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, uniforms: this.skyUniforms,
       vertexShader: /* glsl */ `
@@ -119,13 +123,33 @@ export class CanyonView {
       fragmentShader: /* glsl */ `
         varying vec3 vDir;
         uniform vec3 top, low, sun;
-        uniform float stars, flash;
+        uniform float stars, flash, dawn, time;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float mist(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.,0.)), f.x),
+                     mix(hash(i + vec2(0.,1.)), hash(i + vec2(1.,1.)), f.x), f.y);
+        }
         void main() {
           vec3 d = normalize(vDir);
-          vec3 col = mix(low, top, smoothstep(-0.02, 0.55, d.y));
-          float glow = max(dot(d, normalize(vec3(-0.25, 0.2, -1.0))), 0.0);
-          col += sun * (pow(glow, 320.0) * 3.0 + pow(glow, 14.0) * 0.35);
+          vec3 col = mix(low, top, smoothstep(-.075, .49, d.y));
+          vec2 p = d.xy / max(.56, abs(d.z));
+          p.x += time * .004;
+          p.y += p.x * .12;
+          // Streaked cloud decks with cold undersides and hot edge light.
+          vec2 drift = vec2(p.x * 5.2, p.y * 22.0);
+          float mass = mist(drift) * .64 + mist(drift * vec2(2.6, 2.15) + 10.1) * .25
+                     + mist(drift * vec2(7.5, 8.0) + 21.3) * .11;
+          float cloud = smoothstep(.44, .75, mass) * smoothstep(.01, .12, d.y);
+          col = mix(col, top * .56, cloud * (.41 + dawn * .08) * (1.0 - stars * .55));
+          float edge = smoothstep(.50, .59, mass) * (1.0 - smoothstep(.64, .77, mass));
+          edge *= smoothstep(.02, .10, d.y) * (1.0 - smoothstep(.17, .65, d.y));
+          col += mix(sun, vec3(.54,.075,.49), .46) * edge * (.12 + dawn * .27);
+          vec3 solar = normalize(vec3(-.063, .056, -1.0));
+          float glow = max(dot(d, solar), 0.0);
+          float disc = smoothstep(.99958, .99972, glow);
+          col += sun * (pow(glow, 28.0) * (.13 + dawn * .16) + pow(glow, 490.0) * dawn * .42 + disc * dawn * 2.9);
           vec2 cell = floor(d.xy / max(0.2, abs(d.z)) * 190.0);
           col += vec3(step(0.994, hash(cell)) * stars * smoothstep(0.1, 0.5, d.y) * 1.6);
           col += vec3(0.75, 0.82, 1.0) * flash;
@@ -145,37 +169,63 @@ export class CanyonView {
     this.floorMap = map;
     this.veins = veins;
     this.floorMat = new T.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0, emissive: new T.Color("#ff5a14"), emissiveMap: veins, emissiveIntensity: 0 });
+    this.floorMat.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vBed;");
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvBed = position.xy;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vBed;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        float centre = sin(vBed.y * .050) * 2.10 + sin(vBed.y * .129) * .85;
+        float bank = smoothstep(.5, 13.0, abs(vBed.x - centre));
+        float ruts = sin((vBed.x - centre) * 1.85 + sin(vBed.y * .041) * .4) * .064;
+        diffuseColor.rgb *= mix(vec3(1.28, 1.12, .95), vec3(.60, .51, .65), bank) + ruts;`);
+    };
     const floor = new T.Mesh(new T.PlaneGeometry(140, 280), this.floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, -2, -110);
     scene.add(floor);
 
     // ---------- Стены каньона: гранёные столбы, которые бесконечно едут навстречу ----------
-    this.rockMat = new T.MeshStandardMaterial({ color: "#b0523a", roughness: 0.95, metalness: 0, flatShading: true });
-    const wallMat = new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true });
+    this.rockMat = strataMaterial("#b0523a");
+    const wallMat = strataMaterial();
     this.walls = [];
-    const ROWS = 30;
+    const ROWS = 31, variants = 3;
     let seed = 2024;
     const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     for (const side of [-1, 1]) {
       for (let row = 0; row < ROWS; row++) {
+        const mass = Math.sin(row * .70 + side * 1.36), gap = Math.sin(row * 2.91 + side);
         for (let layer = 0; layer < 3; layer++) {
           const small = layer === 2;
+          const outside = layer === 1;
+          // Deep recesses alternate with buttresses instead of making a corridor of columns.
+          if ((outside && gap < -.69) || (small && gap > .76)) continue;
           this.walls.push({
-            side, small, z0: (row + random() * 0.7) / ROWS, dx: small ? -2.2 - random() * 2.2 : layer * 6 + random() * 4,
-            w: small ? 1.6 + random() * 2.2 : 4.5 + random() * 4.5, h: small ? 1.6 + random() * 2.6 : (layer ? 30 : 13) + random() * 18,
-            turn: random() * TAU, tilt: (random() - 0.5) * 0.22, lean: (random() - 0.5) * 0.16, shade: random(),
+            side, small, variant: Math.floor(random() * variants),
+            z0: (row + random() * .62) / ROWS,
+            dx: small ? -1.9 + random() * 3 : (outside ? 8.2 : .8) + mass * 2.9 + random() * 2.7,
+            w: small ? .65 + random() * 1.45 : (outside ? 5.5 : 3.8) + random() * 3.75,
+            h: small ? .72 + random() * 1.7 : (outside ? 16.5 : 8) + 4.1 * mass + random() * (outside ? 14.5 : 8.0),
+            turn: random() * TAU, tilt: (random() - .5) * .13, lean: (random() - .5) * .16, shade: .21 + random() * .77,
           });
         }
       }
     }
-    this.wallMesh = new T.InstancedMesh(GEO.hex, wallMat, this.walls.length);
-    this.boulderMesh = new T.InstancedMesh(GEO.low, wallMat, this.walls.length);
-    for (const mesh of [this.wallMesh, this.boulderMesh]) {
+    this.wallMeshes = Array.from({ length: variants }, (_, i) =>
+      new T.InstancedMesh(mesa(8291 + i * 233), wallMat, this.walls.filter(w => !w.small && w.variant === i).length));
+    this.boulderMesh = new T.InstancedMesh(GEO.low, wallMat, this.walls.filter(w => w.small).length);
+    for (const mesh of [...this.wallMeshes, this.boulderMesh]) {
       mesh.frustumCulled = false;
       mesh.setColorAt(0, new T.Color());
       scene.add(mesh);
     }
+    this.rimStorm = rimStorm();
+    scene.add(...this.rimStorm);
+    this.sanctuary=distantSanctuary();
+    this.sanctuaryFade=.8;
+    scene.add(this.sanctuary.root);
+    this.windSand=windSand();
+    scene.add(this.windSand);
+
     // светящиеся вкрапления (кристаллы грота, угли лавы, фонари цитадели)
     this.accents = [];
     for (let i = 0; i < 70; i++) {
@@ -210,7 +260,7 @@ export class CanyonView {
 
     // ---------- Истребитель, ведомые, прицел ----------
     this.ship = jet();
-    this.ship.scale.setScalar(1.3);
+    this.ship.scale.setScalar(1.31);
     this.ship.rotation.order = "YXZ";
     scene.add(this.ship);
     this.wings = [wingman(), wingman()];
@@ -224,20 +274,45 @@ export class CanyonView {
     this.bubblePulse = 0;
     scene.add(this.bubble);
     // инверсионные следы: две ленты от кончиков крыльев, воздух уносит их назад вместе с миром
-    this.trails = [-1, 1].map(() => {
-      const N = 16;
+    this.trails = [-1, 1, -0.22, 0.22].map(() => {
+      const N = 28;
       const geometry = new T.BufferGeometry();
-      const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 3);
+      const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 3), uv = new Float32Array(N * 4);
       geometry.setAttribute("position", new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage));
       geometry.setAttribute("color", new T.BufferAttribute(col, 3).setUsage(T.DynamicDrawUsage));
+      for (let i = 0; i < N; i++) uv.set([0, i / (N - 1), 1, i / (N - 1)], i * 4);
+      geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
       const index = [];
       for (let i = 0; i < N - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
       geometry.setIndex(index);
-      const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, side: T.DoubleSide }));
+      const material = new T.ShaderMaterial({
+        uniforms: { time: { value: 0 } },
+        vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: T.DoubleSide,
+        vertexShader: `
+          varying vec2 vRibbon;
+          varying vec3 vTint;
+          void main() {
+            vRibbon = uv; vTint = color;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `
+          uniform float time;
+          varying vec2 vRibbon;
+          varying vec3 vTint;
+          void main() {
+            float center = 1.0 - abs(vRibbon.x * 2.0 - 1.0);
+            float flick = .75 + .25 * sin(vRibbon.y * 45.0 - time * 25.0);
+            float body = pow(center, 2.0) * (.5 + .4 * flick);
+            float spine = pow(center, 11.0) * (1.0 - vRibbon.y) * .55;
+            gl_FragColor = vec4(vTint * (body + spine), center);
+            #include <colorspace_fragment>
+          }`,
+      });
+      const mesh = new T.Mesh(geometry, material);
       mesh.frustumCulled = false;
       mesh.renderOrder = 5;
       scene.add(mesh);
-      return { mesh, pos, col, N, points: Array.from({ length: N }, () => V(0, 0, 0)), age: new Float32Array(N), fresh: true };
+      return { mesh, pos, col, N, points: Array.from({ length: N }, () => V()), fresh: true };
     });
     const sightMat = new T.MeshBasicMaterial({ color: hot("#7fe9ff", 1.6), transparent: true, opacity: 0.55, toneMapped: false, depthTest: false, fog: false });
     this.sightNear = part(GEO.wave, sightMat, 1.0);
@@ -345,34 +420,43 @@ export class CanyonView {
   // Инверсионные следы: голова ленты — у кончика крыла, старые точки уносит к камере
   drawTrails(dt, off) {
     const ship = this.ship;
-    const roll = ship.rotation.z;
+    ship.updateMatrixWorld();
     this.trails.forEach((trail, k) => {
-      trail.mesh.visible = !off;
-      if (off) {
+      const engine = k >= 2;
+      if (off || !engine && (this.reduced || this.quality === "low")) {
+        trail.mesh.visible = false;
         trail.fresh = true;
         return;
       }
-      const s = k ? 1 : -1;
-      const head = this.trailHead.set(ship.position.x + Math.cos(roll) * s * 2.3, ship.position.y + 0.12 + Math.sin(roll) * s * 2.3, 1.2);
+      trail.mesh.visible = true;
+      const s = k % 2 ? 1 : -1;
+      const head = ship.localToWorld(this.trailHead.set(s * (engine ? .54 : 2.24), engine ? -.065 : -.03, engine ? 2.15 : 1.16));
       const { points, pos, col, N } = trail;
+      const t = this.time;
       if (trail.fresh) {
         points.forEach(q => q.copy(head));
         trail.fresh = false;
       }
-      // каждая точка отстаёт на ~0,02 с: сдвигаем «воздух» к камере и тянем цепочку за головой
+      // Sample the ship's wake over time: the plume stays attached during a bank.
       for (let i = N - 1; i > 0; i--) {
         points[i].copy(points[i - 1]);
-        points[i].z += SCROLL * 0.32 * Math.max(dt, 1 / 120);
+        points[i].z += SCROLL * (engine ? .59 : .43) * Math.max(dt, 1 / 120);
       }
       points[0].copy(head);
-      const speed = Math.min(1, Math.hypot(this.lastVx || 0, 0) / 18);
+      const speed = Math.min(1, Math.abs(this.lastVx || 0) / 18);
       for (let i = 0; i < N; i++) {
-        const q = points[i], fade = 1 - i / (N - 1);
-        const w = 0.045 + 0.03 * (1 - fade);
-        pos.set([q.x - w, q.y, q.z, q.x + w, q.y, q.z], i * 6);
-        const c = fade * fade * fade * (0.45 + speed * 0.35);
-        col.set([c * 0.9, c * 0.97, c, c * 0.9, c * 0.97, c], i * 6);
+        const q = points[i], age = i / (N - 1), fade = 1 - age;
+        const w = engine ? .26 + .43 * age : .029 + .12 * age;
+        const drift = this.reduced ? 0 : Math.sin(t * 15 - age * 13 + k) * age * .18;
+        const c = fade ** 2.35 * ((engine ? .96 : .16) + speed * .18);
+        const j = i * 6;
+        pos[j] = q.x - w + drift; pos[j + 1] = q.y - w * .19; pos[j + 2] = q.z;
+        pos[j + 3] = q.x + w + drift; pos[j + 4] = q.y + w * .19; pos[j + 5] = q.z;
+        col[j] = col[j + 3] = c * (engine ? .024 : .40);
+        col[j + 1] = col[j + 4] = c * (engine ? .74 : .34);
+        col[j + 2] = col[j + 5] = c;
       }
+      trail.mesh.material.uniforms.time.value = this.reduced ? 0 : t;
       trail.mesh.geometry.attributes.position.needsUpdate = true;
       trail.mesh.geometry.attributes.color.needsUpdate = true;
     });
@@ -547,6 +631,11 @@ export class CanyonView {
 
   // всё оформление плавно перетекает к теме зоны
   paintTheme(index, dt) {
+    const sand=this.windSand.material.uniforms;
+    const gain=index===0?1:index===4?.36:0;
+    sand.glow.value+=(gain-sand.glow.value)*Math.min(1,dt*1.5);
+    this.windSand.visible=sand.glow.value>.02;
+    sand.uTime.value=this.reduced?0:this.time;
     const goal = THEMES[clamp(index, 0, THEMES.length - 1)];
     const now = this.theme;
     const k = Math.min(1, dt * 1.3);
@@ -560,7 +649,22 @@ export class CanyonView {
     this.skyUniforms.low.value.copy(now.low);
     this.skyUniforms.sun.value.copy(now.sun);
     this.skyUniforms.stars.value = now.stars;
-    this.skyUniforms.flash.value = this.flash * 0.3;
+    this.skyUniforms.flash.value = this.flash * .24;
+    this.skyUniforms.dawn.value += ((index === 0 ? 1 : 0) - this.skyUniforms.dawn.value) * k;
+    this.skyUniforms.time.value = this.reduced ? 0 : this.time;
+    // A soft glow over the rims, never a playable hazard or a full-screen flash.
+    for (let i = 0; i < this.rimStorm.length; i++) {
+      const mesh = this.rimStorm[i], energy = mesh.material.uniforms.energy;
+      const pulse = this.reduced ? .46 : .60 + .29 * Math.sin(this.time * 2.05 + i * 1.8);
+      energy.value += ((goal.rim || 0) * pulse - energy.value) * k;
+      mesh.visible = energy.value > .025;
+    }
+    const landmark=this.sanctuary;
+    this.sanctuaryFade+=((index===0?.85:index===2?.37:index===5?.78:0)-this.sanctuaryFade)*k;
+    landmark.root.visible=this.sanctuaryFade>.02;
+    landmark.materials.forEach((m,j)=>m.opacity=this.sanctuaryFade*(j===2?.70:1));
+    landmark.pulse.opacity=this.sanctuaryFade*(this.reduced?.54:.49+.17*Math.sin(this.time*1.35));
+    if(!this.reduced)landmark.moving.rotation.y=this.time*.3;
     this.hemi.color.copy(now.sky);
     this.hemi.groundColor.copy(now.ground);
     this.hemi.intensity = now.amb + this.flash * 1.1;
@@ -576,32 +680,34 @@ export class CanyonView {
   }
 
   scenery(dt, speed) {
-    const SPAN = 235;
+    const SPAN = 250;
     this.offset = (this.offset + speed * dt) % SPAN;
     const d = this.dummy;
     const color = (this.wallColor ||= new T.Color());
-    let columns = 0, boulders = 0;
+    const columns = [0, 0, 0];
+    let boulders = 0;
     for (const wall of this.walls) {
-      const z = ((wall.z0 * SPAN + this.offset) % SPAN) - 208;
+      const z = ((wall.z0 * SPAN + this.offset) % SPAN) - 224;
       d.rotation.set(wall.tilt, wall.turn, wall.lean);
       color.copy(this.theme.rock).lerp(this.theme.rock2, wall.shade);
       if (wall.small) {
-        d.position.set(wall.side * (this.wallX + wall.dx), wall.h * 0.35 - 2, z);
-        d.scale.set(wall.w, wall.h, wall.w * 1.2);
+        d.position.set(wall.side * (this.wallX + wall.dx), wall.h * .24 - 2, z);
+        d.scale.set(wall.w, wall.h, wall.w * 1.30);
         d.updateMatrix();
         this.boulderMesh.setColorAt(boulders, color);
         this.boulderMesh.setMatrixAt(boulders++, d.matrix);
       } else {
-        d.position.set(wall.side * (this.wallX + wall.dx + wall.w * 0.45), wall.h / 2 - 2.5, z);
-        d.scale.set(wall.w, wall.h, wall.w * 1.25);
+        d.position.set(wall.side * (this.wallX + wall.dx + wall.w * .58), wall.h / 2 - 2.5, z);
+        d.scale.set(wall.w, wall.h, wall.w * 1.35);
         d.updateMatrix();
-        this.wallMesh.setColorAt(columns, color);
-        this.wallMesh.setMatrixAt(columns++, d.matrix);
+        const mesh = this.wallMeshes[wall.variant], index = columns[wall.variant]++;
+        mesh.setColorAt(index, color);
+        mesh.setMatrixAt(index, d.matrix);
       }
     }
-    this.wallMesh.count = columns;
+    this.wallMeshes.forEach((mesh, i) => { mesh.count = columns[i]; });
     this.boulderMesh.count = boulders;
-    for (const mesh of [this.wallMesh, this.boulderMesh]) {
+    for (const mesh of [...this.wallMeshes, this.boulderMesh]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
     }
@@ -619,7 +725,8 @@ export class CanyonView {
       this.accentMesh.instanceMatrix.needsUpdate = true;
     }
     // плитка дна — 20 единиц: сдвигаем текстуру вместе с миром
-    this.floorMap.offset.y = this.veins.offset.y = (this.offset / 20) % 1;
+    this.groundScroll = (this.groundScroll + speed * dt / 20) % 1;
+    this.floorMap.offset.y = this.veins.offset.y = this.groundScroll;
     const goal = this.goal || THEMES[0];
     this.snowMesh.visible = !!goal.snow;
     if (goal.snow) {
@@ -786,7 +893,7 @@ export class CanyonView {
       let record = this.hazards.get(h.id);
       if (!record) {
         const group = new T.Group();
-        const colorHex = h.kind === "ram" ? "#ff4e43" : ["bolt", "gate"].includes(h.kind) ? "#bfe0ff" : h.kind === "geyser" ? "#ff8a2a" : h.kind === "icicle" ? "#9ff0ff" : "#ff4fb0";
+        const colorHex = h.kind === "ram" ? "#ff4e43" : h.kind === "gate" ? "#b095ff" : h.kind === "bolt" ? "#bfe0ff" : h.kind === "geyser" ? "#ff8a2a" : h.kind === "icicle" ? "#9ff0ff" : "#ff4fb0";
         const warnMat = new T.MeshBasicMaterial({ color: hot(colorHex, 1.6), transparent: true, opacity: 0.4, toneMapped: false, depthWrite: false, fog: false });
         const liveMat = new T.MeshBasicMaterial({ color: hot(colorHex, 3.4), toneMapped: false, fog: false });
         let warn, live;
@@ -797,9 +904,15 @@ export class CanyonView {
           warn = at(part(GEO.box, warnMat, h.half * 2, 0.06, 43), 0, -1.75, -21);
           live = at(part(GEO.box, liveMat, h.half * 2, 0.08, 43), 0, -1.72, -21);
         } else if (h.kind === "gate") {
-          warn = at(part(GEO.box, warnMat, h.half * 2, 0.08, 46), 0, -1.85, -20);
-          live = at(part(GEO.box, warnMat, h.half * 2, 32, 0.3), 0, 14, 0);
-          live.add(part(GEO.box, liveMat, 0.07, 1, 1));
+          warn = new T.Group();
+          live = new T.Group();
+          warn.add(at(part(GEO.box, warnMat, h.half * 2, 0.05, 46), 0, -1.85, -20));
+          live.add(at(part(GEO.box, warnMat, h.half * 2, 32, 0.11), 0, 14, 0));
+          // Both boundaries follow the exact hazard width; nothing draws inside the safe gap.
+          for (const edge of [-1, 1]) {
+            warn.add(at(part(GEO.box, warnMat, 0.105, 18, 0.10), edge * h.half, 7, 0));
+            live.add(at(part(GEO.box, liveMat, 0.062, 26, 0.15), edge * h.half, 11, 0));
+          }
         } else if (h.kind === "icicle") {
           // сосульки: полоса на дне и нить от середины высоты вверх; живые — ледяные клыки сверху
           warn = new T.Group();
@@ -839,7 +952,9 @@ export class CanyonView {
       else model.position.set(h.x, 0, -0.4);
       warn.visible = !h.on || h.kind !== "beam";
       live.visible = h.on;
-      warnMat.opacity = h.on ? 0.75 : 0.28 + 0.3 * Math.abs(Math.sin(this.time * 14));
+      const flash = this.reduced ? 0 : Math.abs(Math.sin(this.time * 14));
+      warnMat.opacity = h.kind === "gate" ? (h.on ? 0.19 : 0.25 + 0.10 * flash)
+        : h.on ? 0.75 : 0.28 + 0.3 * flash;
       if (h.on && h.kind === "icicle") {
         if (Math.random() < 0.5) this.fx.burst(V(h.x + (Math.random() - 0.5) * h.half * 2, h.y0, -0.4), ["#dff8ff", "#ffffff"], 1, 8, 0.15);
       } else if (h.on && h.kind !== "beam" && h.kind !== "ram" && h.kind !== "gate") {
@@ -992,12 +1107,17 @@ export class CanyonView {
     ship.rotation.z += (clamp(-vx * 0.045, -0.75, 0.75) - ship.rotation.z) * Math.min(1, dt * 10);
     ship.rotation.x += (clamp(vy * 0.03, -0.35, 0.35) - ship.rotation.x) * Math.min(1, dt * 10);
     ship.rotation.y = clamp(-vx * 0.012, -0.2, 0.2);
-    ship.visible = p.health > 0 && (p.safe <= 0 || idle || Math.sin(t * 40) > -0.3);
-    ship.userData.flames.forEach((flame, i) => flame.scale.setScalar(1 + Math.sin(t * 50 + i) * 0.18 + this.muzzle * 0.1));
-    if (ship.visible && !this.reduced) {
-      for (const s of [-1, 1]) this.fx.puff(GLOW, this.workPosition.set(sx + s * 0.47, sy + 0.02, 2.5), this.workVelocity.set(0, 0, 9), 0.34, 0.06, 0.1, tone("#59dcff", 1.8), 0.6);
+    for (let i=0; i < ship.userData.flaps.length; i++) {
+      const flap = ship.userData.flaps[i];
+      const target = this.reduced ? 0 : clamp(vx * (i ? .031 : -.031) - vy * .046, -.32, .32);
+      flap.rotation.x += (target - flap.rotation.x) * Math.min(1, dt * 13);
     }
-    this.drawTrails(dt, idle || !ship.visible && p.health <= 0 || this.quality === "low");
+    ship.visible = p.health > 0 && (p.safe <= 0 || idle || Math.sin(t * 40) > -0.3);
+    ship.userData.flames.forEach((flame, i) => {
+      const pulse = this.reduced ? 1 : 1 + Math.sin(t * 31 + i) * .09 + this.muzzle * .075;
+      flame.scale.set(pulse, pulse * .85, 1);
+    });
+    this.drawTrails(dt, !ship.visible);
     // пузырь щита
     this.bubblePulse = Math.max(0, this.bubblePulse - dt * 3);
     this.bubble.visible = !idle && p.shield > 0 && p.health > 0;

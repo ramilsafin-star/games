@@ -9,7 +9,6 @@ const bead = new T.SphereGeometry(1, 12, 8);
 const tube = new T.CylinderGeometry(1, 1, 1, 32);
 const pie = Math.PI;
 const cream = "#ffebc7",
-  teal = "#22aaa3",
   berry = "#f36475",
   cocoa = "#422b40";
 export const flavors = [
@@ -157,25 +156,32 @@ const waffle = painted(
   256,
   256,
   (ctx) => {
-    ctx.fillStyle = "#e9aa5d";
-    ctx.fillRect(0, 0, 256, 256);
-    for (const [dy, color, width] of [
-      [0, "#bf783f", 7],
-      [-3, "#ffe3a0", 4],
-    ]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      for (let x = -256; x <= 512; x += 32)
-        for (const slope of [-1, 1]) {
-          ctx.moveTo(x, dy);
-          ctx.lineTo(x + slope * 256, 256 + dy);
-        }
+    const toast=ctx.createLinearGradient(0,0,0,256);
+    toast.addColorStop(0,"#bb783d");toast.addColorStop(.14,"#eead63");
+    toast.addColorStop(.48,"#efb977");toast.addColorStop(.86,"#cf8d51");toast.addColorStop(1,"#a76d3b");
+    ctx.fillStyle=toast;ctx.fillRect(0,0,256,256);
+    let seed=105239;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(let i=0;i<4200;i++){
+      const x=rand()*256,y=rand()*256;
+      ctx.fillStyle=i%4?"rgba(136,70,24,.13)":"rgba(255,230,167,.3)";
+      ctx.fillRect(x,y,1+rand()*2,.65+rand()*1.9);
+    }
+    for(const [dy,color,width] of [[0,"#9d532acc",5.5],[-3,"#ffe3a0",4.4],[-5.6,"#fff1c1af",1.3]]){
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();
+      for(let x=-256;x<=512;x+=32) for(const slope of [-1,1]){
+        ctx.moveTo(x,dy);ctx.lineTo(x+slope*256,256+dy);
+      }
       ctx.stroke();
     }
   },
   true,
 );
+waffle.bumpMap=waffle.map;
+waffle.bumpScale=.028;
+waffle.roughness=.84;
+const waferEdgeGeo=new T.TorusGeometry(.435,.026,8,42).rotateX(-pie/2);
+const waferEdge=mat("#d49958");
+const waferTop=mat("#efb674");
 // Subtle churn marks follow the scoop surface and catch the sidelight.
 const creams = flavors.map((flavor, index) => {
   const material = painted(
@@ -215,7 +221,7 @@ const creams = flavors.map((flavor, index) => {
   return new T.MeshPhysicalMaterial({
     map: material.map,
     bumpMap: material.map,
-    bumpScale: 0.016,
+    bumpScale: 0.029,
     roughness: 0.6,
     sheen: 0.8,
     sheenRoughness: 0.45,
@@ -224,6 +230,18 @@ const creams = flavors.map((flavor, index) => {
     clearcoatRoughness: 0.4,
   });
 });
+const scoopShell=new T.SphereGeometry(1,38,26);
+{
+  const v=scoopShell.attributes.position;
+  for(let i=0;i<v.count;i++){
+    const x=v.getX(i), y=v.getY(i), z=v.getZ(i);
+    const p=1+0.013*Math.sin(13*x+5*y)*Math.cos(14*z-3*y)
+      +0.018*Math.sin((x*1.1+y*.8-z)*9)*Math.cos((y-z*.7)*11)
+      +0.012*Math.cos(x*31+z*13)*Math.sin(y*18-z*11);
+    v.setXYZ(i,x*p,y*p,z*p);
+  }
+  v.needsUpdate=true;scoopShell.computeVertexNormals();
+}
 const coneGeo = new T.CylinderGeometry(0.43, 0.028, 0.92, 50, 1);
 export function cone(p, cup = false) {
   const g = group(p);
@@ -232,24 +250,25 @@ export function cone(p, cup = false) {
     disk(g, 0, 0.88, 0, 0.445, 0.08, "#fff1c8");
   } else {
     mesh(g, coneGeo, waffle, 0, 0.46, 0);
-    disk(g, 0, 0.91, 0, 0.445, 0.075, "#efb975");
+    mesh(g, waferEdgeGeo, waferEdge, 0, .919, 0);
+    mesh(g, waferEdgeGeo, waferTop, 0, .941, 0).scale.set(.966,.84,.966);
   }
   return g;
 }
 export function scoop(p, flavor, index = 0) {
   const f = flavors[flavor],
     g = group(p, 0, 1.11 + index * 0.51, 0);
-  orb(g, 0, 0.04, 0, 0.52, 0.47, 0.52, creams[flavor]);
+  mesh(g, scoopShell, creams[flavor], 0, 0.045, 0).scale.set(.55,.49,.55);
   for (let i = 0; i < 10; i++) {
     const a = (i * pie) / 5;
     orb(
       g,
-      0.4 * Math.cos(a),
-      -0.15 + Math.sin(i * 3) * 0.018,
-      0.4 * Math.sin(a),
-      0.165,
-      0.125,
-      0.165,
+      0.402 * Math.cos(a),
+      -0.195 + Math.sin(i * 3) * 0.015,
+      0.402 * Math.sin(a),
+      0.188,
+      0.095 + .012*Math.sin(2*i),
+      0.17,
       creams[flavor],
     );
   }
@@ -274,6 +293,30 @@ export function scoop(p, flavor, index = 0) {
 export function topping(p, kind, height) {
   return glossy(() => toppingParts(p, kind, height));
 }
+const chocolateSyrup = "#632919";
+function chocolateGlaze() {
+  const pos=[], uv=[], indices=[], rings=14, wedges=84;
+  const drips=[[.32,.42,.113],[1.14,.58,.21],[2.12,.33,.13],[2.86,.52,.15],[3.91,.37,.11],[5.3,.47,.135]];
+  for(let j=0;j<=rings;j++)for(let i=0;i<=wedges;i++){
+    const a=2*pie*i/wedges;
+    const end=1.02+.078*Math.sin(5*a+.3)+drips.reduce((v,[center,length,width])=>{
+      const d=Math.atan2(Math.sin(a-center),Math.cos(a-center));
+      return v+length*Math.exp(-.5*(d/width)**2);
+    },0);
+    const v=j/rings, phi=.002+v*end, r=Math.sin(phi)*(.592-.008*v**8);
+    pos.push(Math.cos(a)*r,.045+Math.cos(phi)*(.552-.008*v**9),Math.sin(a)*r);
+    uv.push(i/wedges,v);
+    if(i>0&&j>0){ const b=j*(wedges+1)+i, c=b-wedges-1; indices.push(c-1,c,b-1,b-1,c,b); }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  // Winding follows the outside of the scoop, including the scalloped lower edge.
+  return geo;
+}
+const chocolateShell = chocolateGlaze();
+
 function toppingParts(p, kind, height) {
   const g = group(p, 0, height, 0);
   if (kind === "wafer") {
@@ -284,17 +327,8 @@ function toppingParts(p, kind, height) {
       band.rotation.z = -0.42;
     }
   } else if (kind === "syrup") {
-    const path = [];
-    for (let i = 0; i <= 62; i++) {
-      const a = i * 0.21,
-        r = 0.43 * (1 - i / 67);
-      path.push([
-        Math.cos(a) * r,
-        Math.sqrt(1 - (r / 0.52) ** 2) * 0.47 + 0.06,
-        Math.sin(a) * r,
-      ]);
-    }
-    line(g, path, 0.033, "#a33e63");
+    const glaze=mesh(g,chocolateShell,chocolateSyrup,0,0,0);
+    glaze.name="Glossy chocolate syrup with six drips";
   } else if (kind === "stars") {
     for (let i = 0; i < 17; i++) {
       const a = i * 2.4,
@@ -330,7 +364,7 @@ function toppingParts(p, kind, height) {
 }
 export function syrupStroke(p, points) {
   if (points.length > 1)
-    return glossy(() => line(p, points, 0.031, "#a33e63"));
+    return glossy(() => line(p, points, 0.036, chocolateSyrup));
 }
 function label(p, x, y, z, w, h, draw) {
   return mesh(p, new T.PlaneGeometry(w, h), painted(768, 192, draw), x, y, z);
@@ -365,22 +399,58 @@ export function truck(p) {
   scoop(spin, 0);
   topping(spin, "cherry", 1.11);
   bake(spin);
-  return { body: g, spin };
+  return { body: g, spin, awning: addValance(g) };
+}
+function addValance(parent){
+  const g=group(parent, .62,2.60,1.626);
+  g.name="Soft stitched awning fringe";
+  const geo=new T.PlaneGeometry(3.21,.32,66,5), pos=geo.getAttribute("position");
+  const map=painted(704,80,ctx=>{
+    for(let i=0;i<11;i++){
+      const x=i*64;
+      ctx.fillStyle=i%2?"#fff1d2":"#ee6d84";ctx.fillRect(x,0,64,80);
+      const fold=ctx.createLinearGradient(x,0,x+64,0);
+      fold.addColorStop(0,"#88465d45");fold.addColorStop(.16,"#ffffff24");
+      fold.addColorStop(.72,"#ffffff00");fold.addColorStop(1,"#7f465138");
+      ctx.fillStyle=fold;ctx.fillRect(x,0,64,80);
+      ctx.strokeStyle=i%2?"#c99d78":"#a64363";ctx.lineWidth=1.25;
+      ctx.setLineDash([2.5,2.5]);ctx.beginPath();ctx.moveTo(x+2,71);ctx.lineTo(x+61,71);ctx.stroke();
+    }
+  },true);
+  map.side=T.DoubleSide;map.roughness=.91;
+  const cloth=new T.Mesh(geo,map);g.add(cloth);cloth.castShadow=true;
+  const original=pos.array.slice();
+  return (time,calm,rock)=>{
+    for(let i=0;i<pos.count;i++){
+      const x=original[3*i],v=(.16-original[3*i+1])/.32;
+      const stripe=((x+1.605)/3.21*11)%1, scallop=Math.max(0,Math.sin(stripe*Math.PI));
+      pos.setY(i,.16-v*(.22+.105*scallop));
+      pos.setZ(i,v*(.02+.025*scallop+calm*.037*Math.sin(time*4+x*4)+.024*rock*Math.sin(time*13+x*3)));
+    }
+    pos.needsUpdate=true;geo.computeVertexNormals();
+  };
 }
 function truckBody(p) {
   const g = group(p, -2.05, 0, -0.25);
+  g.name = "Cream and mint ice cream van";
   g.rotation.y = 0.18;
   box(g, 0, 0.73, 0, 4.85, 0.34, 1.8, "#176f77", 0.14);
-  box(g, 0.43, 1.64, 0, 3.97, 2.14, 1.9, teal, 0.29);
-  box(g, -1.84, 1.15, 0, 1.64, 0.99, 1.77, "#47c9bb", 0.28);
-  box(g, -1.68, 1.98, 0, 1.32, 1.39, 1.68, "#78e1d3", 0.25);
+  box(g, 0.43, 1.64, 0, 3.97, 2.14, 1.9, "#fae7df", 0.29);
+  box(g, -1.84, 1.15, 0, 1.64, 0.99, 1.77, "#23b09e", 0.28);
+  box(g, -1.68, 1.98, 0, 1.32, 1.39, 1.68, "#fff0df", 0.25);
+  // Door gasket, handle, and the lacquered rain rail above the side window.
+  box(g,-1.76,1.43,.912,.78,.43,.037,"#138389",.089);
+  box(g,-1.76,1.44,.935,.725,.39,.026,"#34c3b2",.073);
+  box(g,-1.51,1.555,.961,.182,.051,.040,"#ecdfb8",.023);
+  box(g,-1.70,2.525,.865,1.12,.091,.085,"#a5e3cc",.032);
   box(g, -1.71, 2.16, 0.82, 1.02, 0.67, 0.11, "#2a6878", 0.13);
   box(g, -1.72, 2.19, 0.885, 0.82, 0.49, 0.035, "#9cdee7", 0.09);
   box(g, -2.32, 2.13, 0.06, 0.07, 0.56, 1.18, "#82cbd8", 0.03);
   box(g, -1.49, 1.68, 0.91, 0.23, 0.057, 0.05, cream, 0.02);
   box(g, -2.53, 0.98, 0.61, 0.13, 0.21, 0.32, "#ffdf87", 0.06);
   box(g, -2.63, 0.74, 0, 0.21, 0.2, 1.65, cream);
-  box(g, 0.34, 1.12, 0.96, 4.04, 0.18, 0.08, "#ffdba1", 0.035);
+  box(g,.55,.91,.954,3.69,.41,.08,"#27c0ac",.07);
+  box(g, 0.34, 1.12, 0.986, 4.04, 0.18, 0.08, "#ffdba1", 0.035);
   box(g, 0.61, 1.91, 0.96, 2.87, 1.25, 0.12, cream, 0.16);
   box(g, 0.6, 1.98, 1.029, 2.64, 0.94, 0.07, "#356773", 0.09);
   box(g, 0.64, 2.03, 1.067, 2.48, 0.76, 0.035, "#5d9296", 0.06);
@@ -396,8 +466,12 @@ function truckBody(p) {
       col = i % 2 ? "#fff3d8" : "#f46d80";
     const strip = box(g, x, 2.67, 1.24, 0.305, 0.1, 0.81, col, 0.04);
     strip.rotation.x = 0.22;
-    orb(g, x, 2.5, 1.59, 0.151, 0.155, 0.06, col);
+    box(g, x, 2.676, 1.623, .293, .043, .048, col, .011);
   }
+  // Candy-shell fascia and pearls catch the park lights below the counter.
+  box(g, 0.54, 1.30, 0.99, 3.64, 0.13, 0.065, "#fff6e2", 0.035);
+  for (let i = 0; i < 10; i++)
+    orb(g, -1.02 + i * 0.35, 1.29, 1.027, 0.046, 0.046, 0.025, ["#af688f", "#ffcb79", "#fe7498"][i % 3]);
   // Painted coachwork, headlamps and glints in the driver’s window.
   for (const z of [-0.56, 0.56]) {
     box(g, -2.65, 1.21, z, 0.1, 0.19, 0.26, "#fff1ac", 0.045);
@@ -447,15 +521,48 @@ function truckBody(p) {
 // hop — радостно прыгает с рожком, lick — облизывает мороженое.
 export const pals = [
   { kind: "bear", fur: "#be7a4e", muzzle: "#f4ca90", shirt: "#6fb9be", ear: "#de9e75", brow: "#945b42", lick: true },
-  { kind: "fox", fur: "#ed874e", muzzle: "#fff0cd", shirt: "#b3a7df", ear: "#864c4b", brow: "#945b42" },
-  { kind: "bunny", fur: "#c3b5dd", muzzle: "#fff0df", shirt: "#f3bd65", ear: "#eb9cae", brow: "#a290b5", hop: true },
+  { kind: "fox", fur: "#ef8f38", muzzle: "#fff0d4", shirt: "#f6bc36", ear: "#bd6448", brow: "#613627" },
+  { kind: "bunny", fur: "#f0ddd8", muzzle: "#fff0df", shirt: "#ec8bab", ear: "#eb9cae", brow: "#a290b5", hop: true },
   { kind: "cat", fur: "#aab4c9", muzzle: "#fff6ea", shirt: "#ff9fae", ear: "#f6b3c0", brow: "#727c98", nose: "#e9798d", lick: true },
   { kind: "pig", fur: "#f7b0bf", muzzle: "#ffc9d4", shirt: "#7dc3e6", ear: "#e7869d", brow: "#c46a82", hop: true },
   { kind: "panda", fur: "#fbf7ef", muzzle: "#fffaf2", shirt: "#ffcf5c", ear: "#4a3c45", brow: "#4a3c45", limb: "#4a3c45", lick: true },
 ];
+const nap=painted(192,96,ctx=>{
+  ctx.fillStyle="#a5a5a5";ctx.fillRect(0,0,192,96);
+  let seed=823;const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<1650;i++){
+    const x=r()*192,y=r()*96,shade=100+Math.floor(r()*150);
+    ctx.strokeStyle=`rgb(${shade},${shade},${shade})`;
+    ctx.lineWidth=.36+r()*.68;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+.58,y+1.9,x+2.7,y+3.4);ctx.stroke();
+  }
+},true).map;
+const furMaterials=new Map();
+function plush(color) {
+  if(!furMaterials.has(color))furMaterials.set(color,new T.MeshPhysicalMaterial({
+    color,roughness:.80,bumpMap:nap,bumpScale:.036,sheen:.68,sheenRoughness:.65,
+    sheenColor:new T.Color(color).lerp(new T.Color("#ffe6cf"),.6)
+  }));
+  return furMaterials.get(color);
+}
+// Rounded tapered tuft; one shared mesh shape for the fox's cheek silhouette.
+const foxTuft = new T.SphereGeometry(1, 16, 10);
+const tuftPosition = foxTuft.getAttribute("position");
+for (let i=0;i<tuftPosition.count;i++){
+  const x=tuftPosition.getX(i), y=tuftPosition.getY(i), z=tuftPosition.getZ(i);
+  const t=(x+1)*.5, taper=.98-.72*t*t;
+  tuftPosition.setXYZ(i,x,y*taper-.24*t*t,z*taper+.17*t*t);
+}
+foxTuft.computeVertexNormals();
+function cheekTuft(parent, side, x, y, z, width, height, depth, angle, material){
+  const m=mesh(parent,foxTuft,material,side*x,y,z);
+  // Mirror the placement and tangent without a negative mesh determinant.
+  m.rotation.set(0,side===1 ? 0 : pie,side*angle);
+  m.scale.set(width,height,depth);
+}
 export function animal(p, index) {
-  const { kind, fur, muzzle, shirt, ear, brow, nose = cocoa } = pals[index],
-    limb = pals[index].limb || fur,
+  const { kind, fur: color, muzzle: faceColor, shirt, ear, brow, nose = cocoa } = pals[index],
+    fur = plush(color), muzzle=plush(faceColor), limb = plush(pals[index].limb || color),
     root = group(p),
     body = group(root);
   orb(body, 0, 0.94, 0, 0.58, 0.77, 0.48, fur);
@@ -468,11 +575,26 @@ export function animal(p, index) {
     orb(body, s * 0.23, 1.21, 0.416, 0.048, 0.05, 0.035, "#ffe897");
     orb(body, s * 0.56, 1.1, 0.19, 0.2, 0.34, 0.2, limb).rotation.z = s * 0.48;
   }
+  if(kind==="fox"){
+    box(body,0,.91,-.38,.54,.66,.31,"#397ec5",.11);
+    for(const side of [-1,1]){
+      const strap=box(body,side*.26,1.15,.425,.087,.44,.062,"#4c8bd1",.027);
+      strap.rotation.z=side*.19;
+      box(body,side*.235,1.08,.468,.092,.062,.047,"#e9bd57",.018);
+      orb(body,side*.35,1.32,-.19,.25,.16,.17,shirt);
+      const cuff=orb(body,side*.53,1.11,.22,.209,.191,.179,"#fbd265");
+      cuff.rotation.z=side*.51;
+      const paw=orb(body,side*.63,.97,.29,.135,.158,.146,plush("#9b4e2e"));
+      paw.rotation.z=side*.40;
+    }
+    const collar=mesh(body,new T.TorusGeometry(.35,.063,8,24),shirt,0,1.4,.11);
+    collar.rotation.x=pie/2-.17;
+  }
   bake(body);
   const tail = group(root, 0.4, 0.63, -0.22);
   if (kind === "fox") {
-    orb(tail, 0.29, 0.24, 0, 0.23, 0.48, 0.23, fur).rotation.z = -0.78;
-    orb(tail, 0.55, 0.49, 0, 0.155, 0.25, 0.15, muzzle).rotation.z = -0.72;
+    orb(tail, 0.29, 0.24, 0, 0.30, 0.53, 0.30, fur).rotation.z = -0.78;
+    orb(tail, 0.61, 0.52, 0, 0.191, 0.28, 0.187, muzzle).rotation.z = -0.72;
   } else if (kind === "cat") {
     // Длинный хвост загибается вверх сбоку от туловища
     line(
@@ -539,7 +661,14 @@ export function animal(p, index) {
       orb(mask, s * 0.27, 0.07, 0.49, 0.15, 0.18, 0.085, "#5a4a54").rotation.z =
         s * 0.5;
     }
-    orb(mask, s * 0.42, -0.11, 0.45, 0.125, 0.068, 0.058, "#ef9a8f");
+    if (kind==="fox") {
+      const orangeTip=plush("#d66d27");
+      cheekTuft(mask,s,.51,-.15,.369,.30,.145,.154,.02,fur);
+      cheekTuft(mask,s,.60,-.04,.300,.22,.087,.113,.19,orangeTip);
+      cheekTuft(mask,s,.39,-.226,.459,.37,.163,.161,-.12,muzzle);
+      cheekTuft(mask,s,.48,-.305,.437,.24,.084,.085,-.25,muzzle);
+      cheekTuft(mask,s,.33,-.36,.370,.20,.101,.092,-.30,muzzle);
+    } else orb(mask, s * 0.42, -0.11, 0.45, 0.125, 0.068, 0.058, "#ef9a8f");
     if (kind !== "pig")
       orb(mask, s * 0.13, -0.14, 0.53, 0.23, 0.16, 0.16, muzzle);
     if (kind === "cat")
@@ -555,10 +684,41 @@ export function animal(p, index) {
           "#8b8399",
         );
   }
+  if(kind==="fox"){
+    const cap=group(mask,-.04,.49,.06);cap.rotation.z=.24;cap.rotation.x=.15;
+    mesh(cap,new T.SphereGeometry(.55,28,14,0,pie*2,0,pie*.49),"#f9c342",0,-.055,0).scale.set(1,.70,1);
+    const brim=orb(cap,-.29,-.035,.373,.40,.041,.32,"#e7a93a");brim.rotation.y=-.32;
+    box(cap,.13,-.031,.446,.27,.078,.073,"#eaae3a",.031);
+    for(let i=0;i<5;i++)orb(cap,.034+i*.043,-.021,.491,.010,.010,.009,"#ac6b25");
+    // Уголки головы и рубчик на ткани видны при повороте к покупателю.
+    const rib=mesh(cap,new T.TorusGeometry(.528,.013,6,36),"#ffe18a",0,-.03,0);
+    rib.rotation.x=pie/2;
+    for(const yaw of [-.7,.73]){
+      const seams=[];
+      for(let j=0;j<=8;j++){
+        const a=.23+j*.147;
+        seams.push([.551*Math.sin(a)*Math.sin(yaw),-.055+.393*Math.cos(a),.551*Math.sin(a)*Math.cos(yaw)]);
+      }
+      line(cap,seams,.007,"#df9f37");
+    }
+    orb(mask,0,-.23,.661,.235,.146,.069,"#492030");
+    orb(mask,0,-.29,.715,.123,.068,.025,"#ff8b96");
+    for(const s of [-1,1]){
+      orb(mask,s*.115,-.204,.726,.033,.039,.023,"#fff9e4");
+      for(let j=0;j<3;j++)
+        line(mask,[[s*.21,-.087+j*.019,.65],[s*.39,-.08+j*.025,.64],[s*.53,-.093+j*.032,.60]],.005,"#fff1dc");
+    }
+  } else if(kind==="bunny"){
+    const bow=group(mask,-.38,.52,.33);bow.rotation.z=-.42;
+    for(const s of [-1,1])orb(bow,s*.14,0,0,.16,.079,.065,"#df507f").rotation.z=s*.31;
+    orb(bow,0,0,.027,.063,.071,.047,"#f67ca3");
+    for(const [x,y] of [[-.27,.84],[.23,1.02],[.13,.69],[-.16,1.13]])
+      orb(body,x,y,.468,.055,.051,.035,"#ffe7ee");
+  }
   // У поросёнка рот ниже пятачка и прямо на щеках, без белой мордочки
   const my = kind === "pig" ? -0.05 : 0,
     mz = kind === "pig" ? -0.1 : 0;
-  line(
+  if(kind!=="fox")line(
     mask,
     [
       [-0.12, -0.2 + my, 0.661 + mz],
@@ -592,8 +752,16 @@ export function animal(p, index) {
   bake(mask);
   const eyes = group(head);
   for (const s of [-1, 1]) {
-    orb(eyes, s * 0.276, 0.09, 0.538, 0.069, 0.094, 0.043, cocoa);
-    orb(eyes, s * 0.276 - 0.017, 0.122, 0.578, 0.022, 0.027, 0.013, "#fffaf0");
+    if(kind==="fox"){
+      orb(eyes,s*.294,.10,.55,.148,.165,.062,"#80402a");
+      orb(eyes,s*.294,.096,.579,.133,.151,.060,"#fff8e4");
+      orb(eyes,s*.294+.020,.097,.625,.091,.111,.036,"#a16a38");
+      orb(eyes,s*.294+.022,.098,.651,.058,.081,.017,cocoa);
+      orb(eyes,s*.294-.012,.136,.66,.024,.027,.01,"#fffaf0");
+    }else{
+      orb(eyes, s * 0.276, 0.09, 0.538, 0.069, 0.094, 0.043, cocoa);
+      orb(eyes, s * 0.276 - 0.017, 0.122, 0.578, 0.022, 0.027, 0.013, "#fffaf0");
+    }
   }
   bake(eyes);
   const dab = orb(head, 0.048, -0.047, 0.732, 0.065, 0.044, 0.022, "#ff9bb0");
@@ -742,11 +910,11 @@ export function scenery(p) {
         1.18,
         0.012,
         1.12,
-        pastel[(i + j * 2 + 24) % pastel.length],
+        ["#d2ac8c","#dfbda5","#e8c9a8","#c7a69a","#d9c4a4","#bda3a0"][(i + j * 2 + 24) % 6],
         0.03,
       );
   // Дальние холмы разных конфетных цветов, туман делает их нежнее
-  const hills = ["#86d8a4", "#b8a3f5", "#ffaecb", "#8fd3f7", "#ffd27f", "#9be6c2"];
+  const hills = ["#88bb7a", "#91cda0", "#9fd4ac", "#73ae96", "#9cc583", "#84c59d"];
   for (let i = -8; i < 9; i++) {
     const x = i * 2.1;
     orb(
@@ -770,7 +938,7 @@ export function scenery(p) {
   }
   for (const [x, z, s, c] of [
     [-6.3, -1.9, 1.22, "#5cc48a"],
-    [5.9, -2.4, 1.29, "#ff9ec8"],
+    [5.9, -2.4, 1.29, "#81c759"],
     [8, -0.7, 1.02, "#8fd65f"],
     [-8, 0.1, 0.9, "#ffb3d4"],
   ])

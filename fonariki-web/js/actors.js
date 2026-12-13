@@ -1,7 +1,7 @@
 // Персонажи и тени. Игрок — ребёнок в жёлтом дождевике с фонарём и банкой за спиной;
 // помощники — лисёнок, зайка и медвежонок. Тени — тёмные дымки со светящимися глазами.
 import { T, TAU, hot, lerp, damp, clamp, GLSL_NOISE } from "./kit.js?v=16ea7301";
-import { rimmed, U } from "./world.js?v=16ea7301";
+import { rimmed, U } from "./world.js?v=lantern-route6";
 import { kindOf } from "./config.js?v=16ea7301";
 
 const std = (color, rim = "#8a96ff", strength = 0.5) => rimmed(new T.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0 }), rim, 2.4, strength);
@@ -23,25 +23,81 @@ function part(geo, material, parent, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = 
   return m;
 }
 
+function curve(parent,points,r,material,steps=14){
+  return part(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v))),steps,r,7,false),material,parent);
+}
+function lockMesh(parent,points,material,thick,width=.95) {
+  const N=17,K=8,curve=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
+  const frames=curve.computeFrenetFrames(N,false),positions=[],indices=[];
+  for(let i=0;i<=N;i++){
+    const u=i/N, p=curve.getPointAt(u);
+    // Each curl narrows at its tip and has its own anisotropic cross-section.
+    const r=thick*(.48+.53*Math.sin(Math.PI*Math.pow(u,.74)))*(1-.92*Math.pow(u,4));
+    for(let k=0;k<K;k++){
+      const a=k/K*TAU;
+      const q=p.clone().addScaledVector(frames.normals[i],Math.cos(a)*r*width).addScaledVector(frames.binormals[i],Math.sin(a)*r);
+      positions.push(q.x,q.y,q.z);
+      if(i){
+        const prev=(i-1)*K, row=i*K,j=(k+1)%K;
+        indices.push(prev+k,prev+j,row+k,prev+j,row+j,row+k);
+      }
+    }
+  }
+  const geo=new T.BufferGeometry();geo.setIndex(indices);geo.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  geo.computeVertexNormals();return part(geo,material,parent);
+}
+const lanternPane = (()=>{
+  const canvas=document.createElement("canvas");canvas.width=384;canvas.height=96;
+  const g=canvas.getContext("2d");
+  const glow=g.createLinearGradient(0,0,0,96);
+  glow.addColorStop(0,"#b96328");glow.addColorStop(.21,"#ffd59b");glow.addColorStop(.63,"#fff8d5");glow.addColorStop(1,"#e7a14b");
+  g.fillStyle=glow;g.fillRect(0,0,384,96);
+  function leaf(x,y,angle,scale){
+    g.save();g.translate(x,y);g.rotate(angle);g.scale(scale,scale);
+    g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(-6,-9,0,-18);
+    g.quadraticCurveTo(6,-9,0,0);g.fill();g.restore();
+  }
+  for(let n=0;n<6;n++){
+    const x=n*64;
+    g.fillStyle="#95532d";g.fillRect(x+1,0,3,96);
+    g.strokeStyle="#9f632f";g.lineWidth=2;g.beginPath();g.moveTo(x+31,81);
+    g.bezierCurveTo(x+21,66,x+26,37,x+41,25);g.stroke();
+    g.fillStyle="#ad6b35";
+    leaf(x+27,62,-.80,.94);leaf(x+32,50,.72,1.05);leaf(x+37,40,.61,.90);leaf(x+39,27,.35,.74);
+    g.fillStyle="#ffedd1";
+    for(const [a,b] of [[11,19],[15,66],[48,43],[54,55],[42,73]])g.fillRect(x+a,b,1.6,2.4);
+  }
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map;
+})();
 // Фонарь в руке: рамка, тёплое стекло, ручка
 function lantern(parent, scale = 1) {
   const g = new T.Group();
-  const iron = new T.MeshStandardMaterial({ color: "#2e3140", roughness: 0.4, metalness: 0.7 });
-  const glass = basic("#ffc86a", 3.2);
-  part(G.cyl, iron, g, 0, 0.32, 0, 0.26, 0.06, 0.26);
-  part(G.cyl, iron, g, 0, -0.32, 0, 0.24, 0.06, 0.24);
-  const glassMesh = part(G.cyl, glass, g, 0, 0, 0, 0.2, 0.58, 0.2);
-  for (const [x, z] of [[0.19, 0.19], [-0.19, 0.19], [0.19, -0.19], [-0.19, -0.19]]) part(G.cyl, iron, g, x, 0, z, 0.03, 0.62, 0.03);
+  const iron = new T.MeshStandardMaterial({ color: "#92542c", roughness: 0.32, metalness: 0.62, emissive: "#622412", emissiveIntensity: 0.25 });
+  const glass = basic("#ffc86a", 2.45);glass.map=lanternPane;
+  const edge=new T.MeshStandardMaterial({color:"#df9a4f",metalness:.61,roughness:.37,emissive:"#6d371d",emissiveIntensity:.28});
+  part(G.cyl, iron, g, 0, 0.32, 0, 0.282, 0.067, 0.282);
+  part(G.cyl, iron, g, 0, -0.32, 0, 0.236, 0.067, 0.236);
+  const glassMesh = part(new T.CylinderGeometry(.252,.205,.604,6,1,true),glass,g);
+  glassMesh.name="etched-lantern-panes";
+  for(let i=0;i<6;i++){
+    const a=i/6*TAU,x=Math.sin(a),z=Math.cos(a);
+    curve(g,[[x*.208,-.305,z*.208],[x*.233,0,z*.233],[x*.253,.305,z*.253]],.0125,iron,9);
+    for(const y of [-.314,.332])part(G.ballLo,edge,g,x*.239,y,z*.239,.022,.021,.022);
+  }
+  for(const [r,y] of [[.267,.32],[.225,-.33]]){
+    const border=part(new T.TorusGeometry(r,.012,6,18),edge,g,0,y,0);
+    border.rotation.x=Math.PI/2;
+  }
   part(G.cone, iron, g, 0, 0.46, 0, 0.24, 0.22, 0.24);
-  const h = part(G.torus, iron, g, 0, 0.68, 0, 0.14, 0.14, 0.14);
-  h.rotation.x = Math.PI / 2;
+  const h=part(new T.TorusGeometry(.145,.024,8,24),iron,g,0,.65,0,1.0,1.12,1);
+  h.rotation.y=.35;
   g.scale.setScalar(scale);
   parent.add(g);
   return { g, glass: glassMesh };
 }
 
 const LOOK = {
-  player: { coat: "#ffc93a", skin: "#ffd7b8", legs: "#2f4a7a", boots: "#e2483d", scarf: "#e8413c", rim: "#6f86ff" },
+  player: { coat: "#69685a", skin: "#f6b899", legs: "#493a4c", boots: "#603a3a", scarf: "#ac2540", rim: "#6f86ff" },
   fox: { coat: "#f08a3a", belly: "#fff1e2", legs: "#3a2a24", scarf: "#5ad0ff", rim: "#ffb27a" },
   bunny: { coat: "#dedbe9", belly: "#ffffff", legs: "#b7b3c8", scarf: "#ff6fb4", inner: "#ffb3c8", rim: "#c8d0ff" },
   bear: { coat: "#9a6a46", belly: "#e3c39a", legs: "#6a4630", scarf: "#7cdc6a", rim: "#ffc8a0" },
@@ -74,24 +130,77 @@ export function makeCharacter(kind) {
   const torso = new T.Group();
   body.add(torso);
   part(G.ball, coat, torso, 0, 1.62 * s, 0, 0.72 * s, 0.82 * s, 0.64 * s);
+  const leather = isKid ? std("#5a342e",L.rim,.27) : null;
+  const sleeve = isKid ? std("#d0b795",L.rim,.34) : coat;
+  const buckle = isKid ? new T.MeshStandardMaterial({color:"#bc822d",metalness:.63,roughness:.38}) : null;
+  let cape = null, capeTail = null, curls = null;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
   if (isKid) {
-    const flare = part(new T.ConeGeometry(0.86, 0.75, 18, 1, true), coat, torso, 0, 1.18, 0);
-    flare.material.side = T.DoubleSide;
-    for (const y of [1.85, 1.55]) part(G.ballLo, shine, torso, 0, y, 0.64, 0.06, 0.06, 0.04).material = basic("#3a2a1a");
+    part(G.ball,sleeve,torso,0,1.96,.21,.53,.49,.5);
+    const vest=part(G.ball,coat,torso,0,1.53,.1,.743,.64,.65);
+    vest.rotation.x=-.11;
+    const strap=part(G.box,leather,torso,.076,1.74,.65,.116,1.03,.099);
+    strap.rotation.z=.51;
+    const edge=part(G.box,std("#ab7144",L.rim,.20),torso,.124,1.75,.699,.025,.97,.027);
+    edge.rotation.z=.51;
+    part(G.box,leather,torso,0,1.11,.40,1.17,.145,.49).rotation.z=.055;
+    const b=part(G.box,buckle,torso,.18,1.14,.68,.235,.17,.061);b.rotation.z=.055;
+    part(G.box,leather,torso,.18,1.14,.714,.166,.106,.023).rotation.z=.055;
+    const pouch=part(G.ball,leather,torso,-.56,1.04,.39,.244,.22,.151);
+    pouch.rotation.z=-.23;
+    part(G.box,buckle,torso,-.55,1.081,.535,.095,.064,.043).rotation.z=-.23;
+    const pack=part(G.ball,leather,torso,0,1.79,-.56,.60,.59,.395);
+    pack.rotation.x=.15;
+    const roll=part(G.cyl,std("#94816a",L.rim,.23),torso,0,2.24,-.60,.19,1.0,.19);
+    roll.rotation.z=Math.PI*.5;
+    for(const sign of [-1,1]){
+      const r=part(G.torus,leather,torso,sign*.40,2.24,-.60,.171,.171,.055);
+      r.rotation.y=Math.PI*.5;
+    }
   } else part(G.ball, std(L.belly, L.rim), torso, 0, 1.55 * s, 0.32 * s, 0.48 * s, 0.6 * s, 0.38 * s);
   // шарф
   const scarf = part(G.torus, scarfMat, torso, 0, 2.28 * s, 0, 0.52 * s, 0.52 * s, 0.5 * s);
   scarf.rotation.x = Math.PI / 2;
-  const tail = part(G.box, scarfMat, torso, 0.3 * s, 1.95 * s, 0.45 * s, 0.22 * s, 0.6 * s, 0.08 * s);
-  tail.rotation.z = 0.25;
+  if(isKid) {
+    cape=new T.Group();cape.position.set(-.39,2.29,-.16);torso.add(cape);
+    const sh=new T.Shape();sh.moveTo(.10,.09);sh.bezierCurveTo(-.31,-.02,-.64,-.25,-1.23,.03);
+    sh.quadraticCurveTo(-1.06,-.32,-1.34,-.53);sh.bezierCurveTo(-.93,-.33,-.60,-.69,-.32,-.34);
+    sh.quadraticCurveTo(-.04,-.11,.10,-.08);sh.closePath();
+    const cloth=part(new T.ExtrudeGeometry(sh,{depth:.038,bevelEnabled:true,bevelThickness:.014,bevelSize:.014,bevelSegments:2,curveSegments:12}),scarfMat,cape);
+    cloth.rotation.y=.34;
+    // The short tail hangs from the same knot, then lifts at speed.
+    capeTail=new T.Group();
+    capeTail.position.set(.03,-.061,.035);
+    cape.add(capeTail);
+    const flutter=new T.Shape();
+    flutter.moveTo(.06,.015);flutter.bezierCurveTo(-.19,.035,-.44,-.14,-.91,-.055);
+    flutter.quadraticCurveTo(-.68,-.20,-.94,-.31);
+    flutter.bezierCurveTo(-.55,-.26,-.34,-.32,-.13,-.11);
+    flutter.lineTo(.06,-.082);flutter.closePath();
+    const tail=part(new T.ExtrudeGeometry(flutter,{depth:.025,bevelEnabled:true,bevelThickness:.010,bevelSize:.014,bevelSegments:1,curveSegments:9}),
+      std("#b85238",L.rim,.28),capeTail);
+    tail.position.z=.036;
+    curve(tail,[[-.03,-.07,.041],[-.29,-.16,.041],[-.58,-.251,.039],[-.824,-.262,.04]],.007,std("#e2af62",L.rim,.20),10);
+    curve(cloth,[[-.66,-.28,.046],[-.84,-.23,.048],[-1.064,-.351,.044]],.012,std("#d99448",L.rim,.25),8);
+    for(const [x,y,r] of [[-.70,-.26,.5],[-.84,-.22,-.62],[-.97,-.29,.87]]){
+      part(G.ballLo,std("#e2af62",L.rim,.20),cloth,x,y,.048,.019,.063,.010).rotation.z=r;
+    }
+  }else{
+    const tail=part(G.box,scarfMat,torso,.3*s,1.95*s,.45*s,.22*s,.6*s,.08*s);
+    tail.rotation.z=.25;
+  }
   // руки
   const arms = [];
   for (const side of [-1, 1]) {
     const sh = new T.Group();
     sh.position.set(side * 0.72 * s, 2.15 * s, 0);
     torso.add(sh);
-    part(G.cap, isKid ? coat : std(L.coat, L.rim), sh, 0, -0.42 * s, 0, 0.17 * s, 0.3 * s, 0.17 * s);
-    part(G.ball, skin, sh, 0, -0.82 * s, 0, 0.17 * s);
+    part(G.cap,isKid?sleeve:std(L.coat,L.rim),sh,0,-.31*s,0,.224*s,.23*s,.205*s);
+    if(isKid) {
+      part(G.cap,skin,sh,0,-.60,0,.117,.18,.126);
+      part(G.cyl,leather,sh,0,-.721,0,.146,.11,.15);
+    }
+    part(G.ball,isKid?leather:skin,sh,0,-.82*s,0,.17*s);
     sh.rotation.z = side * 0.18;
     arms.push(sh);
   }
@@ -100,17 +209,39 @@ export function makeCharacter(kind) {
   head.position.y = 2.9 * s;
   torso.add(head);
   if (isKid) {
-    part(G.ball, coat, head, 0, 0.06, -0.16, 0.78, 0.76, 0.72); // капюшон
-    part(G.ball, skin, head, 0, -0.04, 0.2, 0.58, 0.56, 0.56);
-    part(G.ball, coat, head, 0, 0.5, 0.18, 0.6, 0.28, 0.5); // козырёк капюшона
-    // ушки на капюшоне — силуэт читается и со спины
-    for (const side of [-1, 1]) {
-      const ear = part(G.cone, coat, head, side * 0.42, 0.72, -0.05, 0.2, 0.36, 0.14);
-      ear.rotation.z = -side * 0.35;
-      part(G.cone, std("#ff9a6a", L.rim, 0.3), head, side * 0.42, 0.7, 0.01, 0.1, 0.22, 0.06).rotation.z = -side * 0.35;
+    const hair=std("#6d3029","#c37b55",.38), top=std("#ab5334","#e6a862",.39), deep=std("#4e2429","#ad5f55",.38);
+    part(G.ball,hair,head,0,.092,-.141,.665,.663,.641);
+    part(G.ball,skin,head,0,-.057,.196,.565,.568,.551);
+    part(G.ball,skin,head,0,-.237,.448,.42,.327,.291);
+    part(G.ballLo,skin,head,0,-.098,.721,.096,.073,.064);
+    for(const side of [-1,1]) {
+      part(G.ballLo,skin,head,side*.541,-.067,.07,.092,.153,.102);
+      part(G.ballLo,std("#d47166",L.rim,.18),head,side*.575,-.07,.116,.048,.092,.068);
     }
-    part(G.ballLo, std("#ff9a8a", L.rim, 0.2), head, -0.33, -0.16, 0.66, 0.11, 0.07, 0.04);
-    part(G.ballLo, std("#ff9a8a", L.rim, 0.2), head, 0.33, -0.16, 0.66, 0.11, 0.07, 0.04);
+    const recipes=[
+      [[.12,.591,-.21],[-.13,.669,.215],[-.37,.362,.598],[-.516,.25,.482]],
+      [[.26,.54,-.22],[.074,.678,.29],[-.133,.466,.687],[-.372,.31,.632]],
+      [[.08,.61,-.32],[-.246,.57,-.16],[-.53,.29,.198],[-.627,-.04,.330]],
+      [[.32,.522,-.43],[.547,.486,-.11],[.64,.239,.237],[.554,.073,.340]],
+      [[.29,.60,-.31],[.468,.566,.201],[.512,.397,.482],[.354,.293,.578]],
+      [[-.34,.441,-.46],[-.589,.134,-.319],[-.619,-.104,-.041],[-.701,-.272,.072]],
+      [[.44,.399,-.408],[.609,.118,-.27],[.600,-.162,-.06],[.676,-.269,.019]],
+      [[-.12,.527,-.582],[-.40,.32,-.623],[-.44,.065,-.547],[-.425,-.257,-.314]]
+    ];
+    recipes.forEach((v,i)=>{lockMesh(head,v,[hair,top,deep][i%3],.157+(i%2)*.021,.76);});
+    curls=new T.Group();curls.position.set(.03,-.34,-.54);head.add(curls);
+    for(let i=0;i<5;i++){
+      const z=-.21-i*.042,x=(i-1.6)*.074;
+      lockMesh(curls,[[0,.16,.12],[x,.03,z],[x+.03,-.34,z-.18],[x-.22,-.47,z-.245]],[hair,deep,top][i%3],.147,.83);
+    }
+    for(const side of [-1,1]){
+      curve(head,[[side*.14,.215,.724],[side*.247,.253,.693],[side*.356,.209,.631]],.027,deep,9);
+      part(G.ballLo,std("#de7666",L.rim,.23),head,side*.327,-.167,.652,.122,.069,.043);
+      for(let j=0;j<4;j++)part(G.ballLo,std("#b66857",L.rim,.21),head,side*(.167+j*.036),-.103-.014*(j%2),.719-j*.012,.013,.012,.008);
+    }
+    part(G.ballLo,std("#62273e",L.rim,.22),head,.008,-.287,.725,.153,.083,.029);
+    part(G.ballLo,std("#f08e89",L.rim,.18),head,.012,-.312,.741,.092,.038,.017);
+    part(G.ballLo,std("#fff3da",L.rim,.21),head,.009,-.269,.752,.104,.018,.014);
   } else {
     part(G.ball, std(L.coat, L.rim), head, 0, 0, 0, 0.66, 0.6, 0.6);
     if (kind === "fox") {
@@ -144,9 +275,20 @@ export function makeCharacter(kind) {
   // глаза с бликами
   const eyes = [];
   for (const side of [-1, 1]) {
-    const e = part(G.ballLo, dark, head, side * 0.21, 0.02, isKid ? 0.72 : 0.55, 0.1, 0.13, 0.06);
-    part(G.ballLo, shine, e, 0.35, 0.35, 0.6, 0.35);
-    eyes.push(e);
+    if(isKid){
+      const e=new T.Group();e.position.set(side*.222,.050,.662);e.rotation.y=side*.16;head.add(e);
+      part(G.ballLo,std("#402d38",L.rim,.14),e,0,0,0,.139,.161,.094);
+      part(G.ballLo,std("#fff8e6",L.rim,.12),e,0,-.004,.026,.128,.145,.076);
+      part(G.ballLo,std("#a66b34",L.rim,.19),e,.018,.005,.087,.078,.099,.036);
+      part(G.ballLo,dark,e,.023,.009,.112,.053,.069,.023);
+      part(G.ballLo,shine,e,-.010,.041,.131,.024,.027,.014);
+      part(G.ballLo,shine,e,.055,-.017,.13,.01,.012,.010);
+      e.userData.open=1;eyes.push(e);
+    }else{
+      const e = part(G.ballLo, dark, head, side * 0.21, 0.02, .55, 0.1, 0.13, 0.06);
+      part(G.ballLo, shine, e, 0.35, 0.35, 0.6, 0.35);
+      e.userData.open=.13;eyes.push(e);
+    }
   }
   // хвост у зверят
   let tailBit = null;
@@ -169,8 +311,12 @@ export function makeCharacter(kind) {
     part(G.ball, std(L.coat, L.rim), tailBit, 0, 0, 0, 0.16);
   }
   // фонарь в правой руке
-  const lamp = lantern(arms[1], isKid ? 1 : 0.85);
-  lamp.g.position.set(0.02, -1.25 * s, 0.12);
+  const lampGrip = new T.Group();
+  lampGrip.position.set(.02,-.64*s,.12);
+  arms[1].add(lampGrip);
+  const lamp = lantern(lampGrip, isKid ? 1 : .85);
+  // Pivot at the handle, so the cage swings below the unmoving grip.
+  lamp.g.position.y=-.61*s;
   // банка светлячков за спиной (у игрока)
   let jar = null;
   const jarDots = [];
@@ -276,7 +422,17 @@ export function makeCharacter(kind) {
       st.blink -= dt;
       const closed = st.blink < 0.12;
       if (st.blink < 0) st.blink = 2 + Math.random() * 4;
-      for (const e of eyes) e.scale.y = closed ? 0.02 : 0.13;
+      for (const e of eyes) e.scale.y = e.userData.open*(closed ? .16 : 1);
+      const clothMotion=motion.matches ? 0 : 1;
+      if(cape){
+        cape.rotation.y=.26+clothMotion*Math.sin(t*5+st.phase)*(.12+.28*k);
+        cape.rotation.x=clothMotion*Math.sin(t*6)*.15*k;
+        capeTail.rotation.y=.36+clothMotion*Math.sin(t*6.6+st.phase+.8)*(.12+.39*k);
+        capeTail.rotation.z=clothMotion*(k*.22+Math.sin(t*8.6+st.phase+1.1)*.14);
+      }
+      lampGrip.rotation.x=clothMotion*(-Math.sin(st.phase+.52)*.38*k + .15*st.thaw);
+      lampGrip.rotation.z=clothMotion*Math.sin(st.phase*.52+1)*(.055+.19*k);
+      if(curls){curls.rotation.y=clothMotion*Math.sin(t*5+st.phase)*(.10+.14*k);curls.rotation.x=clothMotion*(.17*k+Math.sin(t*6)*.09);}
       head.rotation.y = Math.sin(t * 0.6 + st.phase * 0.1) * 0.25 * (1 - k);
       if (tailBit) tailBit.rotation.y = Math.sin(t * 3 + st.phase) * 0.35;
       // банка: точки цвета пойманных

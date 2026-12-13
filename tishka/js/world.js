@@ -1,4 +1,4 @@
-// 3D «Звездочёта Тишки»: обсерватория-станция парит среди звёзд. Пол в клетку, стены, ящики, телескопы,
+// 3D «Звездочёта Тишки»: обсерватория на крыше ночного города. Пол в клетку, стены, ящики, телескопы,
 // лифт, мышонок Тишка, роботы-сторожа Бип с фонариком. Свет фонарика на полу считается так же, как обнаружение.
 // Клетка (x, z) из sim.js — это мир (x, 0, z).
 import * as T from "../vendor/three/three.module.min.js?v=4d105ea8";
@@ -10,6 +10,8 @@ import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=4d105
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=4d105ea8";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=4d105ea8";
 import { coneRays, TUNE_R } from "./sim.js?v=4d105ea8";
+import { nightSky, distantVillage, lantern, ivy, observatory, flowerpot, eaves, clayArtwork, timberArtwork, lensArtwork, enamelArtwork } from "./rooftops.js?v=terrace-2";
+import { mouse, robot } from "./astronomers.js?v=terrace-2";
 
 const pie = Math.PI;
 const clamp = T.MathUtils.clamp;
@@ -68,149 +70,29 @@ const textSprite = (text, color, size) => {
   return s;
 };
 
-// ---------- Мышонок Тишка ----------
-function mouse() {
-  const g = new T.Group(),
-    body = new T.Group();
-  g.add(body);
-  const fur = matte("#b9a7c9", { roughness: 0.9 }),
-    light = matte("#f3e6f5"),
-    pink = matte("#ff9fbf");
-  const torso = new T.Mesh(new T.SphereGeometry(0.22, 20, 14), fur);
-  torso.scale.set(0.9, 1, 1.1);
-  torso.position.y = 0.26;
-  body.add(torso);
-  const belly = new T.Mesh(new T.SphereGeometry(0.15, 16, 12), light);
-  belly.scale.set(0.9, 1, 0.6);
-  belly.position.set(0, 0.24, 0.13);
-  body.add(belly);
-  const head = new T.Group();
-  head.position.set(0, 0.56, 0.04);
-  body.add(head);
-  head.add(new T.Mesh(new T.SphereGeometry(0.19, 20, 14), fur));
-  const snout = new T.Mesh(new T.ConeGeometry(0.1, 0.18, 14), fur);
-  snout.rotation.x = pie / 2;
-  snout.position.set(0, -0.03, 0.2);
-  head.add(snout);
-  const nose = new T.Mesh(new T.SphereGeometry(0.035, 10, 8), glossy("#ff6f9f"));
-  nose.position.set(0, -0.03, 0.3);
-  head.add(nose);
-  for (const s of [-1, 1]) {
-    const ear = new T.Mesh(new T.SphereGeometry(0.13, 16, 12), fur);
-    ear.scale.set(1, 1, 0.35);
-    ear.position.set(s * 0.17, 0.15, -0.02);
-    head.add(ear);
-    (head.userData.ears ||= []).push(ear);
-    const inner = new T.Mesh(new T.SphereGeometry(0.09, 14, 10), pink);
-    inner.scale.set(1, 1, 0.3);
-    inner.position.set(s * 0.17, 0.15, 0.02);
-    head.add(inner);
-    const eye = new T.Mesh(new T.SphereGeometry(0.04, 12, 8), glossy("#1d1420", { roughness: 0.1 }));
-    eye.position.set(s * 0.08, 0.04, 0.16);
-    head.add(eye);
-    const shine = new T.Mesh(new T.SphereGeometry(0.013, 8, 6), new T.MeshBasicMaterial({ color: "#ffffff" }));
-    shine.position.set(s * 0.08 + 0.012, 0.055, 0.195);
-    head.add(shine);
-    (head.userData.eyes ||= []).push(eye, shine);
-    const foot = new T.Mesh(new T.SphereGeometry(0.07, 10, 8), pink);
-    foot.scale.set(1, 0.5, 1.4);
-    foot.position.set(s * 0.1, 0.03, 0.04);
-    body.add(foot);
-    foot.userData.side = s;
-  }
-  // Ночной колпак со звёздочкой и шарфик
-  const cap = new T.Mesh(new T.ConeGeometry(0.15, 0.36, 18), glossy("#3f6bff", { roughness: 0.5 }));
-  cap.position.set(0.02, 0.24, -0.02);
-  cap.rotation.z = -0.35;
-  head.add(cap);
-  const pom = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), glowing("#ffe066", 1.2));
-  pom.position.set(0.1, 0.4, -0.02);
-  head.add(pom);
-  const scarf = new T.Mesh(new T.TorusGeometry(0.14, 0.045, 8, 20), glossy("#ffc533"));
-  scarf.rotation.x = pie / 2;
-  scarf.position.y = 0.42;
-  body.add(scarf);
-  // Хвостик
-  const tail = new T.Mesh(
-    new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(0, 0.15, -0.2), new T.Vector3(0, 0.1, -0.4), new T.Vector3(0.12, 0.2, -0.55), new T.Vector3(0.05, 0.32, -0.6)]), 20, 0.02, 6),
-    pink,
-  );
-  body.add(tail);
-  g.traverse((o) => o.isMesh && (o.castShadow = true));
-  g.scale.setScalar(1.55);
-  return { group: g, body, head, tail, feet: body.children.filter((o) => o.userData.side) };
-}
+const meshAt = (parent, geometry, material, x = 0, y = 0, z = 0) => {
+  const mesh = new T.Mesh(geometry, material);
+  mesh.position.set(x,y,z);
+  parent.add(mesh);
+  return mesh;
+};
+const axisY = new T.Vector3(0, 1, 0);
 
-// ---------- Робот-сторож Бип ----------
-function eyeTexture(mood) {
-  return canvasTexture(128, 64, (x) => {
-    x.fillStyle = "#16224a";
-    x.fillRect(0, 0, 128, 64);
-    x.fillStyle = mood === "alert" ? "#ffb02e" : "#7fe8ff";
-    x.shadowColor = x.fillStyle;
-    x.shadowBlur = 10;
-    for (const cx of [40, 88]) {
-      x.beginPath();
-      if (mood === "calm") x.ellipse(cx, 34, 12, 14, 0, 0, 7);
-      else x.ellipse(cx, 32, 15, 19, 0, 0, 7);
-      x.fill();
-    }
+// Geometry, materials and maps in this group belong to a room, except for the shared glow sprite.
+function disposeRoom(group) {
+  const geometries = new Set(), materials = new Set(), maps = new Set();
+  group.traverse(o => {
+    if (o.geometry && !o.userData.keep) geometries.add(o.geometry);
+    for (const mat of [o.material].flat()) if (mat) materials.add(mat);
+    if (o.userData.ownedMaps) for (const map of o.userData.ownedMaps) maps.add(map);
   });
-}
-function robot() {
-  const g = new T.Group(),
-    body = new T.Group();
-  g.add(body);
-  const white = glossy("#f4f6ff", { roughness: 0.25, clearcoat: 1 }),
-    teal = glossy("#2fd0c0", { roughness: 0.3 });
-  const base = new T.Mesh(new T.CylinderGeometry(0.32, 0.38, 0.16, 28), teal);
-  base.position.y = 0.12;
-  body.add(base);
-  const hover = new T.Mesh(new T.TorusGeometry(0.33, 0.035, 8, 32), glowing("#7fe8ff", 2.2));
-  hover.rotation.x = pie / 2;
-  hover.position.y = 0.05;
-  body.add(hover);
-  const torso = new T.Mesh(new T.CapsuleGeometry(0.28, 0.26, 8, 20), white);
-  torso.position.y = 0.5;
-  body.add(torso);
-  const band = new T.Mesh(new T.TorusGeometry(0.285, 0.03, 8, 32), teal);
-  band.rotation.x = pie / 2;
-  band.position.y = 0.48;
-  body.add(band);
-  const head = new T.Group();
-  head.position.y = 0.92;
-  body.add(head);
-  const skull = new T.Mesh(new T.SphereGeometry(0.27, 24, 16), white);
-  skull.scale.set(1, 0.85, 1);
-  head.add(skull);
-  const tex = { calm: eyeTexture("calm"), alert: eyeTexture("alert") };
-  const screen = new T.Mesh(new T.PlaneGeometry(0.34, 0.17), new T.MeshBasicMaterial({ map: tex.calm, toneMapped: false }));
-  screen.position.set(0, 0.02, 0.255);
-  head.add(screen);
-  // Фонарик на лбу — из него идёт свет
-  const lamp = new T.Mesh(new T.CylinderGeometry(0.07, 0.09, 0.08, 16), glowing("#fff3a0", 3));
-  lamp.rotation.x = pie / 2;
-  lamp.position.set(0, 0.17, 0.22);
-  head.add(lamp);
-  const antenna = new T.Mesh(new T.CylinderGeometry(0.015, 0.015, 0.22, 6), matte("#9aa6c8"));
-  antenna.position.y = 0.32;
-  head.add(antenna);
-  const bulb = new T.Mesh(new T.SphereGeometry(0.055, 12, 8), new T.MeshStandardMaterial({ color: "#7dff9a", emissive: "#7dff9a", emissiveIntensity: 2 }));
-  bulb.position.y = 0.45;
-  head.add(bulb);
-  for (const s of [-1, 1]) {
-    const ear = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.05, 14), teal);
-    ear.rotation.z = pie / 2;
-    ear.position.set(s * 0.27, 0, 0);
-    head.add(ear);
-    const arm = new T.Mesh(new T.CapsuleGeometry(0.05, 0.16, 6, 10), white);
-    arm.position.set(s * 0.33, 0.48, 0.02);
-    arm.rotation.z = s * 0.3;
-    body.add(arm);
-  }
-  g.traverse((o) => o.isMesh && (o.castShadow = true));
-  g.scale.setScalar(1.3);
-  return { group: g, body, head, screen, tex, bulb, mood: "calm" };
+  geometries.forEach(g => g.dispose());
+  materials.forEach(m => {
+    if (m.map && m.map !== glowTex) maps.add(m.map);
+    m.dispose();
+  });
+  maps.forEach(map => map.dispose());
+  group.clear();
 }
 
 export class World {
@@ -227,8 +109,11 @@ export class World {
     this.scene.environmentIntensity = 0.35;
     pmrem.dispose();
     this.camera = new T.PerspectiveCamera(40, 1, 0.1, 800);
-    this.scene.add(new T.HemisphereLight(0xb8b0ff, 0x302060, 1.0));
-    this.key = new T.DirectionalLight(0xfff0e0, 1.6);
+    this.scene.add(new T.HemisphereLight(0xa6c8f6, 0x7d444a, 1.30));
+    this.key = new T.DirectionalLight(0xffd0a4, 2.15);
+    const rimLight = new T.DirectionalLight(0x87bcff, 1.4);
+    rimLight.position.set(7, 5, -8);
+    this.scene.add(rimLight);
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(1024, 1024);
     Object.assign(this.key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 60 });
@@ -239,14 +124,15 @@ export class World {
     this.motion = matchMedia("(prefers-reduced-motion: reduce)");
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.6, 0.45, 1.1);
+    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.34, 0.42, 1.22);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    polish(this.composer);
+    polish(this.composer, {vibrance: .17, contrast: .09, vignette: .15, sharpen: .18});
     this.glow = { on: true, slow: 0, seen: 0 };
     this.raycaster = new T.Raycaster();
     this.floorPlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
-    this.space();
+    this.sky = nightSky();
+    this.scene.add(this.sky);
     this.roomGroup = new T.Group();
     this.scene.add(this.roomGroup);
     this.makeParticles();
@@ -268,158 +154,87 @@ export class World {
   tween(seconds, update) {
     return new Promise((done) => this.tweens.push({ at: this.time, dur: this.motion.matches ? seconds * 0.5 : seconds, update, done }));
   }
-  // ---------- Космос вокруг ----------
-  space() {
-    const S = this.scene;
-    const sky = new T.Mesh(
-      new T.SphereGeometry(500, 40, 20),
-      new T.ShaderMaterial({
-        side: T.BackSide,
-        depthWrite: false,
-        uniforms: { time: { value: 0 } },
-        vertexShader: "varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-        fragmentShader: `varying vec3 p; uniform float time;
-          float h(vec3 q){ return fract(sin(dot(q, vec3(12.9898,78.233,37.719))) * 43758.5453); }
-          float n(vec3 q){ vec3 i = floor(q), f = fract(q); f = f*f*(3.0-2.0*f);
-            return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
-                       mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-          void main(){
-            vec3 c = mix(vec3(0.05,0.04,0.18), vec3(0.16,0.06,0.32), p.y * 0.5 + 0.5);
-            float a = n(p * 3.0 + vec3(time*0.01)) * 0.6 + n(p * 7.0) * 0.4;
-            float b = n(p * 2.2 + vec3(5.0));
-            c += vec3(0.85,0.25,0.75) * smoothstep(0.55, 0.85, a) * 0.45;
-            c += vec3(0.2,0.55,0.95) * smoothstep(0.6, 0.9, b) * 0.4;
-            gl_FragColor = vec4(c, 1.0); }`,
-      }),
-    );
-    S.add(sky);
-    this.sky = sky;
-    const n = 1400,
-      pos = new Float32Array(n * 3),
-      col = new Float32Array(n * 3);
-    const tints = [new T.Color("#ffffff"), new T.Color("#ffe8a8"), new T.Color("#a8d8ff"), new T.Color("#ffb8e8")];
-    for (let i = 0; i < n; i++) {
-      const v = new T.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize().multiplyScalar(300 + Math.random() * 150);
-      pos.set([v.x, v.y, v.z], i * 3);
-      const c = tints[i % 4];
-      col.set([c.r, c.g, c.b], i * 3);
-    }
-    const sg = new T.BufferGeometry();
-    sg.setAttribute("position", new T.BufferAttribute(pos, 3));
-    sg.setAttribute("color", new T.BufferAttribute(col, 3));
-    this.stars = new T.Points(sg, new T.PointsMaterial({ size: 2.4, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.95 }));
-    S.add(this.stars);
-    // Планета с кольцом и луна
-    const planet = new T.Group();
-    const ball = new T.Mesh(
-      new T.SphereGeometry(16, 40, 24),
-      new T.MeshStandardMaterial({
-        roughness: 0.8,
-        map: canvasTexture(256, 128, (x) => {
-          const g = x.createLinearGradient(0, 0, 0, 128);
-          ["#ff9fd0", "#ffcf8a", "#ff8fb1", "#c89bff", "#ffb3c8", "#ff9fd0"].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c));
-          x.fillStyle = g;
-          x.fillRect(0, 0, 256, 128);
-        }),
-        emissive: "#ff8fd0",
-        emissiveIntensity: 0.15,
-      }),
-    );
-    planet.add(ball);
-    const ring = new T.Mesh(new T.RingGeometry(22, 32, 64), new T.MeshBasicMaterial({ color: "#ffe6a8", transparent: true, opacity: 0.5, side: T.DoubleSide }));
-    ring.rotation.x = pie / 2.4;
-    planet.add(ring);
-    planet.position.set(-70, -20, -120);
-    planet.rotation.z = 0.3;
-    S.add(planet);
-    this.planet = planet;
-    const moon = new T.Mesh(new T.SphereGeometry(6, 32, 20), new T.MeshStandardMaterial({ color: "#d8e4ff", roughness: 0.9, emissive: "#8fa8ff", emissiveIntensity: 0.25 }));
-    moon.position.set(70, 10, -110);
-    S.add(moon);
-  }
-  // ---------- Комната ----------
+  // ---------- Терраса обсерватории ----------
   setRoom(game) {
     const G = this.roomGroup;
-    G.traverse((o) => {
-      if (o.geometry && !o.userData.keep) o.geometry.dispose();
-    });
-    G.clear();
+    disposeRoom(G);
+    // Finish old animations before replacing the room meshes they reference.
+    for (const t of this.tweens) t.done();
+    this.tweens.length = 0;
+    this.joyAt = -9;
     this.game = game;
-    const room = game.room;
-    this.room = room;
+    const room = this.room = game.room;
     const { w, h } = room;
-    // Платформа-станция под комнатой со светящимся краем
-    const slab = new T.Mesh(new RoundedBoxGeometry(w + 1.4, 1.2, h + 1.4, 3, 0.4), glossy("#5a4fb8", { roughness: 0.5 }));
-    slab.position.set(w / 2, -0.62, h / 2);
+
+    this.backdrop = new T.Group();
+    this.backdrop.side = null;
+    G.add(this.backdrop);
+    const slab = meshAt(G, new RoundedBoxGeometry(w + .9, 1.02, h + .9, 2, .14),
+      matte("#493445"), w / 2, -.55, h / 2);
     slab.receiveShadow = true;
-    G.add(slab);
-    const rim = new T.Mesh(new RoundedBoxGeometry(w + 1.5, 0.12, h + 1.5, 2, 0.06), glowing("#7fe8ff", 1.4));
-    rim.position.set(w / 2, -0.95, h / 2);
-    G.add(rim);
-    for (let k = 0; k < 4; k++) {
-      const leg = new T.Mesh(new T.ConeGeometry(1.2, 4, 6), glossy("#3f3590", { flatShading: true }));
-      leg.rotation.x = pie;
-      leg.position.set(k % 2 ? w - 1 : 1, -3.1, k < 2 ? 1 : h - 1);
-      G.add(leg);
-      const jet = glowSprite("#7fe8ff", 2.4, 0.8);
-      jet.position.set(leg.position.x, -5.2, leg.position.z);
-      G.add(jet);
-    }
-    // Пол: плитка с созвездиями
-    const floorTex = canvasTexture(256, 256, (x) => {
-      x.fillStyle = "#3b3398";
-      x.fillRect(0, 0, 256, 256);
-      x.fillStyle = "#463ead";
-      x.fillRect(0, 0, 128, 128);
-      x.fillRect(128, 128, 128, 128);
-      x.strokeStyle = "#6a60d8";
-      x.lineWidth = 4;
-      x.strokeRect(2, 2, 252, 252);
-      x.beginPath();
-      x.moveTo(128, 0);
-      x.lineTo(128, 256);
-      x.moveTo(0, 128);
-      x.lineTo(256, 128);
-      x.stroke();
-      x.fillStyle = "#8f86ff";
-      for (const [cx, cy] of [[40, 60], [190, 40], [80, 200], [210, 180], [150, 110]]) {
-        x.beginPath();
-        x.arc(cx, cy, 3, 0, 7);
-        x.fill();
+    meshAt(G, new RoundedBoxGeometry(w + 1.12, .14, h + 1.12, 2, .045),
+      glossy("#733c40", {roughness:.65}), w/2, -.14, h/2);
+    meshAt(G, new RoundedBoxGeometry(w + .75, .19, h + .75, 2, .055),
+      matte("#332d44"), w/2, -.81, h/2);
+    const braces = new T.InstancedMesh(new RoundedBoxGeometry(.17,.61,.19,1,.04), matte("#674136"), 2*(w+h));
+    const brace = new T.Object3D();
+    let br=0;
+    for (const front of [true,false]) {
+      for (let x=0;x<w;x++){
+        brace.position.set(x+.5,-.51,front?h+.47:-.47);
+        brace.updateMatrix();
+        braces.setMatrixAt(br++,brace.matrix);
       }
-    });
+      for (let z=0;z<h;z++){
+        brace.position.set(front?w+.47:-.47,-.51,z+.5);
+        brace.updateMatrix();
+        braces.setMatrixAt(br++,brace.matrix);
+      }
+    }
+    G.add(braces, eaves(w,h));
+    this.lanterns = [];
+    for (const x of [0.26, w - .26]) for (const z of [.24, h - .24]) {
+      const l = lantern(), halo = glowSprite("#ff9d4f", 1.62, .62);
+      l.g.position.set(x,.47,z);
+      halo.position.set(x,.81,z);
+      halo.renderOrder = 4;
+      this.lanterns.push({halo, glass:l.glass});
+      G.add(l.g, halo);
+      if ((x < 1) === (z < 1)) {
+        const lamp = new T.PointLight(0xff9f58, 1.9, 2.6, 1.8);
+        lamp.position.set(x,.86,z);
+        G.add(lamp);
+      }
+    }
+    for (const [x,z,r] of [[.14,h+.25,0],[w-.72,h+.2,0],[w+.24,.95,pie/2],[-.26,1.3,-pie/2]]) {
+      const leaves = ivy(Math.round(x*19+z*13), 1.58);
+      leaves.position.set(x,.45,z);
+      leaves.rotation.y = r;
+      G.add(leaves);
+    }
+    for(const [x,z] of [[.66,.47],[w-.78,.39],[w-.71,h-.6],[.81,h-.59]]){
+      const flor=flowerpot();
+      flor.position.set(x,.47,z);
+      G.add(flor);
+    }
+    const floorTex = clayArtwork();
     floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping;
-    floorTex.repeat.set(w / 2, h / 2);
-    const floor = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: floorTex, roughness: 0.6, metalness: 0.1 }));
+    floorTex.repeat.set(w / 4, h / 4);
+    const floor = meshAt(G, new T.PlaneGeometry(w, h),
+      new T.MeshStandardMaterial({map:floorTex,roughness:.84}), w/2,0,h/2);
     floor.rotation.x = -pie / 2;
-    floor.position.set(w / 2, 0, h / 2);
     floor.receiveShadow = true;
-    G.add(floor);
     // Стены и ящики
     const wallGeo = new RoundedBoxGeometry(1, WALL_H, 1, 2, 0.08);
-    const wallMat = glossy("#b8a8ff", { roughness: 0.55, clearcoat: 0.3 });
-    const capGeo = new RoundedBoxGeometry(1.02, 0.1, 1.02, 2, 0.04);
-    const capMat = glossy("#ffd6f0", { roughness: 0.4 });
-    const boxTex = canvasTexture(128, 128, (x) => {
-      x.fillStyle = "#ffb36b";
-      x.fillRect(0, 0, 128, 128);
-      x.strokeStyle = "#d9864a";
-      x.lineWidth = 10;
-      x.strokeRect(6, 6, 116, 116);
-      x.beginPath();
-      x.moveTo(6, 6);
-      x.lineTo(122, 122);
-      x.stroke();
-      x.fillStyle = "#fff3a0";
-      x.translate(64, 64);
-      x.beginPath();
-      for (let k = 0; k < 10; k++) {
-        const a = (k * pie) / 5 - pie / 2,
-          r = k % 2 ? 11 : 26;
-        x.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      x.fill();
-    });
+    const wallMat = matte("#ffffff");
+    const capGeo = new RoundedBoxGeometry(1.06, .16, 1.02, 2, .052);
+    const roofUV=capGeo.attributes.uv;
+    for(let i=0;i<roofUV.count;i++) roofUV.setXY(i,.01+roofUV.getX(i)*.236,.01+roofUV.getY(i)*.236);
+    const capMat = glossy("#ffffff", { map:clayArtwork(),roughness:.74,clearcoat:.13 });
+    const boxTex = timberArtwork();
+    // Brass corner plates on real timber cargo; they're hiding places, not light sources.
+    const cornersGeo = new T.BoxGeometry(.115,.12,.115);
+    const cornerMat = glossy("#ac7742", {metalness:.5,roughness:.44});
     const boxGeo = new RoundedBoxGeometry(0.92, BOX_H, 0.92, 2, 0.06);
     const boxMat = new T.MeshStandardMaterial({ map: boxTex, roughness: 0.7 });
     let walls = 0,
@@ -432,10 +247,14 @@ export class World {
       }
     const wallMesh = new T.InstancedMesh(wallGeo, wallMat, walls),
       capMesh = new T.InstancedMesh(capGeo, capMat, walls),
-      boxMesh = new T.InstancedMesh(boxGeo, boxMat, Math.max(1, boxes));
+      boxMesh = new T.InstancedMesh(boxGeo, boxMat, Math.max(1, boxes)),
+      cornerMesh = new T.InstancedMesh(cornersGeo, cornerMat, Math.max(1, boxes * 8));
+    const wallColors = ["#4c455f","#58516a","#59526d","#625973","#6e5d77"];
+    const capColors = ["#fb979e","#f4a1a1","#f7a3ac","#ffc0af","#f5a0a9"];
+    const palette = (a, x,z) => new T.Color(a[(x*17+z*31+(x*z)%7)%a.length]);
     const d = new T.Object3D();
     let wi = 0,
-      bi = 0;
+      bi = 0, ci = 0;
     for (let z = 0; z < h; z++)
       for (let x = 0; x < w; x++) {
         const c = room.cell(x, z);
@@ -448,32 +267,44 @@ export class World {
           d.rotation.set(0, 0, 0);
           d.updateMatrix();
           wallMesh.setMatrixAt(wi, d.matrix);
+          wallMesh.setColorAt(wi, palette(wallColors,x,z));
           d.position.y = WALL_H * hh;
           d.scale.set(1, 1, 1);
           d.updateMatrix();
-          capMesh.setMatrixAt(wi++, d.matrix);
+          capMesh.setMatrixAt(wi, d.matrix);
+          capMesh.setColorAt(wi++, outer ? palette(capColors,x,z) : new T.Color("#a49fdf"));
         } else if (c === "B") {
           d.position.set(x + 0.5, BOX_H / 2, z + 0.5);
           d.scale.set(1, 1, 1);
           d.rotation.set(0, ((x * 7 + z * 3) % 5) * 0.06 - 0.12, 0);
           d.updateMatrix();
           boxMesh.setMatrixAt(bi++, d.matrix);
+          const roll = d.rotation.y;
+          for(const j of [-.39,.39]) for(const k of [-.39,.39]) for(const y of [.054,BOX_H-.047]){
+            d.position.set(x+.5+j*Math.cos(roll)+k*Math.sin(roll), y, z+.5-j*Math.sin(roll)+k*Math.cos(roll));
+            d.updateMatrix();
+            cornerMesh.setMatrixAt(ci++,d.matrix);
+          }
         }
       }
     boxMesh.count = bi;
-    for (const m of [wallMesh, capMesh, boxMesh]) {
+    cornerMesh.count = ci;
+    for (const m of [wallMesh, capMesh, boxMesh, cornerMesh]) {
       m.castShadow = m.receiveShadow = true;
       G.add(m);
     }
     // Дверь-люк, лифт, телескопы, звёздочка
     const door = new T.Group();
-    const hatch = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.05, 32), glossy("#2fd0c0"));
+    const hatch = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.05, 32), glossy("#29546a", {metalness:.23}));
     hatch.position.y = 0.03;
     door.add(hatch);
-    const hatchRing = new T.Mesh(new T.TorusGeometry(0.42, 0.04, 8, 32), glossy("#ffd25f", { metalness: 0.6 }));
+    const hatchRing = new T.Mesh(new T.TorusGeometry(0.42, 0.04, 8, 32), glossy("#d5a155", { metalness: .63 }));
     hatchRing.rotation.x = pie / 2;
     hatchRing.position.y = 0.06;
     door.add(hatchRing);
+    const compass = meshAt(door, new T.ShapeGeometry(starShape(.25,.095), 2),
+      new T.MeshBasicMaterial({color:"#f2c07d",side:T.DoubleSide}), 0,.061,0);
+    compass.rotation.x=-pie/2;
     door.position.set(room.door[0], 0, room.door[1]);
     G.add(door);
     this.elevator = this.makeElevator();
@@ -505,6 +336,7 @@ export class World {
     this.mouse.group.traverse((o) => {
       if (!o.isMesh) return;
       o.renderOrder = 2;
+      if (!o.userData.occlusionSilhouette) return;
       const m = new T.Mesh(o.geometry, ghostMat);
       m.userData.src = o;
       m.userData.keep = true;
@@ -515,6 +347,7 @@ export class World {
     // Роботы и их свет
     this.bots = game.guards.map(() => {
       const r = robot();
+      r.group.userData.ownedMaps = Object.values(r.tex);
       G.add(r.group);
       const n = 44;
       const geo = new T.BufferGeometry();
@@ -533,20 +366,33 @@ export class World {
           uniforms: { color: { value: new T.Color("#ffe27a") }, time: { value: 0 } },
           vertexShader: "attribute float edge; varying float vEdge; varying vec3 vPos; void main(){ vEdge = edge; vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
           fragmentShader: `uniform vec3 color; uniform float time; varying float vEdge; varying vec3 vPos;
-            void main(){ float a = 0.85 * (1.0 - vEdge * 0.6);
-              float ripple = 0.12 * sin(vEdge * 20.0 - time * 4.0);
-              gl_FragColor = vec4(color * (a + ripple) * 1.25, a + ripple); }`,
+            void main(){ float a = .62 * (1.0 - vEdge * .56);
+              float ripple = .04 * sin(vEdge * 18.0 - time * 4.0);
+              gl_FragColor = vec4(color * (a + ripple) * 1.28, a + ripple); }`,
         }),
       );
       cone.frustumCulled = false;
       cone.renderOrder = 2;
       G.add(cone);
+      // A soft translucent volume joins the physical lamp to the existing simulation-clipped footprint.
+      const sheetGeo=new T.BufferGeometry();
+      sheetGeo.setAttribute("position",new T.BufferAttribute(new Float32Array(9),3));
+      const sheet = new T.Mesh(sheetGeo,new T.ShaderMaterial({
+        uniforms:{tint:{value:new T.Color("#ffbb58")}},
+        side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+        vertexShader:`varying vec3 wp; void main(){wp=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying vec3 wp; uniform vec3 tint; void main(){
+          float strength=.24*smoothstep(.03,1.2,wp.y);
+          gl_FragColor=vec4(tint,strength);}`,
+      }));
+      sheet.frustumCulled=false;
+      G.add(sheet);
       const q = textSprite("?", "#ffe066", 0.9);
       q.visible = false;
       G.add(q);
-      const light = new T.PointLight(0xffe7a0, 3, 4, 1.5);
+      const light = new T.PointLight(0xffcf85, 1.9, 3.2, 1.5);
       G.add(light);
-      return { ...r, cone, n, q, light };
+      return { ...r, cone, n, q, light, sheet };
     });
     // Светлячок, путь и кольцо цели
     this.firefly = new T.Group();
@@ -576,57 +422,146 @@ export class World {
     this.fit();
   }
   makeTelescope(i) {
-    const g = new T.Group();
-    const brass = glossy("#ffc95c", { metalness: 0.7, roughness: 0.25 }),
-      tubeCol = ["#ff6fa8", "#3fb4ff", "#9b6bff", "#3fe07a"][i % 4];
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * pie * 2;
-      const leg = new T.Mesh(new T.CylinderGeometry(0.03, 0.04, 0.7, 8), brass);
-      leg.position.set(Math.cos(a) * 0.2, 0.32, Math.sin(a) * 0.2);
-      leg.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
-      g.add(leg);
+    const g = new T.Group(), mount = new T.Group(), tube = new T.Group();
+    const brass = glossy("#e6ac50", {metalness:.65,roughness:.27,emissive:"#a34f20",emissiveIntensity:.13});
+    const edge = glossy("#ffcf72", {metalness:.6,roughness:.22,emissive:"#a95c32",emissiveIntensity:.17});
+    const iron = glossy("#283347", {metalness:.5,roughness:.36});
+    const wood = matte("#854536", {map:timberArtwork(),color:"#ffffff"});
+    const enamel = glossy("#ffffff", {map:enamelArtwork(),roughness:.34,metalness:.1});
+    const tubeCol = ["#a180ff","#7bcbff","#b28aff","#90ccff"][i%4];
+    // Tripod with faceted timber, brass shoes and cap rivets.
+    for(let k=0;k<3;k++){
+      const a=k*pie*2/3-.16, x=Math.cos(a), z=Math.sin(a);
+      function strut(geo,mat,from,to) {
+        const start=new T.Vector3(x*from[0],from[1],z*from[0]), end=new T.Vector3(x*to[0],to[1],z*to[0]);
+        const obj=meshAt(g,geo,mat);
+        obj.position.copy(start).lerp(end,.5);
+        obj.quaternion.setFromUnitVectors(axisY,end.sub(start).normalize());
+        return obj;
+      }
+      strut(new RoundedBoxGeometry(.13,.74,.15,2,.034),wood,[.375,.085],[.14,.795]);
+      strut(new RoundedBoxGeometry(.16,.18,.18,2,.032),brass,[.4,.03],[.35,.2]);
+      strut(new RoundedBoxGeometry(.158,.126,.168,2,.028),brass,[.181,.64],[.145,.761]);
+      meshAt(g,new T.SphereGeometry(.027,10,7),edge,x*.466,.136,z*.466);
     }
-    const mount = new T.Group();
-    mount.position.y = 0.66;
+    meshAt(g,new T.CylinderGeometry(.235,.228,.135,24),brass,0,.795,0);
+    meshAt(g,new T.CylinderGeometry(.157,.17,.1,24),iron,0,.895,0);
+    mount.position.y=.95;
     g.add(mount);
-    const tube = new T.Mesh(new T.CylinderGeometry(0.11, 0.15, 0.95, 20), glossy(tubeCol));
-    tube.rotation.z = -0.9;
-    tube.position.set(0.12, 0.12, 0);
     mount.add(tube);
-    // Линза и обруч — на самой трубе (труба смотрит вдоль своей оси Y)
-    const lens = new T.Mesh(new T.CircleGeometry(0.11, 20), new T.MeshStandardMaterial({ color: "#a8e8ff", emissive: "#7fe8ff", emissiveIntensity: 0.2 }));
-    lens.position.y = 0.48;
-    lens.rotation.x = -pie / 2;
-    tube.add(lens);
-    const bandM = new T.Mesh(new T.TorusGeometry(0.135, 0.025, 8, 20), brass);
-    bandM.rotation.x = pie / 2;
-    tube.add(bandM);
-    const eyepiece = new T.Mesh(new T.CylinderGeometry(0.04, 0.05, 0.14, 10), brass);
-    eyepiece.position.y = -0.52;
-    tube.add(eyepiece);
-    // Кольцо настройки на полу
-    const ringBase = new T.Mesh(new T.RingGeometry(TUNE_R - 0.12, TUNE_R, 48), new T.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.18, side: T.DoubleSide, depthWrite: false }));
-    ringBase.rotation.x = -pie / 2;
-    ringBase.position.y = 0.02;
-    g.add(ringBase);
-    const prog = new T.Mesh(new T.RingGeometry(TUNE_R - 0.12, TUNE_R, 48, 1, 0, 0.001), new T.MeshBasicMaterial({ color: new T.Color(1.6, 1.4, 0.4), transparent: true, side: T.DoubleSide, depthWrite: false, toneMapped: false }));
-    prog.rotation.x = -pie / 2;
-    prog.position.y = 0.025;
-    g.add(prog);
-    // Луч в небо после настройки
-    const beam = new T.Mesh(
-      new T.CylinderGeometry(0.12, 0.5, 40, 16, 1, true),
-      new T.MeshBasicMaterial({ color: new T.Color(tubeCol).multiplyScalar(1.6), transparent: true, opacity: 0.0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
-    );
-    beam.position.y = 20.5;
-    g.add(beam);
-    g.traverse((o) => o.isMesh && o !== beam && o !== prog && o !== ringBase && (o.castShadow = true));
-    mount.rotation.y = i * 1.3;
-    return { group: g, mount, lens, prog, ringBase, beam, tubeCol, last: -1 };
+    const pivot=meshAt(mount,new T.CylinderGeometry(.167,.167,.41,20),iron,0,0,0);
+    pivot.rotation.x=pie/2;
+    const wheel=meshAt(mount,new T.CylinderGeometry(.16,.16,.069,24),brass,0,0,.235);
+    wheel.rotation.x=pie/2;
+    const knob=meshAt(mount,new T.ShapeGeometry(starShape(.09,.043),2),glowing("#ffdf92",.2),0,0,.277);
+    const cir = (r, small, len, y, mat) => meshAt(tube,new T.CylinderGeometry(r,small,len,32,1,true),mat,0,y,0);
+    cir(.19,.084,.54,-.281,enamel);
+    cir(.258,.157,.61,.235,enamel);
+    cir(.078,.06,.18,-.578,iron);
+    // A brass focus sleeve moves during real alignment; it is decorative only.
+    const focus=new T.Group(); focus.position.y=-.194; tube.add(focus);
+    meshAt(focus,new T.CylinderGeometry(.194,.194,.085,24,1,true),brass);
+    const cog=new T.InstancedMesh(new T.BoxGeometry(.044,.058,.043),edge,18);
+    const tick=new T.Object3D();
+    for(let j=0;j<cog.count;j++){
+      const a=j*pie*2/cog.count;
+      tick.position.set(Math.sin(a)*.194,0,Math.cos(a)*.194);
+      tick.rotation.y=a;tick.updateMatrix();cog.setMatrixAt(j,tick.matrix);
+    }
+    focus.add(cog);
+    meshAt(focus,new T.SphereGeometry(.041,10,7),glowing("#ffd588",.48),0,.017,.217);
+    const glassRing=meshAt(tube,new T.TorusGeometry(.24,.007,5,32),edge,0,.605,0);
+    glassRing.rotation.x=pie/2;
+    const band = (r,y,mat,thickness=.024) => {
+      const b=meshAt(tube,new T.TorusGeometry(r,thickness,8,32),mat,0,y,0);
+      b.rotation.x=pie/2;
+    };
+    cir(.279,.255,.087,.534,brass);
+    cir(.29,.284,.064,.589,edge);
+    band(.269,.626,edge,.025);
+    band(.16,-.069,brass,.028);
+    band(.19,.076,edge,.022);
+    band(.085,-.506,brass,.018);
+    band(.072,-.654,edge,.016);
+    const optic = new T.ShaderMaterial({
+      uniforms:{image:{value:lensArtwork()},focusLevel:{value:0},opticalClock:{value:0}},
+      vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`
+        uniform sampler2D image;uniform float focusLevel,opticalClock;varying vec2 p;
+        void main(){
+          vec2 d=p-.5;
+          float r=length(d)*2.;
+          vec3 sky=texture2D(image,.5+d*(1.12-.12*focusLevel)).rgb;
+          float glassRim=smoothstep(.72,.955,r)*(1.-smoothstep(.955,1.,r));
+          float sweep=sin(atan(d.y,d.x+.00001)*2.8-opticalClock*1.1);
+          float surface=exp(-6.*abs(d.y+.18+.32*d.x- .08*sin(opticalClock)));
+          vec3 tint=vec3(.22,.6,1.);
+          sky=sky*(.72+.40*focusLevel)+tint*(glassRim*(.10+.16*focusLevel)+surface*.055);
+          sky+=vec3(.58,.32,1.)*pow(max(0.,1.-r),2.8)*focusLevel*(.25+.14*sweep);
+          gl_FragColor=vec4(sky,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const lens=meshAt(tube,new T.CircleGeometry(.253,44),optic,0,.607,0);
+    lens.name="Focusing galaxy lens";
+    lens.userData.ownedMaps=[optic.uniforms.image.value];
+    lens.rotation.x=-pie/2;
+    const lensGlint = glowSprite("#b0d7ff",1.3,0);
+    lensGlint.position.y=.65;
+    tube.add(lensGlint);
+    const spec = meshAt(tube,new T.SphereGeometry(1,24,10),
+      new T.MeshPhysicalMaterial({color:"#b4e6ff",opacity:.18,transparent:true,roughness:.09,metalness:.35,clearcoat:1,depthWrite:false}),0,.618,0);
+    spec.scale.set(.248,.038,.248);
+    const ringBase = meshAt(g,new T.RingGeometry(TUNE_R-.043,TUNE_R,56),
+      new T.MeshBasicMaterial({color:"#ffdf9a",transparent:true,opacity:.72,side:T.DoubleSide,depthWrite:false}),0,.022,0);
+    ringBase.rotation.x=-pie/2;
+    const marks = new T.InstancedMesh(new T.CircleGeometry(.034,6),ringBase.material,12), d = new T.Object3D();
+    for(let j=0;j<12;j++){
+      const a=(j/12)*pie*2;
+      d.position.set(Math.sin(a)*(TUNE_R-.11),.023,Math.cos(a)*(TUNE_R-.11));
+      d.rotation.x=-pie/2;
+      d.updateMatrix();
+      marks.setMatrixAt(j,d.matrix);
+    }
+    g.add(marks);
+    const prog = meshAt(g,new T.RingGeometry(TUNE_R-.095,TUNE_R,56,1,0,.001),
+      new T.MeshBasicMaterial({color:new T.Color(1.6,1.4,.4),transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false}),0,.027,0);
+    prog.rotation.x=-pie/2;
+    // The aligned beam starts at the same lens that turns, not at the middle of the tile.
+    const beam = meshAt(g,new T.CylinderGeometry(.36,.1,13,16,1,true),
+      new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+        uniforms:{tint:{value:new T.Color(tubeCol)},alpha:{value:0}},
+        vertexShader:`varying vec2 p; void main(){p=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying vec2 p; uniform vec3 tint; uniform float alpha;
+          void main(){gl_FragColor=vec4(tint,alpha*pow(1.-p.y,3.));}`}));
+    beam.visible=false;
+    const sparkle=glowSprite(tubeCol,1.5,0);
+    g.add(sparkle);
+    const chart=new T.Group();
+    chart.name="Telescope projected stars";
+    chart.visible=false;g.add(chart);
+    const pattern=[[-.59,-.11],[-.26,.33],[.07,.15],[.35,.46],[.67,.24],[.31,-.23]];
+    const starInk=new T.MeshBasicMaterial({color:new T.Color(tubeCol).multiplyScalar(1.40),transparent:true,
+      depthWrite:false,toneMapped:false,blending:T.AdditiveBlending,opacity:0});
+    const nodes=new T.InstancedMesh(new T.IcosahedronGeometry(.045,1),starInk,pattern.length);
+    const point=new T.Object3D();
+    pattern.forEach(([x,y],j)=>{
+      point.position.set(x,y,0);
+      point.scale.setScalar(j===1||j===3?1.38:.82);
+      point.updateMatrix();nodes.setMatrixAt(j,point.matrix);
+    });
+    const ink=new T.LineBasicMaterial({color:tubeCol,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+    const line=new T.Line(new T.BufferGeometry().setFromPoints(pattern.map(([x,y])=>new T.Vector3(x,y,-.022))),ink);
+    chart.add(line,nodes);
+    g.traverse(o=>{if(o.isMesh && o!==beam && o!==ringBase && o!==prog && o!==marks && o!==spec)o.castShadow=true;});
+    mount.rotation.y=.48+i*1.52;
+    tube.rotation.z=-1.05;
+    return {group:g,mount,tube,lens,lensGlint,prog,ringBase,beam,sparkle,chart,starInk,ink,tubeCol,last:-1,knob,focus,yaw:mount.rotation.y};
   }
   makeElevator() {
     const g = new T.Group();
-    const frame = glossy("#e8ecff", { roughness: 0.3 });
+    const frame = glossy("#8c684e", { roughness: .48, metalness:.34 });
     const back = new T.Mesh(new RoundedBoxGeometry(0.95, 1.5, 0.12, 2, 0.05), frame);
     back.position.set(0, 0.75, -0.42);
     g.add(back);
@@ -635,7 +570,7 @@ export class World {
       post.position.set(s * 0.47, 0.75, 0);
       g.add(post);
     }
-    const roof = new T.Mesh(new RoundedBoxGeometry(1.05, 0.14, 1.0, 2, 0.05), glossy("#ff6fa8"));
+    const roof = new T.Mesh(new RoundedBoxGeometry(1.05, 0.14, 1.0, 2, 0.05), glossy("#854454"));
     roof.position.y = 1.55;
     g.add(roof);
     const lamp = new T.Mesh(new T.SphereGeometry(0.1, 14, 10), new T.MeshStandardMaterial({ color: "#ff4f6d", emissive: "#ff4f6d", emissiveIntensity: 2.4 }));
@@ -643,7 +578,7 @@ export class World {
     g.add(lamp);
     const doors = [];
     for (const s of [-1, 1]) {
-      const d = new T.Mesh(new T.BoxGeometry(0.42, 1.36, 0.05), new T.MeshPhysicalMaterial({ color: "#9fe8ff", roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1 }));
+      const d = new T.Mesh(new T.BoxGeometry(0.42, 1.36, 0.05), new T.MeshPhysicalMaterial({ color: "#52778f", roughness: .17, transparent: true, opacity: .73, clearcoat: .65 }));
       d.position.set(s * 0.21, 0.72, 0.42);
       g.add(d);
       doors.push(d);
@@ -666,7 +601,7 @@ export class World {
   fit(aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight)) {
     const { w, h } = this.room;
     const cam = this.camera,
-      tilt = T.MathUtils.degToRad(56);
+      tilt = T.MathUtils.degToRad(50);
     const side = aspect < 0.85;
     const across = side ? h : w,
       deep = side ? w : h;
@@ -675,11 +610,11 @@ export class World {
     cam.clearViewOffset();
     const vf = T.MathUtils.degToRad(cam.fov),
       hf = 2 * Math.atan(Math.tan(vf / 2) * aspect);
-    const needV = ((deep + 1.2) * Math.sin(tilt) + 1.2) * 1.14,
-      needH = across + 1.2;
+    const needV = ((deep + 1.5) * Math.sin(tilt) + 1.4) * 1.18,
+      needH = across + 2.7;
     const dist = Math.max(needV / 2 / Math.tan(vf / 2), needH / 2 / Math.tan(hf / 2)) * 1.03;
     const c = new T.Vector3(w / 2, 0.2, h / 2);
-    const back = side ? new T.Vector3(-1, 0, 0) : new T.Vector3(0, 0, 1);
+    const back = side ? new T.Vector3(-1, 0, .055) : new T.Vector3(.08, 0, 1);
     cam.position.copy(c).addScaledVector(back, Math.cos(tilt) * dist).add(new T.Vector3(0, Math.sin(tilt) * dist, 0));
     cam.lookAt(c);
     cam.updateProjectionMatrix();
@@ -688,6 +623,19 @@ export class World {
       fh = full / aspect;
     cam.setViewOffset(full, fh, 0, -fh * 0.045, full, fh);
     this.side = side;
+    this.sky.material.uniforms.aspect.value = aspect;
+    if (this.backdrop.side !== side) {
+      disposeRoom(this.backdrop);
+      this.backdrop.add(distantVillage(w,h,side));
+      const obs=observatory();
+      if(side){
+        obs.g.rotation.y=-pie/2;
+        obs.g.position.set(w+.64,.23,h-.76);
+      }else obs.g.position.set(.42,.23,-.76);
+      this.backdrop.add(obs.g);
+      this.backdrop.side=side;
+      this.orbit=obs.orbit;
+    }
   }
   pick(clientX, clientY) {
     const r = this.canvas.getBoundingClientRect();
@@ -726,8 +674,22 @@ export class World {
     const p = s.group.position;
     this.joyAt = this.time;
     this.burst([p.x, 1, p.z], 40, ["#ffe066", s.tubeCol, "#ffffff"], 4);
-    s.lens.material.emissiveIntensity = 3;
-    this.tween(1.2, (q) => (s.beam.material.opacity = 0.55 * Math.min(1, q * 2)));
+
+    this.tween(0.4, (q) => {
+      s.lensGlint.material.opacity = (1 - q) * 0.82;
+      s.lensGlint.scale.setScalar(this.motion.matches ? 1.35 : 0.75 + q * 1.35);
+    });
+    s.beam.visible = true;
+    if (!this.motion.matches) {
+      s.chart.visible=true;
+      this.tween(1.65,(q)=>{
+        const pulse=Math.sin(q*pie)**.82;
+        s.starInk.opacity=pulse*.95;
+        s.ink.opacity=pulse*.67;
+        s.chart.scale.setScalar(.60+q*.53);
+        s.chart.visible=q<1&&!this.motion.matches;
+      });
+    }
   }
   gotStar() {
     if (!this.starMesh) return;
@@ -804,55 +766,75 @@ export class World {
     if (!g) return;
     const t = this.time,
       calm = this.motion.matches ? 0.3 : 1;
-    // Тишка: идёт — подпрыгивает и перебирает лапками
-    const m = this.mouse,
-      p = g.p;
-    m.group.position.set(p.x, 0, p.z);
-    const want = -p.dir + pie / 2;
-    const cur = m.group.rotation.y,
-      dd = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
-    m.group.rotation.y = cur + dd * Math.min(1, dt * 12);
-    const walk = p.moving ? t * 14 : 0;
-    m.body.position.y = p.moving ? Math.abs(Math.sin(walk)) * 0.06 : Math.sin(t * 2) * 0.01;
-    m.body.rotation.z = p.moving ? Math.sin(walk) * 0.08 : 0;
-    m.feet.forEach((f) => (f.position.z = 0.04 + (p.moving ? Math.sin(walk + (f.userData.side > 0 ? 0 : pie)) * 0.08 : 0)));
-    m.head.rotation.y = p.moving ? 0 : Math.sin(t * 0.8) * 0.3 * calm;
-    // Живой мышонок: моргает, шевелит ушками и хвостиком; когда робот настораживается —
-    // пригибается и прижимает ушки; от настроенного телескопа и звёздочки подпрыгивает
-    {
-      const hu = m.head.userData;
-      if (hu.blinkAt == null || t > hu.blinkAt + 0.13) hu.blinkAt = t + 1.5 + Math.random() * 3;
-      const open = calm === 1 && t > hu.blinkAt ? 0.12 : 1;
-      for (const e of hu.eyes || []) e.scale.y = open;
-      let fear = 0;
-      for (const gd of g.guards) fear = Math.max(fear, gd.attention || 0);
-      hu.duck = (hu.duck || 0) + (Math.min(1, fear * 1.6) - (hu.duck || 0)) * Math.min(1, dt * 8);
-      const duck = hu.duck * (calm === 1 ? 1 : 0);
-      const joy = calm === 1 ? clamp(1 - (t - (this.joyAt ?? -9)) / 0.5, 0, 1) : 0,
-        up = joy > 0 ? Math.sin((1 - joy) * pie) : 0;
-      m.body.position.y += up * 0.22;
-      m.body.scale.set(1 + duck * 0.1 - up * 0.06, 1 - duck * 0.2 + up * 0.12, 1 + duck * 0.1 - up * 0.06);
-      (hu.ears || []).forEach((e, i) => {
-        const k = (t * 0.6 + i * 0.4) % 2.7;
-        e.rotation.x = -duck * 0.7 + (k < 0.25 && !duck ? Math.sin((k / 0.25) * pie * 2) * 0.25 * calm : 0);
-      });
-      m.tail.rotation.y = Math.sin(t * (p.moving ? 9 : 2.5)) * (p.moving ? 0.25 : 0.12) * calm + Math.sin(t * 30) * 0.06 * duck;
-    }
+    // Tishka leans into the stride; the face, scarf and paws can move without moving the hitbox.
+    const m=this.mouse, p=g.p, hu=m.head.userData;
+    m.group.position.set(p.x,0,p.z);
+    const tuning=g.terms.find(tm=>tm.prog>0&&!tm.done);
+    const atHome=Math.hypot(p.x-this.room.door[0],p.z-this.room.door[1])<.2;
+    const dir=tuning&&!p.moving ? Math.atan2(tuning.z-p.z,tuning.x-p.x)
+      : atHome&&!p.moving ? (this.side?2.54:1.04) : p.dir;
+    const want=-dir+pie/2, cur=m.group.rotation.y;
+    const dd=Math.atan2(Math.sin(want-cur),Math.cos(want-cur));
+    m.group.rotation.y=cur+dd*Math.min(1,dt*11);
+    hu.stride=(hu.stride||0)+dt*(p.moving?20:5);
+    hu.pace=T.MathUtils.lerp(hu.pace||0,p.moving?1:0,Math.min(1,dt*12));
+    const step=hu.stride, pace=hu.pace*calm, tune=tuning&&!p.moving?tuning.prog:0;
+    const breath=Math.sin(t*2.7)*.008*calm;
+    m.body.position.y=breath+Math.abs(Math.sin(step))*.043*pace;
+    m.body.rotation.set(pace*.14+tune*.12,0,Math.sin(step)*.075*pace);
+    m.feet.forEach(f=>{
+      const phase=step+(f.userData.side>0?0:pie);
+      f.position.z=.043+Math.sin(phase)*.119*pace;
+      f.position.y=.067+Math.max(0,Math.cos(phase))*.062*pace;
+      f.rotation.x=-Math.cos(phase)*pace*.29;
+    });
+    m.arms.forEach(a=>{
+      const phase=step+(a.userData.side>0?0:pie);
+      a.rotation.x=Math.sin(phase)*pace*.66-tune*(.38+.25*Math.sin(t*12));
+      a.rotation.z=a.userData.side*(.21+pace*.14+tune*.13);
+    });
+    m.head.rotation.set(-pace*.09-tune*.13,tuning?0:Math.sin(t*.93)*.27*(1-pace)*calm,Math.sin(step)*.06*pace);
+    if(hu.blinkAt==null||t>hu.blinkAt+.16) hu.blinkAt=t+1.6+Math.random()*2.9;
+    m.pupils.forEach(eye=>eye.scale.y=calm===1&&t>hu.blinkAt?.14:1);
+    let fear=0;
+    for(const gd of g.guards) fear=Math.max(fear,gd.attention||0);
+    hu.duck=T.MathUtils.lerp(hu.duck||0,Math.min(1,fear*1.6),Math.min(1,dt*8));
+    const duck=hu.duck*calm;
+    const joy=clamp(1-(t-this.joyAt)/.49,0,1)*calm;
+    const up=joy>0?Math.sin((1-joy)*pie):0;
+    m.body.position.y+=up*.19;
+    m.body.scale.set(1+duck*.09-up*.05,1-duck*.21+up*.11,1+duck*.09-up*.05);
+    m.ears.forEach((ear,i)=>{
+      const twitch=(t*.63+i*.34)%2.5;
+      ear.rotation.x=-duck*.68+Math.sin(step+i)*pace*.075+(twitch<.23?Math.sin(twitch/.23*pie*2)*.24*calm:0);
+    });
+    m.tail.rotation.y=Math.sin(t*(p.moving?8.7:2.55))*(.13+pace*.17)*calm;
+    m.tail.rotation.x=Math.sin(step*.5)*.11*pace;
+    m.scarf.rotation.y=Math.sin(t*5.2)*.1*calm+Math.sin(step)*.21*pace;
+    m.scarf.rotation.x=-.14-pace*.35+Math.sin(t*5.8)*.16*calm;
     this.ghost.position.copy(m.group.position);
     this.ghost.rotation.copy(m.group.rotation);
     this.ghost.scale.copy(m.group.scale);
     // Силуэт повторяет позы частей тела
     m.group.updateMatrixWorld(true);
-    const inv = new T.Matrix4().copy(m.group.matrixWorld).invert();
+    const inv = (this.ghostInv ||= new T.Matrix4()).copy(m.group.matrixWorld).invert();
+    const local = this.ghostLocal ||= new T.Matrix4();
     for (const gm of this.ghost.children) {
       const src = gm.userData.src;
-      const local = new T.Matrix4().multiplyMatrices(inv, src.matrixWorld);
+      local.multiplyMatrices(inv, src.matrixWorld);
       local.decompose(gm.position, gm.quaternion, gm.scale);
     }
     // Роботы
     g.guards.forEach((gd, i) => {
       const b = this.bots[i];
-      b.group.position.set(gd.x, Math.sin(t * 3 + i) * 0.04, gd.z);
+      const step=t*11+i, stride=gd.moving?calm:0;
+      b.group.position.set(gd.x, Math.abs(Math.sin(step))*.033*stride, gd.z);
+      b.limbs.forEach(({leg,arm})=>{
+        const a=step+(leg.userData.side>0?0:pie);
+        leg.rotation.x=Math.sin(a)*.69*stride;
+        arm.rotation.x=-Math.sin(a)*.53*stride;
+      });
+      b.head.rotation.z=Math.sin(t*2.1+i)*.047*calm;
       b.group.rotation.y = -gd.a + pie / 2;
       b.body.rotation.z = gd.moving ? Math.sin(t * 10) * 0.03 : 0;
       const alert = gd.attention > 0.05 || gd.distract;
@@ -861,7 +843,7 @@ export class World {
         b.mood = mood;
         b.screen.material.map = b.tex[mood];
       }
-      b.bulb.material.color.setHSL(0.33 - gd.attention * 0.27, 1, 0.55);
+      b.bulb.material.color.setHSL(.52 - gd.attention * .46, .83, .57);
       b.bulb.material.emissive.copy(b.bulb.material.color);
       // Свет на полу: тот же расчёт, что и обнаружение
       const rays = coneRays(this.room, gd, b.n);
@@ -874,11 +856,17 @@ export class World {
         edge.setX(k + 1, Math.min(1, Math.hypot(x - gd.x, z - gd.z) / gd.range));
       });
       pos.needsUpdate = edge.needsUpdate = true;
-      b.cone.geometry.computeBoundingSphere();
       b.cone.material.uniforms.time.value = t;
       b.cone.material.uniforms.color.value.set("#ffc93a").lerp(new T.Color("#ff5a2a"), gd.attention);
       b.light.position.set(gd.x + Math.cos(gd.a) * 1.2, 1.2, gd.z + Math.sin(gd.a) * 1.2);
       b.light.color.copy(b.cone.material.uniforms.color.value);
+      const sheet=b.sheet.geometry.attributes.position;
+      const left=rays[4], right=rays[rays.length-5];
+      sheet.setXYZ(0,gd.x+Math.cos(gd.a)*.36, .91, gd.z+Math.sin(gd.a)*.36);
+      sheet.setXYZ(1,left[0],.035,left[1]);
+      sheet.setXYZ(2,right[0],.035,right[1]);
+      sheet.needsUpdate=true;
+      b.sheet.material.uniforms.tint.value.copy(b.cone.material.uniforms.color.value);
       // «?» растёт вместе со шкалой внимания
       b.q.visible = gd.attention > 0.02;
       b.q.position.set(gd.x, 2.05 + Math.sin(t * 8) * 0.05 * gd.attention, gd.z);
@@ -893,10 +881,31 @@ export class World {
         s.prog.geometry.dispose();
         s.prog.geometry = new T.RingGeometry(TUNE_R - 0.12, TUNE_R, 48, 1, pie / 2, Math.max(0.001, q * pie * 2));
       }
-      s.ringBase.material.opacity = tm.done ? 0 : 0.18 + 0.12 * Math.sin(t * 3);
+      s.ringBase.material.opacity = tm.done ? 0 : .52+.16*Math.sin(t*2.35)*calm;
       s.prog.material.color.setRGB(tm.done ? 0.6 : 1.6, tm.done ? 2 : 1.4, tm.done ? 0.9 : 0.4);
-      s.mount.rotation.y += (tm.prog > 0 && !tm.done ? 3 : 0.15) * dt;
-      if (tm.done) s.beam.material.opacity = 0.42 + Math.sin(t * 2 + i) * 0.1;
+      const yaw=s.yaw+q*.55+Math.sin(t*4)*Math.sin(q*pie)*.13*calm;
+      s.mount.rotation.y=T.MathUtils.lerp(s.mount.rotation.y,yaw,Math.min(1,dt*7));
+      s.knob.rotation.z=q*pie*2;
+      s.focus.rotation.y=q*pie*1.6;
+      s.focus.position.y=-.194 + q*.085;
+      const pitch=-1.05+.81*q;
+      s.tube.rotation.z=T.MathUtils.lerp(s.tube.rotation.z,pitch,Math.min(1,dt*10));
+      s.lens.rotation.z=t*.22*calm;
+      s.lens.material.uniforms.focusLevel.value=q;
+      s.lens.material.uniforms.opticalClock.value=t*calm;
+      if(tm.done){
+        const aim=this.scopeAim || (this.scopeAim=new T.Vector3());
+        aim.copy(axisY).applyQuaternion(s.tube.quaternion).applyQuaternion(s.mount.quaternion);
+        s.beam.quaternion.setFromUnitVectors(axisY,aim);
+        s.beam.position.copy(s.mount.position).addScaledVector(aim,.64+6.5);
+        s.beam.material.uniforms.alpha.value=.32+Math.sin(t*2.4+i)*.13*calm;
+        s.sparkle.position.copy(s.mount.position).addScaledVector(aim,.66);
+        s.sparkle.material.opacity=.55+Math.sin(t*2.4+i)*.13*calm;
+        if(s.chart.visible){
+          s.chart.position.copy(s.mount.position).addScaledVector(aim,2.65);
+          s.chart.quaternion.copy(this.camera.quaternion);
+        }
+      }
     });
     if (this.starMesh && this.starMesh.mesh.visible && !g.star.got) {
       this.starMesh.mesh.rotation.y = t * 2;
@@ -960,8 +969,15 @@ export class World {
     }
     if (this.onFrame) this.onFrame(dt);
     this.sync(dt);
-    this.sky.material.uniforms.time.value = this.time;
-    this.planet.rotation.y += dt * 0.05;
+    const motion=this.motion.matches?0:1;
+    this.sky.material.uniforms.t.value=this.time;
+    this.sky.material.uniforms.motion.value=motion;
+    if(this.orbit) this.orbit.rotation.y+=dt*.32*motion;
+    (this.lanterns||[]).forEach(({halo,glass},i)=>{
+      const flutter=(Math.sin(this.time*5.4+i*2)+Math.sin(this.time*9.3+i))*.09*motion;
+      halo.material.opacity=.58+flutter;
+      glass.material.emissiveIntensity=1.48+flutter;
+    });
     const d = this.dummy;
     this.pool.forEach((s, i) => {
       if (s.life > 0) {

@@ -1,7 +1,7 @@
 // «Гонка бобрят»: бобрёнок сам бежит по дороге между островами, игрок поворачивает пальцем.
 // Брёвнышки с куч превращаются в мостик, когда бежишь в воду — так срезается путь.
 // Логика — race.js (проверяется tests/race.mjs), трассы — tracks.js, 3D — world.js.
-import { World, CAPS } from "./world.js?v=6ce5cfe1";
+import { World, CAPS } from "./world.js?v=river-contact-1";
 import { TRACKS, BOTS } from "./tracks.js?v=6ce5cfe1";
 import { Race, STEP } from "./race.js?v=6ce5cfe1";
 
@@ -182,6 +182,8 @@ function startTrack(i, quiet = false) {
       race.wait = 3;
     });
   } else race.wait = 3;
+  const fine = matchMedia("(pointer: fine)").matches;
+  el("steer").querySelector("b").textContent = fine ? "стрелки или мышь" : "веди пальцем";
   el("steer").hidden = ti > 0 && save.heard.steered;
 }
 function paintHud() {
@@ -210,12 +212,15 @@ canvas.addEventListener("pointermove", (e) => {
   const dx = e.clientX - drag.x,
     k = Math.min(innerWidth, innerHeight) * 0.09;
   steer = Math.max(-1, Math.min(1, dx / k));
-  if (Math.abs(steer) > 0.3 && !save.heard.steered) {
+  if (Math.abs(steer) > 0.3) steered();
+});
+function steered() {
+  if (!save.heard.steered) {
     save.heard.steered = 1;
     store();
-    el("steer").hidden = true;
   }
-});
+  el("steer").hidden = true;
+}
 const up = (e) => {
   if (drag && e.pointerId === drag.id) {
     drag = null;
@@ -392,7 +397,9 @@ world.onFrame = (dt) => {
       }
     }
     acc += dt;
-    const s = keySteer() || steer;
+    const keyboard = keySteer();
+    const s = keyboard || steer;
+    if (keyboard && race.state === "run" && !el("steer").hidden) steered();
     for (let n = 0; acc >= STEP && n < 10; n++) {
       acc -= STEP;
       race.step([mode === "play" ? s : 0]);
@@ -421,7 +428,7 @@ world.onFrame = (dt) => {
     lastPlace = place;
     paintHud();
   }
-  world.sync(race, dt);
+  world.sync(race, dt, mode);
 };
 
 // ---------- Заставка ----------

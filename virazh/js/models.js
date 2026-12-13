@@ -81,105 +81,213 @@ function beamTexture() {
 
 const wheelGeo = (() => {
   let g = null;
-  return () =>
-    (g ||= fuse([
-      [cyl(0.52, 0.52, 0.46, 14), "#23262e", [0, 0, 0], [0, 0, Math.PI / 2]],
-      [cyl(0.3, 0.3, 0.5, 10), "#e9edf2", [0, 0, 0], [0, 0, Math.PI / 2]],
-      [box(0.52, 0.12, 0.12), "#7b8494", [0, 0, 0]],
-      [box(0.52, 0.12, 0.12), "#7b8494", [0, 0, 0], [Math.PI / 2, 0, 0]],
-    ]));
+  return () => (g ||= (() => {
+    const disk = (r, width) => cyl(r, r, width, 24);
+    const ring = new T.TorusGeometry(0.337, 0.024, 6, 24).rotateY(Math.PI / 2);
+    const tire = new T.LatheGeometry([
+      [0.26, -.208], [.415, -.236], [.48, -.21], [.52, -.145], [.526, .093],
+      [.51, .171], [.464, .229], [.386, .247], [.266, .221],
+    ].map(([x, y]) => new T.Vector2(x, y)), 26).rotateZ(Math.PI / 2);
+    const parts = [[tire, "#151723"], [disk(.343,.479), "#2c283f", [0,0,0],[0,0,Math.PI/2]]];
+    for (const sign of [-1, 1]) {
+      parts.push([ring, "#c3a9ff", [sign * .248,0,0]],
+        [disk(.178,.506), "#3c344e", [0,0,0],[0,0,Math.PI/2]],
+        [disk(.07,.55), "#e8dafa", [0,0,0],[0,0,Math.PI/2]]);
+      for (let k=0; k<6; k++) {
+        const a = k*Math.PI/3;
+        parts.push([box(.015,.228,.045), "#9096b9",
+          [sign*.257,Math.cos(a)*.215,Math.sin(a)*.215],[a,0,0]]);
+      }
+    }
+    return fuse(parts);
+  })());
 })();
 
-// Машинка смотрит в +z. Возвращает группу и части, которые двигаются отдельно.
+// Swept cross-sections around the body. Tiny changes in width across the nose and
+// rear give the paint a sculpted reflection without subdividing a pile of boxes.
+function raceShell(sections) {
+  const pos = [], idx = [];
+  for (const [z,w,b,t] of sections)
+    pos.push(-w*.8,b,z, -w,b+.16,z, -w,t-.14,z, -w*.81,t,z,
+      w*.81,t,z, w,t-.14,z, w,b+.16,z, w*.8,b,z);
+  for (let j=0; j<sections.length-1; j++) for (let k=0; k<8; k++) {
+    const a=j*8+k,b=j*8+(k+1)%8;
+    idx.push(a,a+8,b, b,a+8,b+8);
+  }
+  const cap=pos.length/3, end=(sections.length-1)*8;
+  pos.push(...pos.slice(0,24),...pos.slice(end*3,end*3+24));
+  for (let k=1; k<7; k++) idx.push(cap,cap+k,cap+k+1,cap+8,cap+9+k,cap+8+k);
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  g.setIndex(idx);g.computeVertexNormals();
+  return g;
+}
+
+function panel(points) {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(points.flat(),3));
+  g.setIndex(points.length === 4 ? [0,1,2,0,2,3] : [0,1,2]);
+  g.computeVertexNormals();
+  return g;
+}
+
+let studio;
+function studioMap() {
+  if (studio) return studio;
+  // A tiny illustrated studio reflection, shared by every paint and glass part.
+  const sides = Array.from({length:6}, (_, i) => {
+    const c=document.createElement("canvas");
+    c.width=c.height=64;
+    const g=c.getContext("2d"), grad=g.createLinearGradient(0,0,0,64);
+    grad.addColorStop(0,i===3?"#43456b":"#6db7f7");
+    grad.addColorStop(.4,i===3?"#54406d":"#bfdfff");
+    grad.addColorStop(.48,i===3?"#48365e":"#edfaff");
+    grad.addColorStop(.55,i===3?"#513e72":"#6d7fbc");
+    grad.addColorStop(1,"#353963");
+    g.fillStyle=grad;g.fillRect(0,0,64,64);
+    g.fillStyle="#f6fbff";g.fillRect(i%2?34:5,3,i===2?54:15,10);
+    g.globalAlpha=.55;g.fillRect(0,30,64,2);g.fillRect(0,7,64,2);
+    return c;
+  });
+  studio = new T.CubeTexture(sides);
+  studio.colorSpace = T.SRGBColorSpace;
+  studio.needsUpdate = true;
+  return studio;
+}
+
 export function makeCar(color, number, night = false) {
-  const dark = shade(color, 0.58), lite = tint(color, "#ffffff", 0.35);
-  const glass = "#16233d", black = "#262a33";
-  const parts = [
-    [rb(2.1, 0.62, 4.3, 0.28), color, [0, 0.66, 0]],
-    [rb(1.86, 0.3, 1.5, 0.14), color, [0, 0.98, 1.22], [0.09, 0, 0]],
-    [rb(1.74, 0.7, 2.05, 0.32), lite, [0, 1.22, -0.38]],
-    [rb(1.46, 0.4, 0.12, 0.05), glass, [0, 1.3, 0.62], [-0.42, 0, 0]],
-    [rb(1.46, 0.36, 0.12, 0.05), glass, [0, 1.3, -1.39], [0.36, 0, 0]],
-    [rb(0.1, 0.34, 1.34, 0.04), glass, [0.84, 1.3, -0.38]],
-    [rb(0.1, 0.34, 1.34, 0.04), glass, [-0.84, 1.3, -0.38]],
-    [box(0.5, 0.03, 1.36), "#ffffff", [0, 1.135, 1.3], [0.09, 0, 0]],
-    [box(0.5, 0.03, 1.5), "#ffffff", [0, 1.575, -0.38]],
-    [rb(2.2, 0.26, 0.5, 0.1), black, [0, 0.46, 2.0]],
-    [rb(2.2, 0.26, 0.42, 0.1), black, [0, 0.46, -2.05]],
-    [rb(2.2, 0.1, 0.66, 0.04), dark, [0, 1.56, -2.02]],
-    [box(0.12, 0.5, 0.3), dark, [0.72, 1.3, -1.98]],
-    [box(0.12, 0.5, 0.3), dark, [-0.72, 1.3, -1.98]],
-    [rb(0.5, 0.2, 0.12, 0.05), "#fff3b8", [0.66, 0.8, 2.13]],
-    [rb(0.5, 0.2, 0.12, 0.05), "#fff3b8", [-0.66, 0.8, 2.13]],
-    [cyl(0.13, 0.13, 0.3, 8), "#8b93a3", [0.5, 0.42, -2.25], [Math.PI / 2, 0, 0]],
-    [cyl(0.13, 0.13, 0.3, 8), "#8b93a3", [-0.5, 0.42, -2.25], [Math.PI / 2, 0, 0]],
+  if (number === 1) color = "#ea152a";
+  const trim = shade(color, .53), shadePaint = shade(color, .79);
+  const bright = number === 2 ? "#22223c" : "#fff3ed";
+  const vinyl = number === 1 ? ["#ff7010","#fff067"] : [bright,tint(color,"#fff",.8)];
+  const black = "#242236";
+  const chassis = [
+    [raceShell([
+      [-2.235,.89,.41,.8],[-2.13,1.08,.40,1.01],[-1.62,1.23,.39,1.13],
+      [-1.23,1.23,.4,1.16],[-.65,1.11,.41,1.035],[.62,1.08,.41,1.03],
+      [1.25,1.225,.4,1.12],[1.68,1.175,.37,1.045],[2.13,.99,.36,.91],[2.31,.84,.42,.76],
+    ]),color],
+    [raceShell([[-1.515,.79,1.04,1.175],[-.94,.76,1.11,1.48],[-.66,.745,1.13,1.56],[.10,.715,1.075,1.53],[.38,.755,1.045,1.398],[1.00,.84,1.02,1.156]]),color],
+    [rb(2.42,.09,.65,.045), color,[0,1.58,-1.92],[.09,0,0]],
+    [rb(2.39,.06,.53,.025),trim,[0,1.53,-1.92],[.09,0,0]],
+    [rb(2.1,.09,.31,.045),shadePaint,[0,.33,2.1]],
+    [rb(2.03,.095,.34,.047),trim,[0,.32,-2.14]],
   ];
-  const group = new T.Group();
-  const lean = new T.Group(); // кузов наклоняется отдельно от колёс
-  group.add(lean);
-  const body = new T.Mesh(fuse(parts), new T.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: "#666666" }));
-  lean.add(body);
-  // номер на крыше
-  const plate = new T.Mesh(
-    new T.PlaneGeometry(0.9, 0.9),
-    new T.MeshBasicMaterial({
-      transparent: true,
-      map: canvasTexture(64, 64, (g) => {
-        g.fillStyle = "#fff";
-        g.beginPath();
-        g.arc(32, 32, 30, 0, 7);
-        g.fill();
-        g.fillStyle = "#1c2233";
-        g.font = "900 44px ui-rounded, 'Arial Rounded MT Bold', Arial, sans-serif";
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.fillText(String(number), 32, 35);
-      }),
-    }),
-  );
-  plate.rotation.set(-Math.PI / 2, 0, Math.PI);
-  plate.position.set(0, 1.6, -0.38);
-  lean.add(plate);
-  // стоп-сигналы: ярче при торможении
-  const tailMat = new T.MeshBasicMaterial({ color: "#a01616" });
-  const tail = new T.Mesh(fuse([[rb(0.52, 0.18, 0.1, 0.04), "#ffffff", [0.68, 0.84, -2.15]], [rb(0.52, 0.18, 0.1, 0.04), "#ffffff", [-0.68, 0.84, -2.15]]]), tailMat);
-  tail.material.vertexColors = false;
-  lean.add(tail);
-  const wheels = [];
-  for (const [x, z] of [[1.02, 1.32], [-1.02, 1.32], [1.02, -1.3], [-1.02, -1.3]]) {
-    const pivot = new T.Group();
-    pivot.position.set(x, 0.52, z);
-    const w = new T.Mesh(wheelGeo(), new T.MeshLambertMaterial({ vertexColors: true }));
-    pivot.add(w);
-    group.add(pivot);
-    wheels.push({ pivot, mesh: w, front: z > 0 });
-  }
-  // пламя нитро
-  const flameMat = new T.MeshBasicMaterial({ color: "#7fe9ff", transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false });
-  const flames = [];
-  for (const x of [0.5, -0.5]) {
-    const f = new T.Mesh(cone(0.24, 1.9, 8), flameMat);
-    f.rotation.x = -Math.PI / 2;
-    f.position.set(x, 0.42, -3.3);
-    f.visible = false;
-    lean.add(f);
-    flames.push(f);
-  }
-  if (night) {
-    // ночью фары освещают асфальт перед машиной
-    const beam = new T.Mesh(
-      new T.PlaneGeometry(5.5, 11),
-      new T.MeshBasicMaterial({ map: beamTexture(), transparent: true, opacity: 0.5, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+  const details = [], windows = [], stripes = [];
+  for (const s of [1,-1]) {
+    const d = (arr) => arr.map(([x,y,z])=>[x*s,y,z]);
+    const wing = (arr, a) => [panel(d(arr)),a];
+    // Side skirts, actual diffuser, arches, aerodynamic mirrors and window glazing.
+    details.push(
+      [rb(.20,.13,1.57,.04),black,[s*1.13,.40,0]],
+      [rb(.14,.43,.28,.05),black,[s*.76,1.31,-1.98],[.1,0,s*.14]],
+      [rb(.095,.21,.65,.04),color,[s*1.19,1.565,-1.91],[.08,0,s*.10]],
+      [rb(.21,.105,.27,.04),color,[s*.91,1.21,.46],[0,s*.25,0]],
+      [rb(.14,.15,.57,.035),black,[s*.99,.28,-1.97]],
+      [rb(.11,.185,.38,.04),black,[s*.81,.38,1.97],[0,s*.35,0]],
+      [rb(.55,.17,.065,.03),black,[s*.64,.77,-2.236]],
+      [cyl(.133,.123,.23,16),"#acaac1",[s*.64,.46,-2.19],[Math.PI/2,0,0]],
+      [cyl(.091,.091,.03,16),"#303040",[s*.64,.46,-2.313],[Math.PI/2,0,0]],
     );
-    beam.rotation.x = -Math.PI / 2;
-    beam.position.set(0, 0.07, 7.4);
-    beam.renderOrder = 3;
-    group.add(beam);
+    windows.push(
+      wing([[.767,1.126,-1.416],[.734,1.419,-.954],[.74,1.454,-.29],[.824,1.13,.515]],"#749bd1"),
+      wing([[.769,1.14,-1.32],[.745,1.447,-.98],[.744,1.453,-.31],[.82,1.136,.43]],"#354978"),
+    );
+    const shape = [[.1,-.28],[.29,-.45],[.18,-.16],[.52,-.30],[.38,-.1],[.66,.32],
+      [.41,.14],[.46,.38],[.13,.28],[-.05,.40],[-.26,.2],[-.51,.05],[-.69,-.02],[-.54,-.27],[-.27,-.32]];
+    // The points above are y/lateral-in-z bounds of a stylised racing flame.
+    const flame = (scale, offset, c, x) => {
+      const area = new T.Shape();
+      shape.forEach(([z,y],i) => area[i ? "lineTo" : "moveTo"](-s*(z*scale+offset),y*.40+.737));
+      const geo=new T.ShapeGeometry(area);
+      geo.rotateY(s*Math.PI/2);
+      return [geo,c,[s*x,0,0],[0,s*Math.PI*.02,0]];
+    };
+    stripes.push(flame(1.11,0,vinyl[0],1.145),flame(.86,-.05,vinyl[1],1.15));
+    const x0=s*.055, x1=s*.245;
+    const stripe = zs => [panel([[x0,zs[0][0],zs[0][1]],[x1,zs[0][0],zs[0][1]],[x1,zs[1][0],zs[1][1]],[x0,zs[1][0],zs[1][1]]]),bright];
+    for (const line of [
+      [[1.562,-.67],[1.537,.10]], [[1.537,.10],[1.407,.391]],
+      [[1.158,1.025],[1.129,1.252]], [[1.129,1.252],[1.055,1.688]],[[1.055,1.688],[.922,2.14]],
+      [[1.511,-.936],[1.572,-.663]], [[1.172,-1.322],[1.143,-1.634]], [[1.143,-1.634],[1.022,-2.138]],
+    ]) stripes.push(stripe(line));
   }
-  const shadow = new T.Mesh(new T.PlaneGeometry(3.6, 6), new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.renderOrder = 2;
-  return { group, lean, body, wheels, tailMat, flames, flameMat, shadow };
+  for (const x of [-.34,0,.34]) details.push([rb(.09,.18,.41,.043),black,[x,.28,-2.09]]);
+  details.push([rb(1.48,.24,.135,.055),"#222032",[0,.50,2.205]],
+    [rb(1.45,.155,.076,.026),black,[0,.63,-2.24]],
+    [rb(1.04,.105,.055,.025),"#403b55",[0,.64,-2.28]]);
+  for (let k=0;k<8;k++) details.push([box(.03,.13,.025),"#4c4967",[(k-3.5)*.165,.49,2.275],[0,0,-.32]]);
+  const frontGlass = panel([[-.6,1.474,.261],[.6,1.474,.261],[.7,1.163,.973],[-.7,1.163,.973]]);
+  windows.push([frontGlass,"#556ea6"],
+    [panel([[-.645,1.132,-1.493],[.645,1.132,-1.493],[.65,1.478,-.962],[-.65,1.478,-.962]]),"#35496d"]);
+  const group = new T.Group(), lean = new T.Group();
+  group.add(lean);
+  const finish = studioMap();
+  const body = new T.Mesh(fuse(chassis), new T.MeshPhongMaterial({
+    vertexColors: true, shininess: 58, specular: "#6d5665", envMap: finish, reflectivity: .13, combine:T.MixOperation,
+  }));
+  const detail = new T.Mesh(fuse(details), new T.MeshPhongMaterial({vertexColors:true,shininess:27,specular:"#4d455e"}));
+  const glass = new T.Mesh(fuse(windows), new T.MeshPhongMaterial({
+    vertexColors:true,side:T.DoubleSide,shininess:94,specular:"#b9d1ef",envMap:finish,reflectivity:.29,combine:T.MixOperation,
+  }));
+  const livery = new T.Mesh(fuse(stripes), new T.MeshLambertMaterial({vertexColors:true, side:T.DoubleSide}));
+  lean.add(body,detail,glass,livery);
+  const plate = new T.Mesh(new T.PlaneGeometry(.34,.34),new T.MeshBasicMaterial({
+    transparent:true,depthWrite:false,
+    map:canvasTexture(64,64,g=>{
+      g.fillStyle="#201e36";g.beginPath();g.arc(32,32,28,0,Math.PI*2);g.fill();
+      g.fillStyle="#fff";g.font="900 42px Arial";g.textAlign="center";g.textBaseline="middle";
+      g.fillText(String(number),32,34);
+    }),
+  }));
+  plate.rotation.x = -Math.PI / 2;
+  plate.position.set(0,1.564,-.31);
+  lean.add(plate);
+  const tailMat = new T.MeshBasicMaterial({ color: "#e7273f" });
+  const lampElements = (front) => {
+    const bits=[];
+    for (const s of [-1,1]) {
+      if (front) {
+        bits.push([rb(.57,.125,.11,.04),"#fff",[s*.59,.806,2.146],[.30,s*.34,s*.14]],
+          [rb(.24,.065,.11,.025),"#a8eeff",[s*.42,.778,2.222],[.30,s*.34,s*.11]]);
+      } else {
+        for(const y of [.744,.802]) bits.push([rb(.45,.034,.064,.016),"#fff",[s*.64,y,-2.291],[0,s*.11,0]]);
+        bits.push([rb(.038,.095,.044,.014),"#fff",[s*.871,.773,-2.278],[0,s*.11,0]]);
+      }
+    }
+    return fuse(bits);
+  };
+  lean.add(new T.Mesh(lampElements(false),tailMat),
+    new T.Mesh(lampElements(true),new T.MeshBasicMaterial({vertexColors:true,color:"#d1f6ff"})));
+  const wheels = [];
+  const wheelMat=new T.MeshPhongMaterial({vertexColors:true,shininess:43,specular:"#5c506e"});
+  for (const [x,z] of [[1.05,1.34],[-1.05,1.34],[1.05,-1.31],[-1.05,-1.31]]) {
+    const pivot = new T.Group();
+    pivot.position.set(x,.521,z);
+    const wheel = new T.Mesh(wheelGeo(),wheelMat);
+    pivot.add(wheel);group.add(pivot);
+    wheels.push({pivot,mesh:wheel,front:z>0});
+  }
+  const flameMat = new T.MeshBasicMaterial({color:"#7fe9ff",transparent:true,opacity:.75,blending:T.AdditiveBlending,depthWrite:false});
+  const flames = [];
+  for(const x of [.64,-.64]){
+    const f = new T.Mesh(cone(.137,1.6,10),flameMat);
+    f.rotation.x=-Math.PI/2;f.position.set(x,.465,-3.04);f.visible=false;
+    lean.add(f);flames.push(f);
+  }
+  if(night){
+    const glow=new T.Mesh(new T.PlaneGeometry(5.5,11),new T.MeshBasicMaterial({
+      map:beamTexture(),transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,
+    }));
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.set(0,.07,7.4);glow.renderOrder=3;group.add(glow);
+  }
+  const shadow=new T.Mesh(new T.PlaneGeometry(3.9,6.6),new T.MeshBasicMaterial({
+    map:blobTexture(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+  }));
+  shadow.rotation.x=-Math.PI/2;shadow.renderOrder=2;
+  return {group,lean,body,wheels,tailMat,flames,flameMat,shadow};
 }
 
 // ---------- Декорации (все стоят на y = 0, размер — «как в жизни») ----------

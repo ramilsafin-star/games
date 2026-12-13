@@ -1,6 +1,7 @@
 // Мир игры: небо, поляна, большое дерево, свет и камера. Домик строится в house.js.
 import * as T from "../vendor/three/three.module.min.js?v=855b832a";
-import "./gfx.js?v=855b832a";
+import { grainTexture } from "./grain.js?v=cover1";
+import { brook, trailPlants, canopyLight } from "./glade.js?v=grove-4";
 
 const mats = new Map();
 const sharedAssets = new WeakSet();
@@ -62,7 +63,9 @@ function limb(points, radii, tone, rng, seg = 12, rings = 18) {
     frames = curve.computeFrenetFrames(rings),
     pos = [],
     col = [],
+    uv = [],
     idx = [],
+    repeats = Math.max(1, curve.getLength() / 8),
     base = new T.Color(tone),
     c = new T.Color();
   for (let i = 0; i <= rings; i++) {
@@ -82,22 +85,32 @@ function limb(points, radii, tone, rng, seg = 12, rings = 18) {
       const stripe = 0.82 + 0.26 * (0.5 + 0.5 * Math.sin(a * 9 + Math.sin(t * 13) * 1.4)) + (rng() - 0.5) * 0.08;
       c.copy(base).multiplyScalar(stripe);
       col.push(c.r, c.g, c.b);
+      uv.push(j / seg * 2, t * repeats);
       if (i < rings && j < seg) {
         const n = i * (seg + 1) + j;
-        idx.push(n, n + seg + 1, n + 1, n + 1, n + seg + 1, n + seg + 2);
+        idx.push(n, n + 1, n + seg + 1, n + 1, n + seg + 2, n + seg + 1);
       }
     }
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  // Duplicate vertices carry the UV seam, but their normals must agree.
+  const normals = g.attributes.normal, seam = new T.Vector3(), other = new T.Vector3();
+  for (let i = 0; i <= rings; i++) {
+    const first = i * (seg + 1), last = first + seg;
+    seam.fromBufferAttribute(normals, first).add(other.fromBufferAttribute(normals, last)).normalize();
+    normals.setXYZ(first, seam.x, seam.y, seam.z);
+    normals.setXYZ(last, seam.x, seam.y, seam.z);
+  }
   return g;
 }
 
 export const TREES = {
-  oak: { name: "Дуб", leaves: ["#2f9a3f", "#46b548", "#6fce52", "#94de60"], bark: "#8a5a33" },
+  oak: { name: "Дуб", leaves: ["#49723b", "#63853a", "#86a948", "#a9bf51"], bark: "#8a5a33" },
   apple: { name: "Яблоня", leaves: ["#3fb04a", "#5cc752", "#84d95c", "#2f9a3f"], bark: "#8f6238", fruit: "#ff3b3b" },
   sakura: { name: "Сакура", leaves: ["#ff9ec9", "#ffb7d8", "#ffd0e6", "#f27fb5"], bark: "#6d4a3c" },
   autumn: { name: "Осенний клён", leaves: ["#ff9a2e", "#ffb53f", "#f2672a", "#ffd058"], bark: "#7a4d2c" },
@@ -110,11 +123,11 @@ function groundTexture() {
   c.width = c.height = 512;
   const g = c.getContext("2d"),
     rng = seeded(41);
-  g.fillStyle = "#6fc94c";
+  g.fillStyle = "#739144";
   g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 520; i++) {
     g.globalAlpha = 0.08 + rng() * 0.2;
-    g.fillStyle = rng() > 0.5 ? "#4fae3c" : "#9be35f";
+    g.fillStyle = rng() > 0.5 ? "#536f3b" : "#a8b754";
     const x = rng() * 512,
       y = rng() * 512,
       r = 8 + rng() * 44;
@@ -126,7 +139,7 @@ function groundTexture() {
   }
   for (let i = 0; i < 3200; i++) {
     g.globalAlpha = 0.3 + rng() * 0.4;
-    g.fillStyle = rng() > 0.5 ? "#3f9c34" : "#b5ec70";
+    g.fillStyle = rng() > 0.5 ? "#52713c" : "#a5b958";
     g.fillRect(rng() * 512, rng() * 512, 1 + rng() * 2, 2 + rng() * 6);
   }
   const tex = new T.CanvasTexture(c);
@@ -143,11 +156,11 @@ export class World {
     this.canvas = canvas;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true });
     this.renderer.toneMapping = T.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1;
+    this.renderer.toneMappingExposure = 0.94;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.scene = new T.Scene();
-    this.scene.fog = new T.Fog("#cdeeff", 70, 190);
+    this.scene.fog = new T.Fog("#c1dbd6", 33, 150);
     this.camera = new T.PerspectiveCamera(38, 1, 0.3, 600);
     this.ray = new T.Raycaster();
     this.anims = [];
@@ -161,7 +174,9 @@ export class World {
     this.roomGlow = 0;
     this.warmth = 0;
     this.indoor = 0;
-    this.quality = Math.min(2, devicePixelRatio || 1);
+    this.mobile = matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && matchMedia("(max-width: 1370px)").matches);
+    this.quality = Math.min(this.mobile ? 1.4 : 2, devicePixelRatio || 1);
+    this.barkMap = keepAsset(grainTexture(true));
     this.frameTotal = this.frameCount = 0;
     this.view = { target: new T.Vector3(0, 7, 1), radius: 15, yaw: 0, lift: 0.1 };
     this.look = this.view.target.clone();
@@ -169,6 +184,10 @@ export class World {
     this.lightSetup();
     this.sky();
     this.meadow();
+    this.flow = brook(this.scene, seeded(112));
+    trailPlants(this.scene, seeded(42));
+    this.canopyLight = canopyLight(this.scene);
+    this.stillLight = matchMedia("(prefers-reduced-motion: reduce)");
     this.effects();
     this.tree = null;
     this.resize();
@@ -180,14 +199,14 @@ export class World {
     update(0);
   }
   lightSetup() {
-    this.hemi = new T.HemisphereLight("#d9f2ff", "#7fb45a", 1.5);
+    this.hemi = new T.HemisphereLight("#d5e9ef", "#a4a579", 1.08);
     this.hemiGround = this.hemi.groundColor.clone();
     this.scene.add(this.hemi);
-    this.sun = new T.DirectionalLight("#fff0d2", 2.9);
-    this.sun.position.set(-26, 44, 30);
+    this.sun = new T.DirectionalLight("#ffe4b2", 2.52);
+    this.sun.position.set(-21, 33, 19);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 30, bottom: -24, near: 5, far: 110 });
+    this.sun.shadow.mapSize.setScalar(this.mobile ? 1024 : 2048);
+    Object.assign(this.sun.shadow.camera, { left: -20, right: 20, top: 22, bottom: -20, near: 5, far: 110 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.sun.target.position.set(0, 6, 0);
@@ -203,7 +222,7 @@ export class World {
       colors = new Float32Array(pos.count * 3),
       top = new T.Color("#4fb2f2"),
       low = new T.Color("#e2f6ff"),
-      grass = new T.Color("#6fc94c"),
+      grass = new T.Color("#859258"),
       c = new T.Color();
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i) / 50;
@@ -241,9 +260,9 @@ export class World {
     this.scene.add(new T.Mesh(new T.SphereGeometry(400, 32, 20), this.skyMat));
     // Пушистые облака плывут по небу
     const rng = seeded(7),
-      puff = new T.IcosahedronGeometry(1, 2),
+      puff = new T.IcosahedronGeometry(1, 1),
       count = 90;
-    this.clouds = new T.InstancedMesh(puff, new T.MeshStandardMaterial({ color: "#ffffff", roughness: 1, flatShading: true, fog: false }), count);
+    this.clouds = new T.InstancedMesh(puff, new T.MeshStandardMaterial({ color: "#ffffff", roughness: 1, fog: false }), count);
     this.cloudSeeds = [];
     const dummy = new T.Object3D();
     for (let i = 0; i < count; i++) {
@@ -286,20 +305,26 @@ export class World {
       dummy.scale.set(34 + rng() * 34, 12 + rng() * 15, 26 + rng() * 14);
       dummy.updateMatrix();
       hills.setMatrixAt(i, dummy.matrix);
-      hills.setColorAt(i, color.set(["#7fd255", "#62c04c", "#94dc60"][i % 3]));
+      hills.setColorAt(i, color.set(["#759b73", "#648963", "#9ab081"][i % 3]));
     }
     this.scene.add(hills);
-    const forest = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), 90);
-    for (let i = 0; i < 90; i++) {
-      const a = -Math.PI * 0.96 + rng() * Math.PI * 0.92,
-        r = 62 + rng() * 30,
-        s = 3 + rng() * 4;
-      dummy.position.set(Math.cos(a) * r, s * 0.7, Math.sin(a) * r);
-      dummy.scale.set(s, s * (1.1 + rng() * 0.5), s);
-      dummy.updateMatrix();
-      forest.setMatrixAt(i, dummy.matrix);
-      forest.setColorAt(i, color.set(["#2f9a3f", "#46b548", "#3aa843", "#5fc24d"][i % 4]));
+    const forest = new T.InstancedMesh(new T.ConeGeometry(1, 1, 7), new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), 264);
+    const forestPalette = ["#446f5c", "#527f65", "#668756", "#698f72"];
+    for (let i = 0; i < forest.count / 3; i++) {
+      const a = -Math.PI + rng() * Math.PI,
+        r = 26 + rng() * 61,
+        h = 4 + rng() * 12,
+        x = Math.cos(a) * r, z = Math.sin(a) * r - 10;
+      for (let j = 0; j < 3; j++) {
+        dummy.position.set(x, h * (.31 + j * .24), z);
+        dummy.scale.set(h * (.25 - j * .044), h * .53, h * (.25 - j * .044));
+        dummy.rotation.set(0, i, 0);
+        dummy.updateMatrix();
+        forest.setMatrixAt(i * 3 + j, dummy.matrix);
+        forest.setColorAt(i * 3 + j, color.set(forestPalette[i % 4]).multiplyScalar(.82 + j * .12));
+      }
     }
+    dummy.rotation.set(0, 0, 0);
     this.scene.add(forest);
     // Цветы и травинки на поляне вокруг дерева
     const stems = new T.InstancedMesh(new T.CylinderGeometry(0.018, 0.028, 1, 5), mat("#3f9c34"), 240),
@@ -331,11 +356,11 @@ export class World {
       dummy.rotation.set((rng() - 0.5) * 0.3, rng() * 6, (rng() - 0.5) * 0.3);
       dummy.updateMatrix();
       tufts.setMatrixAt(i, dummy.matrix);
-      tufts.setColorAt(i, color.set(["#4fae3c", "#62c04c", "#7fd255", "#3f9c34"][i % 4]));
+      tufts.setColorAt(i, color.set(["#577843", "#799747", "#9ca848", "#496735"][i % 4]));
     }
     dummy.rotation.set(0, 0, 0);
     this.scene.add(stems, heads, tufts);
-    tufts.castShadow = true;
+    tufts.receiveShadow = true;
     // Кусты, камни и грибы
     const bushes = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), 60);
     for (let i = 0; i < 60; i++) {
@@ -348,7 +373,7 @@ export class World {
       dummy.scale.setScalar(s);
       dummy.updateMatrix();
       bushes.setMatrixAt(i, dummy.matrix);
-      bushes.setColorAt(i, color.set(["#3aa843", "#52bb49", "#2f9a3f"][i % 3]));
+      bushes.setColorAt(i, color.set(["#4f793d", "#73904a", "#376043"][i % 3]));
     }
     bushes.castShadow = true;
     this.scene.add(bushes);
@@ -467,14 +492,14 @@ export class World {
     const info = TREES[kind],
       rng = seeded(kind.length * 31 + 7),
       root = new T.Group(),
-      bark = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }),
+      bark = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, map: this.barkMap, bumpMap: this.barkMap, bumpScale: 0.095 }),
       add = (geo) => {
         const m = new T.Mesh(geo, bark);
         m.castShadow = m.receiveShadow = true;
         root.add(m);
       },
       z = TRUNK_Z;
-    add(limb([[0, -0.2, z], [0.08, 2.2, z], [-0.1, 5, z + 0.05], [0.14, 8, z - 0.1], [0, 11, z - 0.2], [0.1, 13.6, z - 0.4]], [2.15, 1.5, 1.28, 1.15, 0.92, 0.5], info.bark, rng, 16, 26));
+    add(limb([[0, -0.2, z], [0.08, 2.2, z], [-0.1, 5, z + 0.05], [0.14, 8, z - 0.1], [0, 11, z - 0.2], [0.1, 13.6, z - 0.4]], [2.15, 1.5, 1.28, 1.15, 0.92, 0.5], info.bark, rng, 36, 34));
     // Корни расходятся по земле
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + 0.2,
@@ -498,9 +523,9 @@ export class World {
       [-8, 12, z + 1.5, 3.3], [3, 15.8, z - 2.6, 3.8], [-3.4, 15.9, z - 2.4, 3.8], [1.4, 15.4, z + 3, 3.4],
       [-1.8, 14.2, z + 3.6, 2.8], [0, 13, z - 4.2, 3.8],
     ];
-    const count = 460,
+    const count = 360,
       leafGeo = new T.IcosahedronGeometry(1, 1),
-      leaves = new T.InstancedMesh(leafGeo, new T.MeshStandardMaterial({ roughness: 0.82, flatShading: true }), count),
+      leaves = new T.InstancedMesh(leafGeo, new T.MeshStandardMaterial({ roughness: 0.82, flatShading: false }), count),
       dummy = new T.Object3D(),
       color = new T.Color();
     this.canopyCenters = clusters;
@@ -510,11 +535,11 @@ export class World {
         v = rng() * 2 - 1,
         h = Math.sqrt(1 - v * v),
         d = r * (0.72 + rng() * 0.34),
-        s = 0.72 + rng() * 0.95;
+        s = 0.66 + rng() * 0.8;
       dummy.position.set(cx + Math.cos(a) * h * d, cy + v * d * 0.72, cz + Math.sin(a) * h * d);
       // Над домиком крона приподнята аркой, чтобы листья не закрывали крышу
       if (Math.abs(dummy.position.x) < 5.8 && dummy.position.z > -1.4) dummy.position.y = Math.max(dummy.position.y, 14.1 + s * 0.6);
-      dummy.scale.setScalar(s);
+      dummy.scale.set(s * 1.13, s * .76, s);
       dummy.rotation.set(rng() * 6, rng() * 6, rng() * 6);
       dummy.updateMatrix();
       leaves.setMatrixAt(i, dummy.matrix);
@@ -528,6 +553,30 @@ export class World {
     leaves.receiveShadow = true;
     const crown = new T.Group();
     crown.add(leaves);
+    // Individual folded leaves break up the silhouette. No extra shadow pass for these.
+    const blade = new T.BufferGeometry();
+    blade.setAttribute("position", new T.Float32BufferAttribute([
+      0,-.5,0, -.26,-.21,0, -.27,.09,0, -.14,.33,0, 0,.51,0,
+      .26,-.21,0, .27,.09,0, .14,.33,0, 0,.02,.08,
+    ], 3));
+    blade.setIndex([0,8,1,1,8,2,2,8,3,3,8,4,4,8,7,7,8,6,6,8,5,5,8,0]);
+    blade.computeVertexNormals();
+    const sprites = new T.InstancedMesh(blade, new T.MeshStandardMaterial({ roughness: .8, side: T.DoubleSide }), count * (this.mobile ? 4 : 7));
+    const transform = new T.Matrix4(), center = new T.Vector3(), shell = new T.Vector3();
+    for (let i = 0; i < sprites.count; i++) {
+      leaves.getMatrixAt(i % count, transform);
+      center.setFromMatrixPosition(transform);
+      const scale = transform.getMaxScaleOnAxis();
+      shell.set(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1).normalize();
+      dummy.position.copy(center).addScaledVector(shell, scale * .96);
+      dummy.rotation.set(rng() * 6.28, rng() * 6.28, rng() * 6.28);
+      dummy.scale.setScalar(.32 + rng() * .52);
+      dummy.updateMatrix();
+      sprites.setMatrixAt(i, dummy.matrix);
+      sprites.setColorAt(i, color.set(info.leaves[i % 4]).multiplyScalar(.9 + rng() * .28));
+    }
+    sprites.raycast = () => {}; // Ornament only; the solid canopy handles tree taps.
+    crown.add(sprites);
     // Плоды или волшебные огоньки
     if (info.fruit) {
       const fruit = new T.InstancedMesh(new T.SphereGeometry(0.2, 10, 8), new T.MeshStandardMaterial({ color: info.fruit, roughness: 0.3, emissive: kind === "magic" ? "#ffe36b" : "#000000", emissiveIntensity: kind === "magic" ? 1.6 : 0 }), 46);
@@ -696,15 +745,20 @@ export class World {
     this.night += (this.nightTarget - this.night) * (1 - Math.exp(-dt * 1.3));
     const n = this.night;
     this.skyMat.uniforms.night.value = n;
+    this.flow.motion.value = this.stillLight.matches ? 0 : t;
+    this.flow.daylight.value = 1 - n;
     // В комнате трава не должна отражаться в белых вещах зелёным
     this.indoor += ((this.cosyMin > 0 ? 1 : 0) - this.indoor) * (1 - Math.exp(-dt * 3));
-    this.hemi.intensity = 1.5 - 0.92 * n + 0.5 * this.indoor;
+    this.canopyLight.strength.value = .18 * (1 - n) ** 2 * (1 - this.indoor) ** 2;
+    this.canopyLight.group.visible = this.canopyLight.strength.value > .005;
+    this.canopyLight.time.value = this.stillLight.matches ? 0 : t;
+    this.hemi.intensity = 1.08 - 0.53 * n + 0.78 * this.indoor;
     this.hemi.groundColor.copy(this.hemiGround).lerp(indoorGround, this.indoor);
-    this.hemi.color.set("#d9f2ff").lerp(new T.Color("#6f7fd6"), n);
-    this.sun.intensity = 2.9 - 2.35 * n;
-    this.sun.color.set("#fff0d2").lerp(new T.Color("#ff9d6b"), n);
+    this.hemi.color.set("#d5e9ef").lerp(new T.Color("#6f7fd6"), n);
+    this.sun.intensity = 2.52 - 1.97 * n;
+    this.sun.color.set("#ffe4b2").lerp(new T.Color("#ff9d6b"), n);
     this.scene.environmentIntensity = (0.55 - 0.3 * n) * (1 - 0.72 * this.indoor);
-    this.scene.fog.color.set("#cdeeff").lerp(new T.Color("#5a4a86"), n);
+    this.scene.fog.color.set("#c1dbd6").lerp(new T.Color("#5a4a86"), n);
     this.warmth += (this.roomGlow - this.warmth) * (1 - Math.exp(-dt * 6));
     this.cosy.intensity = Math.max(62 * n, this.cosyMin) + this.warmth;
     this.fireflies.material.opacity = n;

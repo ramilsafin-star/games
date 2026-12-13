@@ -31,7 +31,11 @@ varying vec3 vN; varying vec3 vObj; varying float vS; varying vec3 vWorld;
 float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main(){
   // Ячейки на сфере дают густые волоски без шва и стяжки на полюсах
-  vec3 q = normalize(vObj) * uCell;
+  vec3 body = normalize(vObj);
+  // Longitudinal combing leaves softer, hairlike contours at the tips.
+  vec3 q = body * uCell;
+  q.y *= 0.73;
+  q.x += 1.08 * sin(body.y * 7.0 + body.z * 3.0);
   vec3 i = floor(q);
   vec3 f = fract(q) - 0.5;
   float rnd = h3(i);
@@ -40,7 +44,7 @@ void main(){
 
   vec3 col = mix(uRoot, uMid, smoothstep(0.0, 0.42, vS));
   col = mix(col, uTip, smoothstep(0.55, 1.0, vS) * (0.3 + rnd * 0.7));
-  float belly = smoothstep(0.05, -0.55, vObj.y) * smoothstep(-0.25, 0.45, vObj.z);
+  float belly = (1.0 - smoothstep(-0.55, 0.05, vObj.y)) * smoothstep(-0.25, 0.45, vObj.z);
   col = mix(col, uBelly, belly * 0.5);
 
   vec3 N = normalize(vN);
@@ -129,7 +133,7 @@ function eyeTexture(iris) {
   g.fillRect(0, 0, 512, 256);
   const cx = 128;
   const cy = 128;
-  const R = 58;
+  const R = 68;
   const grad = g.createRadialGradient(cx, cy, R * 0.25, cx, cy, R);
   const base = new T.Color(iris);
   const dark = '#' + base.clone().multiplyScalar(0.34).getHexString();
@@ -150,9 +154,9 @@ function eyeTexture(iris) {
     g.lineTo(cx + Math.cos(a) * R * 0.92, cy + Math.sin(a) * R * 0.92);
     g.stroke();
   }
-  g.fillStyle = '#0b0420';
+  g.fillStyle = '#100a21';
   g.beginPath();
-  g.arc(cx, cy, R * 0.46, 0, Math.PI * 2);
+  g.arc(cx, cy, R * 0.63, 0, Math.PI * 2);
   g.fill();
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
@@ -169,7 +173,7 @@ function onFace(x, y, lift = 1.0) {
 
 function buildMouths(H, cache) {
   if (cache.mouths) return cache.mouths;
-  const dark = new T.MeshStandardMaterial({ color: '#3a0a24', roughness: 0.6 });
+  const dark = new T.MeshStandardMaterial({ color: '#2a082c', roughness: 0.86 });
   const line = new T.MeshStandardMaterial({ color: H.line, roughness: 0.6 });
   const tooth = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 });
   const tongue = new T.MeshStandardMaterial({ color: '#ff5e8a', roughness: 0.45 });
@@ -193,6 +197,11 @@ function buildMouths(H, cache) {
       { geo: new T.SphereGeometry(1, 20, 14), mat: dark, at: onFace(0.05, my - 0.02, R - 0.02), scale: [0.25, 0.3, 0.1] },
       { geo: new T.SphereGeometry(1, 16, 12), mat: tongue, at: onFace(0.05, my - 0.15, R + 0.01), scale: [0.15, 0.1, 0.06] }
     ],
+    flight: [
+      { geo: new T.SphereGeometry(1, 20, 14), mat: dark, at: onFace(0.13, my + 0.02, R + 0.01), scale: [0.26, 0.29, 0.112] },
+      { geo: new T.SphereGeometry(1, 16, 10), mat: tooth, at: new T.Vector3(0.135, my + 0.176, 1.01), scale: [0.131, 0.043, 0.025] },
+      { geo: new T.SphereGeometry(1, 16, 12), mat: tongue, at: new T.Vector3(0.155, my - 0.136, 0.999), scale: [0.145, 0.08, 0.04] }
+    ],
     happy: [
       { geo: new T.ExtrudeGeometry(happy, { depth: 0.04, bevelEnabled: false, curveSegments: 14 }), mat: dark, at: new T.Vector3(0, my + 0.04, onFace(0.04, my, R).z - 0.03) },
       { geo: new T.BoxGeometry(0.42, 0.075, 0.03), mat: tooth, at: new T.Vector3(0.04, my + 0.03, onFace(0.04, my, R).z + 0.03) },
@@ -215,26 +224,29 @@ function buildDecor(type, H) {
     return m;
   };
   if (type === 'rocky') {
-    const horn = new T.MeshStandardMaterial({ color: '#ffe3a6', roughness: 0.42, metalness: 0.05 });
-    for (const s of [-1, 1]) {
-      add(tube([[s * 0.42, 0.7, 0.05], [s * 0.72, 1.14, 0.05], [s * 1.02, 1.42, 0.02]], (t) => 0.22 * (1 - t) + 0.015, 14, 10), horn);
+    const furLock = new T.MeshStandardMaterial({ color: H.fur[1], emissive: H.fur[0], emissiveIntensity: 0.2, roughness: 0.82, vertexColors: true });
+    for (let i = 0; i < 5; i++) {
+      const o = 0.105 * i;
+      const swept = tube([[0.14 + o, 0.77, 0.12], [-0.08 + o, 1.11 + o * 0.32, 0.18],
+        [-0.55 + o, 1.30 + o * 0.48, 0.14], [-0.72 + o, 1.21 + o * 0.48, 0.06]],
+        (t) => 0.195 * Math.pow(1.0 - t, 0.61) + 0.007, 15, 8);
+      const uv = swept.attributes.uv;
+      const gradient = new Float32Array(uv.count * 3);
+      for (let j = 0; j < uv.count; j++) {
+        const along = uv.getX(j);
+        const strand = 0.74 + 0.19 * Math.cos(uv.getY(j) * Math.PI * 8 + i * 0.62);
+        gradient.set([strand + along * 0.14, strand * 0.78 + along * 0.20, strand + along * 0.21], j * 3);
+      }
+      swept.setAttribute('color', new T.BufferAttribute(gradient, 3));
+      const crest = add(swept, furLock);
+      crest.name = 'rocky-crest';
     }
   } else if (type === 'zip') {
-    const crest = new T.MeshStandardMaterial({ color: '#ff9d1c', roughness: 0.42, emissive: '#ff7a00', emissiveIntensity: 0.25 });
-    const bolt = new T.Shape();
-    bolt.moveTo(-0.15, 0);
-    bolt.lineTo(0.02, 0.5);
-    bolt.lineTo(-0.12, 0.46);
-    bolt.lineTo(0.08, 0.98);
-    bolt.lineTo(0.14, 0.42);
-    bolt.lineTo(0.28, 0.48);
-    bolt.lineTo(0.16, 0);
-    bolt.closePath();
-    const g = new T.ExtrudeGeometry(bolt, { depth: 0.16, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 2 });
-    g.translate(0, 0, -0.08);
-    add(g, crest, -0.44, 0.66, 0, 0, 0, 0.42, 0.78);
-    add(g, crest, 0, 0.78, 0, 0, 0, 0.02, 1);
-    add(g, crest, 0.42, 0.64, 0, 0, 0, -0.42, 0.74);
+    const crest = new T.MeshStandardMaterial({ color: '#ffa435', roughness: 0.7, emissive: '#ffac50', emissiveIntensity: 0.22 });
+    for (let i = 0; i < 3; i++) {
+      let x = i * 0.21;
+      add(tube([[x, 0.70, 0.12], [x - 0.12, 1.06, 0.15], [x - 0.35, 1.23 - 0.045*i, 0.06]], (k) => 0.18 * Math.pow(1.0-k,0.62)+0.01, 12, 8), crest);
+    }
   } else if (type === 'trio') {
     const ear = new T.MeshStandardMaterial({ color: H.fur[1], roughness: 0.65 });
     const inner = new T.MeshStandardMaterial({ color: '#ffb3dd', roughness: 0.65 });
@@ -289,6 +301,15 @@ function buildDecor(type, H) {
     const iceMat = new T.MeshStandardMaterial({ color: '#c8f6ff', roughness: 0.08, metalness: 0.15, emissive: '#7fe6ff', emissiveIntensity: 0.32 });
     const cone = new T.ConeGeometry(0.2, 0.92, 6);
     [[-0.58, 0.84, 0.42, 0.74], [0, 1.08, 0, 1], [0.58, 0.84, -0.42, 0.74], [-0.28, 0.98, 0.2, 0.55], [0.28, 0.98, -0.2, 0.55]].forEach(([x, y, tilt, s]) => add(cone, iceMat, x, y, 0, 0, 0, tilt, s));
+  }
+  if (type === 'rocky' || type === 'zip') {
+    const paws = new T.MeshStandardMaterial({ color: H.fur[1], roughness: 0.8 });
+    const blush = new T.MeshStandardMaterial({ color: type === 'zip' ? '#fa806c' : '#f477be', roughness: 0.65 });
+    const paw = new T.SphereGeometry(1, 14, 11);
+    for (const side of [-1, 1]) {
+      add(paw, paws, side * 0.89, -0.092, 0.40, 0.05, 0.15, side * 0.32, 0.282, 0.255, 0.29).name = 'cover-paw';
+      add(paw, blush, 0.14 + side * 0.48, -0.19, 0.84, 0, side * 0.48 + 0.22, 0, 0.135, 0.082, 0.038);
+    }
   }
   return out;
 }
@@ -353,7 +374,11 @@ export class Puffs {
         if (!groups.has(m.material)) groups.set(m.material, []);
         groups.get(m.material).push(m);
       }
-      for (const [mat, meshes] of groups) P.decor.push(new T.Mesh(bakeMeshes(meshes), mat));
+      for (const [mat, meshes] of groups) {
+        const model = new T.Mesh(bakeMeshes(meshes), mat);
+        model.name = meshes[0].name;
+        P.decor.push(model);
+      }
     }
     return P.decor.map((m) => m.clone());
   }
@@ -386,15 +411,18 @@ export class Puffs {
     face.rotation.y = 0.26;
     root.add(face);
     const eyes = [];
+    const coverFace = type === 'rocky' || type === 'zip';
+    const eyeSize = coverFace ? 1.14 : 1;
     const glints = new T.Mesh(P.glintGeo || (P.glintGeo = bakeMeshes([-1, 1].map((s) => {
       const g = new T.Mesh(SHARED.glint);
-      g.position.set(s * 0.34 + 0.04 - 0.09, 0.27, 1.0);
+      g.position.set(s * 0.355 + 0.04 - 0.09, 0.29, 0.76 + 0.265 * eyeSize);
       return g;
     }))), this.glint);
     face.add(glints);
     for (const s of [-1, 1]) {
       const at = new T.Group();
-      at.position.set(s * 0.34 + 0.04, 0.16, 0.76);
+      at.position.set(s * 0.355 + 0.04, 0.17, 0.76);
+      at.scale.set(eyeSize, eyeSize * (coverFace ? 1.055 : 1), eyeSize);
       face.add(at);
       const ball = new T.Mesh(SHARED.eye, P.eye);
       at.add(ball);
@@ -419,7 +447,7 @@ export class Puffs {
       face.add(g);
       mouths[name] = g;
     }
-    root.userData = { type, eyes, glints, mouths, shells: this.shells, bend: new T.Vector3(), face, bit: root.getObjectByName('bit') };
+    root.userData = { type, eyes, glints, mouths, shells: this.shells, bend: new T.Vector3(), face, crest: root.getObjectByName('rocky-crest'), paws: root.getObjectByName('cover-paw'), bit: root.getObjectByName('bit') };
     return root;
   }
 
@@ -467,11 +495,21 @@ export class Puffs {
     d.bend.set(-(o.vx || 0) * 0.016, -0.05 + (o.vy || 0) * 0.016, 0);
 
     const mood = o.mood || 'angry';
+    const speed = o.motion ? Math.min(1, Math.hypot(o.vx || 0, o.vy || 0) / 29) : 0;
+    const gust = speed * Math.sin(this.time * 17 + x * 0.009);
+    if (d.crest) {
+      d.crest.rotation.z = speed * 0.11 + gust * 0.041;
+      d.crest.scale.set(1 + speed * 0.075, 1 - speed * 0.055, 1);
+    }
+    if (d.paws) {
+      d.paws.rotation.z = -speed * 0.12 + gust * 0.075;
+      d.paws.position.y = speed * 0.19;
+    }
     const lookX = T.MathUtils.clamp(o.lookX ?? 0.7, -1, 1);
     const lookY = T.MathUtils.clamp(o.lookY ?? 0, -1, 1);
     for (const e of d.eyes) {
       e.ball.rotation.set(lookY * 0.42, lookX * 0.48 - 0.1, 0);
-      const wide = mood === 'scream' || mood === 'scared';
+      const wide = mood === 'scream' || mood === 'scared' || mood === 'flight';
       const closed = o.blink || mood === 'hurt';
       // Веко поднято назад; когда моргает, опускается на глаз
       e.lid.rotation.set(closed ? 0.82 : mood === 'angry' ? -0.32 : wide ? -1.2 : -0.9, 0, mood === 'angry' ? e.side * 0.34 : 0);
@@ -504,7 +542,7 @@ function bakeMeshes(meshes) {
   return merge(meshes.map((m) => {
     m.updateMatrix();
     const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+    for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(n)) g.deleteAttribute(n);
     g.applyMatrix4(m.matrix);
     return g;
   }));

@@ -1,8 +1,9 @@
 // Ход игры: шаги стройки, касания, подсказки, сохранение. Читать ребёнку ничего не нужно.
 import * as T from "../vendor/three/three.module.min.js?v=855b832a";
-import { World, TREES } from "./world.js?v=855b832a";
-import { TreeHouse, DECK_Y } from "./house.js?v=855b832a";
-import { Room, CATS, ITEMS, WALLPAPERS, FLOORS, swatchOf } from "./room.js?v=855b832a";
+import { makeCrew } from "./build-crew.js?v=cover2";
+import { World, TREES } from "./world.js?v=grove-4";
+import { TreeHouse, DECK_Y } from "./house.js?v=cover1";
+import { Room, CATS, ITEMS, WALLPAPERS, FLOORS, swatchOf } from "./room.js?v=cover1";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game");
@@ -57,7 +58,8 @@ const VOICE = {
 const world = new World(canvas);
 const house = new TreeHouse(world);
 const room = new Room(world, house);
-window.Domik = { world, house, room };
+const crew = makeCrew(world.scene);
+window.Domik = { world, house, room, crew };
 
 const save = { sound: true, house: null };
 try {
@@ -361,7 +363,7 @@ const STAGE = {
   done(how) {
     const restored = how === true;
     $("btn-photo").hidden = false;
-    world.focus([-0.5, 6.1, 3], 10.6, -0.1, 0.06);
+    world.focus([0.7, 6.9, 2.8], 8.8, 0.39, 0.075);
     house.rabbit.visible = true;
     house.setLights(true);
     remember();
@@ -592,6 +594,7 @@ function flyNextPlank() {
   Sound.whoosh();
   house.flyPlank(m, () => {
     Sound.land();
+    crew.cheer(world.time);
     world.burst(m.userData.home, ["#e8c79a", "#ffffff"], 10, 2.6);
     house.jump("squirrel", 0.7);
   });
@@ -995,6 +998,7 @@ function frame(now) {
   world.adapt(elapsed);
   house.frame(dt, world.time, world.night);
   room.frame(dt, world.time, world.night);
+  crew.update(state.stage,world.time,DECK_Y);
   world.frame(dt);
   updateHint(dt);
   Music.tick();

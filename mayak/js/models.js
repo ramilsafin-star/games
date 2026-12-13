@@ -332,26 +332,58 @@ export function lighthouseGeometry(paint = {}) {
     v.z *= k;
   };
   // скала
-  kit.add(GEO.ico, "#232d45", { p: [0, 0.05, 0.1], s: [1.75, 0.85, 1.5], top: "#7b8aa8", warp });
+  kit.add(GEO.blob, "#192638", { p: [0, 0.05, 0.1], s: [1.75, 0.85, 1.5], top: "#6f7a88", warp });
   kit.add(GEO.ico, "#232d45", { p: [-1.35, 0, 0.5], r: [0, 1, 0], s: [0.95, 0.5, 0.85], top: "#6d7b99", warp });
   kit.add(GEO.ico, "#232d45", { p: [1.3, 0, -0.15], r: [0, 2, 0], s: [0.85, 0.48, 0.9], top: "#6d7b99", warp });
   kit.add(GEO.ico, "#232d45", { p: [0.4, 0, -1.1], r: [0, 4, 0], s: [0.8, 0.36, 0.6], top: "#6d7b99", warp });
-  // башня в красно-белую полоску
-  const base = 0.72;
-  const rings = 5;
-  const tall = 3.3;
-  for (let i = 0; i < rings; i++) {
-    const r0 = 0.62 - (0.2 * i) / rings;
-    const r1 = 0.62 - (0.2 * (i + 1)) / rings;
-    const slice = new T.CylinderGeometry(r1, r0, tall / rings, 12);
-    kit.add(slice, i % 2 ? stripe : "#f6f3ea", { p: [0, base + (i + 0.5) * (tall / rings), 0] });
-    slice.dispose();
+  // Высокая каменная башня; фирменная краска остаётся тонким поясом и красит крышу.
+  const base = 0.72, tall = 3.3, rows = 24, blocks = 42;
+  const stone = new T.Color("#d4d7ce"), darkStone = new T.Color("#777e95");
+  const radius = (y) => 0.66 - ((y-base)/tall) * 0.25;
+  const ringPt = (ang,y,inset,c) => [(radius(y)-inset)*Math.sin(ang), y, (radius(y)-inset)*Math.cos(ang), c];
+  for(let row=0; row<rows; row++){
+    const y0=base+(tall/rows)*row, y1=base+(tall/rows)*(row+1);
+    for(let i=0;i<blocks;i++){
+      const lo=(i+(row%2)*.5)*TAU/blocks,hi=lo+TAU/blocks, seam=.0085;
+      const tint=stone.clone().lerp(darkStone,.06+random()*.12+(row===0?.12:0));
+      if(row===4||row===13)tint.lerp(new T.Color(stripe),.66);
+      const c="#"+tint.getHexString();
+      const p1=ringPt(lo+seam,y0+.008,0,c),p2=ringPt(hi-seam,y0+.008,0,c);
+      const p3=ringPt(hi-seam,y1-.008,0,c),p4=ringPt(lo+seam,y1-.008,0,c);
+      kit.tris([p1,p2,p3,p1,p3,p4],c);
+    }
   }
-  kit.add(GEO.cyl, "#39435a", { p: [0, base + 0.05, 0], s: [1.42, 0.14, 1.42] });
-  // дверь и окошки
-  kit.add(GEO.box, "#5b3a22", { p: [0, base + 0.36, 0.6], s: [0.26, 0.5, 0.06] });
-  kit.add(GEO.box, "#ffd27a", { p: [0, base + 1.5, 0.535], s: [0.14, 0.22, 0.05], glow: 2.2 });
-  kit.add(GEO.box, "#ffd27a", { p: [0.2, base + 2.5, 0.42], r: [0, 0.5, 0], s: [0.12, 0.2, 0.05], glow: 2.2 });
+  const pier = new T.CylinderGeometry(.405,.65,tall,42);
+  kit.add(pier,"#a4a8ae",{p:[0,base+tall/2,0],s:[.975,1,.975]});pier.dispose();
+  for(let j=0;j<3;j++)
+    kit.add(GEO.cyl,["#3f4753","#737a87","#a1a7aa"][j],{p:[0,base+j*.07,0],s:[1.49-j*.07,.075,1.49-j*.07]});
+  // Проём с каменным обрамлением, тёплым остеклением и лестницей по склону.
+  function arch(x,y,z,w,h,ang){
+    const sides=16, r=w*.5, shoulder=y+h-r;
+    const ringPt = (u,dr) => [x+Math.sin(u)*(r+dr)*Math.cos(ang),shoulder+Math.cos(u)*(r+dr),z-Math.sin(u)*(r+dr)*Math.sin(ang)];
+    for(let i=0;i<sides;i++){
+      const a=i*Math.PI/sides - Math.PI*.5,b=(i+1)*Math.PI/sides - Math.PI*.5;
+      const p1=ringPt(a,0),p2=ringPt(b,0),p3=ringPt(b,.028),p4=ringPt(a,.028);
+      kit.tris([p1,p2,p3,p1,p3,p4],"#7f7061");
+    }
+    const l=shoulder-y;
+    for(const side of [-1,1])kit.add(GEO.box,"#7f7061",{p:[x+side*w*.5*Math.cos(ang),y+l*.5,z-side*w*.5*Math.sin(ang)],r:[0,ang,0],s:[.028,l,.033]});
+    kit.add(GEO.box,"#ffbf57",{p:[x,y+h*.42,z-.007],r:[0,ang,0],s:[w*.82,h*.83,.018],glow:1.75});
+    kit.add(GEO.box,"#604654",{p:[x,y+h*.4,z+.006],r:[0,ang,0],s:[.016,h*.72,.025]});
+  }
+  arch(0,.82,.657,.33,.62,0);
+  arch(-.15,base+1.11,.537,.19,.39,-.28);
+  arch(.16,base+2.09,.476,.16,.34,.30);
+  arch(-.079,base+2.67,.445,.138,.30,-.20);
+  for(let i=0;i<9;i++){
+    const h=.70-i*.07,z=.69+i*.112;
+    kit.add(GEO.box,"#626a78",{p:[0,h-.065,z],s:[.45+i*.016,.16,.126],top:i%2?"#b6ad98":"#a8a397"});
+  }
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const h=.69-i*.14,z=.74+i*.22;
+    kit.add(GEO.cyl6,"#60493b",{p:[side*.32,h+.16,z],s:[.058,.29,.058]});
+    if(i>0)kit.add(GEO.box,"#84634d",{p:[side*.32,h+.35,z-.13],r:[.51,0,0],s:[.044,.045,.30]});
+  }
   // балкон с перилами
   const top = base + tall;
   kit.add(GEO.cyl, "#39435a", { p: [0, top + 0.05, 0], s: [1.34, 0.12, 1.34] });
@@ -361,12 +393,34 @@ export function lighthouseGeometry(paint = {}) {
     kit.add(GEO.cyl6, "#d7dde8", { p: [Math.cos(a) * 0.64, top + 0.2, Math.sin(a) * 0.64], s: [0.03, 0.24, 0.03] });
   }
   // фонарная комната: стекло светится
-  kit.add(GEO.cyl, "#fff0b8", { p: [0, top + 0.42, 0], s: [0.72, 0.6, 0.72], glow: 3.4 });
+  kit.add(GEO.cyl, "#ffe09a", { p: [0, top + 0.42, 0], s: [0.72, 0.6, 0.72], glow: 2.45 });
+  // The lens housing has bronze diamond mullions rather than a flat luminous cap.
+  for(const [y,r] of [[.147,.391],[.48,.387],[.721,.379]]){
+    const band=new T.TorusGeometry(r,.018,6,36);
+    kit.add(band,"#aa7947",{p:[0,top+y,0],r:[Math.PI/2,0,0],top:"#f8bf7b"});
+    band.dispose();
+  }
+  for(let i=0;i<8;i++){
+    const a=TAU*i/8,b=a+TAU/8,mid=(a+b)*.5;
+    for(const dir of [-1,1]){
+      const u=dir>0?a:b, v=dir>0?b:a;
+      const path=new T.CatmullRomCurve3([
+        new T.Vector3(Math.cos(u)*.359,top+.226,Math.sin(u)*.359),
+        new T.Vector3(Math.cos(mid)*.361,top+.426,Math.sin(mid)*.361),
+        new T.Vector3(Math.cos(v)*.360,top+.629,Math.sin(v)*.360)
+      ]);
+      const brace=new T.TubeGeometry(path,6,.0105,5,false);
+      kit.add(brace,"#93613b",{top:"#d9a276"});brace.dispose();
+    }
+  }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU;
     kit.add(GEO.box, "#39435a", { p: [Math.cos(a) * 0.36, top + 0.42, Math.sin(a) * 0.36], r: [0, -a, 0], s: [0.04, 0.62, 0.05] });
   }
-  kit.add(GEO.cone, roof, { p: [0, top + 0.98, 0], s: [1.0, 0.52, 1.0] });
+  const cupola = new T.SphereGeometry(.52,20,10,0,TAU,0,Math.PI*.56);
+  kit.add(cupola,roof,{p:[0,top+.73,0],s:[1,.93,1],top:"#f16c55"});cupola.dispose();
+  kit.add(GEO.ring,"#aa7253",{p:[0,top+.745,0],r:[Math.PI/2,0,0],s:1.01});
+  kit.add(GEO.cyl6,"#563d3e",{p:[0,top+1.29,0],s:[.031,.22,.031]});
   kit.add(GEO.ball, "#f4c531", { p: [0, top + 1.28, 0], s: 0.13 });
   // домик смотрителя
   kit.add(GEO.box, "#f1ead9", { p: [1.25, 0.78, 0.35], s: [0.95, 0.62, 0.8] });
@@ -374,6 +428,17 @@ export function lighthouseGeometry(paint = {}) {
   kit.add(GEO.box, "#ffd27a", { p: [1.25, 0.82, 0.76], s: [0.24, 0.22, 0.03], glow: 2.4 });
   kit.add(GEO.box, "#ffd27a", { p: [0.77, 0.82, 0.35], s: [0.03, 0.2, 0.22], glow: 2.0 });
   kit.add(GEO.box, "#8c5a3a", { p: [1.5, 1.42, 0.2], s: [0.16, 0.36, 0.16] });
+  // Gold-green moss clings to the exposed flanks, outside the water route.
+  for(let i=0;i<51;i++){
+    const a=random()*TAU,d=.96+random()*.56;
+    const x=Math.cos(a)*d,z=.11+Math.sin(a)*d*.84;
+    if(Math.abs(x)<.42&&z>.66)continue; // leave the stairs and approach readable
+    const y=.18+.45*Math.sqrt(Math.max(0,1-(d/1.76)**2))-.065;
+    const m=.09+random()*.15;
+    kit.add(GEO.ico,["#3e5b3e","#577641","#6a7b42","#48583a"][i%4],{
+      p:[x,y,z],r:[.28,a,-.31*Math.sin(a)],s:[m,.035+random()*.04,m*.72],top:"#89985c"
+    });
+  }
   // кустики и камешки
   for (let i = 0; i < 5; i++) {
     const a = random() * TAU;

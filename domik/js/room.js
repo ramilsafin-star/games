@@ -1,8 +1,8 @@
 // Обустройство внутри: домик раскрывается, как кукольный, а в комнату можно ставить вещи и двигать их пальцем.
 import * as T from "../vendor/three/three.module.min.js?v=855b832a";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js?v=855b832a";
-import { mat, keepAsset, clearParts, disposeGeometry, easeBack, easeOut } from "./world.js?v=855b832a";
-import { part, plank, ball, shapeOf, DECK_Y, BOARD_Y, HOUSE_W, HOUSE_FRONT, HOUSE_BACK, WALL_H } from "./house.js?v=855b832a";
+import { mat, keepAsset, clearParts, disposeGeometry, easeBack, easeOut } from "./world.js?v=cover2";
+import { part, plank, ball, shapeOf, DECK_Y, BOARD_Y, HOUSE_W, HOUSE_FRONT, HOUSE_BACK, WALL_H } from "./house.js?v=cover1";
 
 const FLOOR = DECK_Y + 0.13,
   IN_W = HOUSE_W / 2 - 0.13,

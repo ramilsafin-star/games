@@ -2,14 +2,14 @@
 // Мир устроен как сцена: всё действие в плоскости z = 0, поэтому координаты совпадают с физикой.
 import * as T from '../../vendor/three/three.module.min.js';
 import { Post } from './post.js';
-import { Puffs } from './puffs.js';
+import { Puffs } from './puffs.js?v=plush-flight-5';
 import { Bots } from './bots.js';
 import { Blocks, LevelProps, Sling } from './blocks.js';
 import { Shards } from './shards.js';
 import { Fireballs } from './fireballs.js';
 import { Particles } from './particles.js';
 import { BalloonsGL } from './balloons.js';
-import { buildWorld, lookOf, makeSky, setSkyFor, windowsTexture } from './worlds.js';
+import { buildWorld, lookOf, makeSky, setSkyFor, windowsTexture } from './worlds.js?v=plush-flight-5';
 
 const TEXTURES = ['wood', 'wood_n', 'stone', 'stone_n', 'steel', 'steel_n', 'ice', 'ice_n', 'crate', 'crate_n', 'cracks', 'turf', 'turf_n', 'sand', 'sand_n', 'snow', 'snow_n', 'crag', 'crag_n', 'strata', 'strata_n', 'leaves', 'clouds', 'sprites'];
 const LINEAR = /(_n|cracks|leaves|clouds|sprites)$/;
@@ -90,6 +90,8 @@ class Scene3D {
   constructor(renderer, tex) {
     this.renderer = renderer;
     this.tex = tex;
+    this.trailMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    this.longestRibbon = 0;
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
@@ -331,7 +333,7 @@ class Scene3D {
         x = lerp(s.fromX, SLING_X, k);
         y = lerp(s.fromY, SLING_Y, k) - Math.sin(k * Math.PI) * 90;
       } else {
-        heroR = s.r;
+        heroR = s.r * 1.4;
         if (pull) {
           x += pull.x;
           y += pull.y;
@@ -346,7 +348,7 @@ class Scene3D {
       }
       const breath = Math.sin(t * 3) * 0.018;
       const blink = (t * 1000) % 2600 < 110;
-      P.draw(s.type, x, G - y, s.r, { lookX: look.x, lookY: look.y, blink: blink && !pull, mood: 'angry', squish: s.squish + breath + tension * 0.07 });
+      P.draw(s.type, x, G - y, s.r * (1.56 + tension * 0.07), { lookX: look.x, lookY: look.y, blink: blink && !pull, mood: 'angry', squish: s.squish + breath + tension * 0.16 });
       if (s.type === 'dyna') this.fuseGlow(x, G - y, s.r, t);
     }
     const pouch = pouchPos();
@@ -358,17 +360,18 @@ class Scene3D {
       const lookX = v.x / sp;
       const lookY = v.y / sp;
       const blink = h.hasHit && (t * 1000 + h.id * 733) % 2900 < 110;
-      P.draw(h.heroType, h.position.x, G - h.position.y, h.circleRadius, {
+      P.draw(h.heroType, h.position.x, G - h.position.y, h.circleRadius * (h.hasHit ? 1 : 1.56), {
         lookX,
         lookY,
         blink,
-        mood: h.hurtT > 0 ? 'hurt' : h.hasHit ? 'angry' : 'scream',
+        mood: h.hurtT > 0 ? 'hurt' : h.hasHit ? 'angry' : (h.heroType === 'rocky' || h.heroType === 'zip') ? 'flight' : 'scream',
         rot: h.drillT > 0 ? Math.atan2(lookY, lookX) + Math.PI / 2 : h.hasHit ? h.angle : 0,
-        stretch: h.hasHit || h.drillT > 0 ? 0 : Math.min(0.26, sp / 95),
+        stretch: h.hasHit || h.drillT > 0 || this.trailMotion.matches ? 0 : Math.min(0.20, sp / 112),
         stretchAngle: Math.atan2(lookY, lookX),
         squish: h.squish,
         fuse: h.fuse > 0 || h.drillT > 0,
         flash: h.fuse > 0 ? 0.4 + Math.sin(t * 22) * 0.4 : 0,
+        motion: !this.trailMotion.matches && !h.hasHit,
         vx: v.x,
         vy: -v.y
       });
@@ -415,6 +418,25 @@ class Scene3D {
     const boost = h.dashT > 0 ? 1.6 : 1;
     const P = this.particles;
     const step = this.quality === 0 ? 2 : 1;
+    // A soft twin ribbon follows sampled flight positions, not the predicted aim.
+    if (style === 'basic' && !h.hasHit && !this.trailMotion.matches) {
+      let segments = 0;
+      const stride = this.quality === 0 ? 3 : 2;
+      for (let i = Math.max(0, count - 15); i + stride < count; i += stride) {
+        const j = i + stride, x0 = tr[i * 2], x1 = tr[j * 2];
+        const y0 = G - tr[i * 2 + 1], y1 = G - tr[j * 2 + 1];
+        const dx = x1 - x0, dy = y1 - y0, span = Math.hypot(dx, dy);
+        if (span < 3 || span > 165) continue;
+        const age = j / count, nx = -dy / span, ny = dx / span, r = h.circleRadius;
+        const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+        const offset = r * (0.21 + (1 - age) * 0.26);
+        const angle = Math.atan2(dy, dx);
+        P.streak(x + nx * offset, y + ny * offset, -6, span * 2.28, r * (.15 + age * .145), angle, col, age * age * .86, 0, 2.45);
+        if (this.quality > 0) P.streak(x - nx * offset, y - ny * offset, -6, span * 2.45, r * .235, angle, '#ffe8ff', age * age * .68, 0, 1.9);
+        segments++;
+      }
+      this.longestRibbon = Math.max(this.longestRibbon, segments);
+    }
     for (let i = 0; i < count; i += step) {
       const k = i / count;
       const x = tr[i * 2];
@@ -484,7 +506,7 @@ class Scene3D {
     this.syncCamera(v);
     const t = v.time;
     this.sky.material.uniforms.uTime.value = t;
-    this.world.update(t);
+    this.world.update(t, this.trailMotion.matches);
     this.drawHeroes(t);
     this.blocks.draw(blocks, t, this.particles);
     this.shards.update(t);

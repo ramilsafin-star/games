@@ -23,7 +23,7 @@ const trafficRotation = new T.Quaternion();
 const trafficPosition = new T.Vector3();
 const trafficScale = new T.Vector3();
 const vertical = new T.Vector3(0, 1, 0);
-const HOUSE_COLORS = ["#b5a58f", "#a68a70", "#8e9ba6", "#c7b9a3", "#7f8c99", "#b0795c", "#67737f", "#a35f4a"].map((c) => new T.Color(c));
+const HOUSE_COLORS = ["#dc8e6e","#e8b519","#63a4c4","#d694b6","#76ae7f","#c86a60","#927db3","#cdbb78"].map((c) => new T.Color(c));
 
 function seeded(seed) {
   let s = seed;
@@ -47,8 +47,8 @@ function painted(g, color) {
 
 // Три времени суток: день, закат, ночь
 const MOODS = [
-  { zenith: "#1f6fd6", horizon: "#bfe4ff", sun: "#fff0d4", sunI: 2.5, hemi: 0.62, sky: "#cfe6ff", gnd: "#7d8c6e", env: 0.55, fog: "#b4dcf7", exposure: 0.98, bloom: 0.2, dir: [0.62, 0.66, 0.42], light: 0, lamp: 0 },
-  { zenith: "#3a4f96", horizon: "#ffb06b", sun: "#ffb26a", sunI: 2.3, hemi: 0.46, sky: "#ffc7a0", gnd: "#6d5a58", env: 0.5, fog: "#f0a97e", exposure: 1.02, bloom: 0.42, dir: [0.75, 0.2, 0.42], light: 0.38, lamp: 0.5 },
+  { zenith: "#6d57bd", horizon: "#ffb27b", sun: "#ffe0ae", sunI: 2.6, hemi: 0.68, sky: "#f0e2ff", gnd: "#8c736c", env: 0.57, fog: "#e7b6af", exposure: 0.99, bloom: 0.23, dir: [0.62, 0.36, 0.42], light: 0.35, lamp: 0.24 },
+  { zenith: "#5947a8", horizon: "#ff9866", sun: "#ffb26a", sunI: 2.3, hemi: 0.46, sky: "#ffc7a0", gnd: "#6d5a58", env: 0.5, fog: "#f0a97e", exposure: 1.02, bloom: 0.42, dir: [0.75, 0.2, 0.42], light: 0.38, lamp: 0.5 },
   { zenith: "#070b26", horizon: "#20305e", sun: "#8fa8e6", sunI: 0.5, hemi: 0.3, sky: "#44558c", gnd: "#222838", env: 0.2, fog: "#1a264e", exposure: 1.05, bloom: 0.42, dir: [-0.45, 0.72, 0.45], light: 1, lamp: 1 }
 ];
 
@@ -65,6 +65,11 @@ void main(){
   col = mix(col, vec3(0.006, 0.01, 0.04), uSpace * smoothstep(0.0, 0.3, h));
   float s = max(dot(d, uSunDir), 0.0);
   col += uSun * (pow(s, 900.0) * 7.0 + pow(s, 40.0) * 0.32 + pow(s, 6.0) * 0.12);
+  // Long bands of late-day haze; leave the crane silhouette and sun disk clear.
+  float streak = sin(h * 31.0 + d.x * 2.7 + d.z * 1.8);
+  col += vec3(0.13, 0.042, 0.061) * smoothstep(0.35, 0.89, streak)
+    * smoothstep(-0.02, 0.08, h) * (1.0 - smoothstep(0.20, 0.49, h))
+    * (1.0 - max(uStars, uSpace));
   float sk = max(uStars, uSpace);
   if (sk > 0.01) {
     // Звезда — круглая точка внутри своей ячейки, размер и яркость у каждой свои
@@ -103,11 +108,14 @@ function districtMaterial(shared) {
         float blur = clamp(fwidth(along) * 0.5, 0.0, 1.0);
         vec2 f = fract(cell);
         float gap = mix(0.3, 0.1, home);
-        float win = step(gap, f.x) * step(f.x, 1.0 - gap) * step(0.24, f.y) * step(f.y, 0.78) * side;
+        float rounding = (1.0-smoothstep(0.43,0.5,length(vec2((f.x-.5)/max(.2,1.0-gap*2.0),max(0.0,f.y-.57)*1.62))));
+        float win = step(gap, f.x) * step(f.x, 1.0 - gap) * step(0.28, f.y) * step(f.y, 0.81) * side * rounding;
         win = mix(win, (1.0 - gap * 2.0) * 0.54 * side, smoothstep(0.06, 0.45, blur));
         float lit = step(0.68, cityHash(floor(cell) + floor(vWp.xz / 40.0)));
-        vec3 pane = mix(vec3(0.2, 0.34, 0.5), vec3(0.42, 0.62, 0.78), cityHash(floor(cell) * 1.7));
-        diffuseColor.rgb = mix(diffuseColor.rgb, pane, win * 0.88);
+        vec3 pane = mix(vec3(0.14, 0.20, 0.33), vec3(0.43, 0.62, 0.78), cityHash(floor(cell) * 1.7));
+        float cornice=(1.0-smoothstep(.04,.081,min(f.y,1.0-f.y)))*side*(1.0-smoothstep(.065,.24,blur));
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.75,.59,.39),cornice*.50);
+        diffuseColor.rgb = mix(diffuseColor.rgb, pane, win * 0.89);
         // Этаж темнее у земли, светлее к крыше, а сама крыша тёмная
         diffuseColor.rgb *= mix(0.58, 1.0, side);`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
@@ -219,6 +227,7 @@ export class City {
     this.span = 60;
     this.sinking = null;
     this.quiet = false;
+    this.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     this.group = new T.Group();
     scene.add(this.group);
     this.fog = new T.Fog("#c9e6f8", 300, 1700);
@@ -250,6 +259,8 @@ export class City {
 
     this.buildGround();
     this.buildDistrict();
+    this.buildRiverside();
+    this.buildSpectators();
     this.buildSite();
     this.buildTraffic();
     this.buildSky();
@@ -297,6 +308,223 @@ export class City {
     }
   }
 
+  buildPromenade(park) {
+    // All beds are in the river park, not on the road or on a player plot.
+    const beds=[[-8.75,-87.5],[1,-82.4],[9.6,-86.8],[22,-89.1],[24,-98.6],[-10.3,-99.7]];
+    const planter=new T.CylinderGeometry(1,1.12,.42,12);
+    const stones=new T.InstancedMesh(planter,new T.MeshStandardMaterial({color:"#bd9476",roughness:.93}),beds.length);
+    const leaf=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({roughness:.92}),beds.length*11);
+    const flower=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({roughness:.8}),beds.length*17);
+    const dummy=new T.Object3D(), color=new T.Color();
+    const petals=["#ee7a8a","#ffe09a","#aa7ccd","#fbf0d7"];
+    beds.forEach(([x,z],i)=>{
+      const u=i*.81;
+      dummy.position.set(x,.44,z);dummy.scale.set(2.24,1,1.36);dummy.updateMatrix();stones.setMatrixAt(i,dummy.matrix);
+      for(let j=0;j<11;j++) {
+        const a=j*2.399+u,r=Math.sqrt(j/10)*.89;
+        dummy.position.set(x+Math.cos(a)*r*1.94,.76+.12*Math.sin(a),z+Math.sin(a)*r*1.02);
+        dummy.scale.set(.55+.16*Math.cos(j),.30+.13*Math.cos(a*2),.49);
+        dummy.rotation.set(0,a,0);dummy.updateMatrix();leaf.setMatrixAt(i*11+j,dummy.matrix);
+        leaf.setColorAt(i*11+j,color.set(j%3===0?"#81ae39":"#4d8c3d"));
+      }
+      for(let j=0;j<17;j++){
+        const a=j*2.399+u,r=Math.sqrt(j/16)*.86;
+        dummy.position.set(x+Math.cos(a)*r*1.94,1.04+.16*Math.cos(a*3),z+Math.sin(a)*r*1.04);
+        dummy.scale.set(.20+(j%4)*.042,.16,.22);dummy.rotation.set(.18,a,.3);dummy.updateMatrix();
+        flower.setMatrixAt(i*17+j,dummy.matrix);
+        flower.setColorAt(i*17+j,color.set(petals[(j+i)%petals.length]));
+      }
+      dummy.rotation.set(0,0,0);
+    });
+    for(const m of [stones,leaf,flower]) m.computeBoundingSphere();
+    const group=new T.Group();
+    group.name="Riverside promenade flower beds";
+    group.add(stones,leaf,flower);park.add(group);
+    this.promenade=group;
+  }
+  // Playable building plots remain untouched; this park lives beyond the worksite.
+  buildRiverside() {
+    const park=new T.Group();this.group.add(park);this.riverside=park;
+    const material=c=>new T.MeshStandardMaterial({color:c,roughness:.72});
+    const geo=new T.BoxGeometry(1,1,1);
+    const piece=(parent,x,y,z,w,h,d,m,rot=0)=>{
+      const o=new T.Mesh(geo,m);o.scale.set(w,h,d);o.position.set(x,y,z);o.rotation.z=rot;parent.add(o);return o;
+    };
+    const batch = (parent) => {
+      const byMat = new Map();
+      for (const mesh of [...parent.children]) {
+        if (!mesh.isMesh || mesh.isInstancedMesh || mesh.material.transparent || mesh.geometry !== geo) continue;
+        mesh.updateMatrix();
+        if (!byMat.has(mesh.material)) byMat.set(mesh.material, []);
+        byMat.get(mesh.material).push(mesh.matrix.clone());
+        parent.remove(mesh);
+      }
+      for (const [m,list] of byMat) {
+        const inst=new T.InstancedMesh(geo,m,list.length);
+        list.forEach((v,i)=>inst.setMatrixAt(i,v));inst.computeBoundingSphere();parent.add(inst);
+      }
+    };
+    const turquoise=new T.MeshStandardMaterial({color:"#5198a7",roughness:.34,metalness:.18,transparent:true,opacity:.93});
+    const pale=material("#c3b9a2"), stone=material("#9b9383"), gold=material("#ac7750"), parkGreen=material("#73a55c");
+    const curb=material("#d7c8aa"),paint=material("#c08852");
+    piece(park,0,.115,-116,230,.213,19,turquoise);
+    for(const z of [-127.1,-104.5]){
+      piece(park,0,.25,z,230,.50,2.1,stone);
+      piece(park,0,.55,z,230,.12,2.46,curb);
+    }
+    piece(park,8,.12,-91,42,.21,24,parkGreen);
+    for(const [x,z] of [[-9.1,-94.5],[9.4,-95.12],[13.5,-84.4]]){
+      const o=piece(park,x,.25,z,43,.13,1.56,curb);o.rotation.y=(z+95)*.025;
+    }
+    const rafts=new T.InstancedMesh(geo,material("#9bced2"),29);
+    const dr=new T.Object3D();
+    for(let i=0;i<29;i++){
+      dr.position.set(-108+i*7.7,.231,-116+Math.sin(i*17.9)*6.8);
+      dr.scale.set(2+(i%7)*.91,.022,.15);dr.rotation.set(0,Math.sin(i*9.7)*.14,0);dr.updateMatrix();
+      rafts.setMatrixAt(i,dr.matrix);
+    }
+    // A small boat is visible from the crane's river-facing camera. Its wake is
+    // translucent geometry above the decorative river and never overlaps a plot.
+    const boat=new T.Group();park.add(boat);this.riverBoat=boat;
+    const hull=piece(boat,0,.42,0,3.8,.72,1.52,material("#9b4e3e"));
+    piece(boat,0,.79,0,3.98,.14,1.60,material("#e2b275"));
+    for(const s of [-1,1]){
+      const nose=new T.Mesh(new T.ConeGeometry(.76,1.02,4),hull.material);
+      nose.rotation.z=-s*Math.PI/2;nose.rotation.x=Math.PI/4;
+      nose.scale.z=.53;nose.position.set(s*2.08,.44,0);boat.add(nose);
+    }
+    const sail=new T.Shape();
+    sail.moveTo(0,0);sail.quadraticCurveTo(.8,2.65,.16,4.35);sail.lineTo(-2.20,.12);sail.closePath();
+    const sheet=new T.Mesh(new T.ShapeGeometry(sail,12),new T.MeshStandardMaterial({
+      color:"#ffdf9c",roughness:.94,side:T.DoubleSide
+    }));
+    sheet.position.set(.55,1.04,.04);boat.add(sheet);
+    piece(boat,.55,2.95,.01,.095,4.4,.11,gold);
+    piece(boat,-.40,1.13,.05,2.1,.078,.084,pale,-.04);
+    this.sailSheet=sheet;
+    const wake=new T.MeshBasicMaterial({color:"#c8edf0",transparent:true,opacity:.43,depthWrite:false});
+    for(const s of [-1,1]){
+      const ripple=piece(boat,-3.40,.027,s*.71,3.3,.037,.085,wake);
+      ripple.rotation.y=s*.23;
+      const trace=piece(boat,-5.41,.026,s*1.18,1.53,.036,.063,wake);
+      trace.rotation.y=s*.17;
+    }
+    this.sailWake=wake;
+    this.riverRipples=rafts;
+    this.riverRippleDummy=dr;
+    this.buildPromenade(park);
+    park.add(rafts);
+    const bridge=new T.Group();bridge.position.set(-19,0,-117);park.add(bridge);
+    for(let i=0;i<12;i++){
+      const u=i/11, z=-16+i*2.9,y=.8+Math.sin(u*Math.PI)*2.1;
+      piece(bridge,0,y,z,8.4,.56,2.96,stone);
+      piece(bridge,0,y+.34,z,8.0,.13,2.96,pale);
+      for(const sign of [-1,1]){
+        piece(bridge,sign*4.06,y+.82,z,.19,1.08,.22,paint);
+        piece(bridge,sign*4.06,y+1.23,z,.18,.18,2.98,gold);
+      }
+    }
+    for(const sign of [-1,1]) {
+      piece(bridge,sign*3.1,-.28,-7.7,1.26,3.8,1.14,stone);
+      piece(bridge,sign*3.1,-.28,7.7,1.26,3.8,1.14,stone);
+    }
+    const wheel=new T.Group();wheel.position.set(6,0,-92);wheel.scale.setScalar(1.13);park.add(wheel);
+    const spin=new T.Group();spin.position.y=15.4;wheel.add(spin);this.parkWheel=spin;
+    this.parkCabins=[];
+    const trim=material("#b76857"), metal=material("#776784"),cream=material("#edc680");
+    const rimGeo=new T.TorusGeometry(11.9,.26,7,48);
+    for(const z of [-.79,.79]){
+      const ring=new T.Mesh(rimGeo,trim);ring.position.z=z;spin.add(ring);
+      for(let j=0;j<12;j++){
+        const a=j*Math.PI/6;piece(spin,-Math.sin(a)*5.95,Math.cos(a)*5.95,z,.14,11.9,.14,cream,a);
+      }
+    }
+    for(const sign of [-1,1]){
+      piece(wheel,sign*3.6,7.66,.08,.54,16.9,.56,metal,sign*.43);
+      piece(wheel,sign*4.6,.19,0,3.8,.40,3.2,stone);
+    }
+    const tinted=["#d56659","#eab44f","#54a2b3","#b677a5"].map(material);
+    const blue=material("#8fb5cc");
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      const pod=new T.Group();pod.position.set(11.55*Math.cos(a),11.55*Math.sin(a),0);spin.add(pod);
+      const g=new T.Group();g.position.y=-1.42;pod.add(g);this.parkCabins.push(pod);
+      piece(g,0,1.08,0,.19,1.82,.19,metal);
+      piece(g,0,0,0,2.1,1.4,1.6,tinted[i%4]);
+      piece(g,0,.21,.81,1.75,.71,.10,blue);
+      piece(g,0,.75,0,2.18,.19,1.67,cream);
+      piece(g,0,-.58,0,2.23,.20,1.72,pale);
+    }
+    for (const group of [park,bridge,wheel,spin]) batch(group);
+  }
+
+  // The cover's family watches from an inspection pad outside the crane footprint.
+  // Meshes are joined by colour attributes; only the two arms have their own transforms.
+  buildSpectators() {
+    this.spectators=new T.Group();
+    this.spectators.name="family-at-the-worksite";
+    this.group.add(this.spectators);
+    this.cheerTime=0;
+    this.cheers=0;
+    const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.72});
+    const sphere=new T.SphereGeometry(1,12,8), box=new T.BoxGeometry(1,1,1);
+    const patch=(g,s,c)=> {
+      const o=new T.Mesh(mergeGeometries(g),cloth);
+      if(s)o.position.set(...s);
+      c.add(o);g.forEach(x=>x.dispose());return o;
+    };
+    const part=(geo,color,x,y,z,sx,sy,sz)=> {
+      const g=painted(geo,color);
+      g.scale(sx,sy,sz);g.translate(x,y,z);return g;
+    };
+    this.onlookers=[
+      {x:0,z:0,s:1.04,coat:"#4c73bd",hair:"#54362e",skin:"#eaa97f",face:.26},
+      {x:3.9,z:2.8,s:.76,coat:"#e8ad4c",hair:"#7a4835",skin:"#f4be8f",face:.30},
+      {x:-3.8,z:2.25,s:.80,coat:"#bc65a1",hair:"#4e354c",skin:"#e9a47e",face:.32},
+    ].map((v,i)=>{
+      const root=new T.Group();root.position.set(v.x,0,v.z);
+      root.scale.setScalar(v.s);root.rotation.y=v.face;this.spectators.add(root);
+      const body=new T.Group();root.add(body);
+      const chunks=[
+        part(sphere,v.coat,0,1.90,0,1.02,1.06,.65),
+        part(sphere,v.skin,0,3.55,.12,.89,.92,.78),
+        part(sphere,v.hair,0,3.96,-.12,.91,.62,.76),
+        part(sphere,v.hair,-.37,4.14,.20,.49,.38,.53),
+        part(sphere,v.hair,.24,4.20,.14,.62,.33,.51),
+        part(sphere,v.skin,0,3.45,.89,.24,.18,.18),
+        part(sphere,"#8e4946",0,3.19,.816,.26,.081,.080),
+      ];
+      for(const sign of [-1,1]){
+        chunks.push(part(box,"#414a71",sign*.42,.63,0,.60,1.07,.57));
+        chunks.push(part(sphere,"#ece4d7",sign*.42,.17,.22,.38,.22,.56));
+        chunks.push(part(sphere,"#382f46",sign*.32,3.65,.83,.078,.115,.045));
+      }
+      if(i===1){
+        chunks.push(part(sphere,"#eab24e",0,4.19,.15,1.0,.37,.84));
+        chunks.push(part(sphere,"#f0ca6c",0,4.10,.71,.83,.11,.41));
+      }
+      patch(chunks,null,body);
+      const arms=[-1,1].map(sign=>{
+        const arm=new T.Group();arm.position.set(sign*.84,2.52,0);body.add(arm);
+        patch([part(sphere,v.coat,0,-.55,0,.31,.74,.36),part(sphere,v.skin,0,-1.23,.03,.31,.34,.30)],null,arm);
+        return arm;
+      });
+      return {root,body,arms};
+    });
+    patch([part(box,"#b2a68e",0,-.04,1.1,13.2,.22,8.35),
+           part(box,"#ffcf65",0,.101,4.85,13.2,.025,.22)],null,this.spectators);
+    sphere.dispose();box.dispose();
+  }
+
+  applaud() {
+    this.cheerTime=1.65;
+    this.cheers++;
+  }
+
+  watchPlot(x) {
+    this.spectators.position.set(x-16.5,.1,9.8);
+  }
+
   // Где домов быть не должно: участки и свободное место перед ними, чтобы ничто не заслоняло стройку
   corridor(opened) {
     return { x0: -110, x1: (opened - 1) * DISTRICT + (PLOTS - 1) * PLOT_STEP + 110, z0: -62, z1: 210 };
@@ -307,6 +535,8 @@ export class City {
   // far — готовые дома вдали, они рисуются простыми коробками
   layout(cx, far = []) {
     this.center = cx;
+    const parkX=Math.max(0,Math.floor(cx / DISTRICT))*DISTRICT;
+    this.riverside.position.x=parkX;
     this.ground.position.x = Math.round(cx / GRID) * GRID;
     const keep = this.corridor(this.opened);
     const mat = this.houses.instanceMatrix.array;
@@ -351,6 +581,7 @@ export class City {
           const c = HOUSE_COLORS[Math.floor(rng() * HOUSE_COLORS.length)];
           const r = Math.max(w, d) / 2 + 2;
           if (x + r > keep.x0 && x - r < keep.x1 && z + r > keep.z0 && z - r < keep.z1) continue;
+          if (x + r > parkX - 115 && x - r < parkX + 115 && z + r > -134 && z - r < -79) continue;
           put(x, z, w, d, h, c);
         }
       }
@@ -540,18 +771,42 @@ export class City {
     this.birds = new T.InstancedMesh(wing, new T.MeshBasicMaterial({ color: "#2b3240", side: T.DoubleSide }), 16);
     this.birds.frustumCulled = false;
     this.group.add(this.birds);
-    // Воздушные шары
-    this.balloons = [["#ff5d5d", "#ffd23f"], ["#3fb2ff", "#ffffff"], ["#b57bff", "#ff8fc7"]].map(([a, b], i) => {
+    // Sewn hot-air balloons. The little striped one drifts above the park
+    // and is visible from the first floors; the others circle higher up.
+    this.balloons = [["#f56c59", "#f7d29c"], ["#3fb2ff", "#ffffff"], ["#b57bff", "#ff8fc7"]].map(([a, b], i) => {
       const parts = [];
-      for (let k = 0; k < 8; k++) {
-        const g = new T.SphereGeometry(6, 12, 12, (k * Math.PI) / 4, Math.PI / 4);
-        g.deleteAttribute("uv");
-        parts.push(painted(g, k % 2 ? a : b));
+      const N = 10;
+      const shape = (theta, phi, seam = false) => {
+        const c = Math.cos(theta), k = Math.PI * 2 / N;
+        const gather = 0.91 + 0.048 * Math.cos(phi*N + Math.PI);
+        const radial = (5.7 + 1.18 * c) * Math.sin(theta) * (seam ? gather + .004 : gather);
+        return new T.Vector3(radial * Math.cos(phi), 6.6 * c + .7, radial * Math.sin(phi));
+      };
+      for (let k = 0; k < N; k++) {
+        const geo = new T.SphereGeometry(1, 7, 16, k * Math.PI * 2 / N, Math.PI * 2 / N);
+        const p = geo.attributes.position, uv = geo.attributes.uv;
+        for (let v = 0; v < p.count; v++) {
+          const t = (1-uv.getY(v))*Math.PI, phi = (k + T.MathUtils.clamp(uv.getX(v),0,1))*Math.PI*2/N;
+          const q = shape(t, phi);
+          p.setXYZ(v, -q.x, q.y, q.z);
+        }
+        geo.computeVertexNormals();
+        parts.push(painted(geo, k % 2 ? a : b));
+        const seam = Array.from({length:13},(_,j)=>{
+          const q=shape(.14+(Math.PI-.28)*j/12,k*Math.PI*2/N,true);q.x=-q.x;return q;
+        });
+        const geoLine=new T.TubeGeometry(new T.CatmullRomCurve3(seam),14,.039,4,false);
+        parts.push(painted(geoLine, k % 2 ? a : "#d8a574"));
       }
-      parts.push(painted(new T.BoxGeometry(2, 1.4, 2).translate(0, -9.5, 0), "#8a5a33"));
-      for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) parts.push(painted(new T.BoxGeometry(0.06, 4, 0.06).translate(x * 1.1, -7.2, z * 1.1), "#3c3028"));
-      const mesh = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
-      mesh.userData = { a: i * 2.1, r: 58 + i * 22, y: 92 + i * 28 };
+      parts.push(painted(new T.BoxGeometry(2.1, 1.25, 2.1).translate(0, -9.5, 0), "#8f603c"));
+      for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) parts.push(painted(new T.BoxGeometry(0.06, 3.8, 0.06).translate(x * 1.05, -7.3, z * 1.05), "#503529"));
+      for (let row=0;row<4;row++) {
+        const y=-10.03+row*.32;
+        parts.push(painted(new T.BoxGeometry(2.16,.093,2.16).translate(0,y,0),row%2?"#ab7a43":"#c28d53"));
+      }
+      const mesh = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 }));
+      mesh.name = i===0 ? "riverside-balloon" : "high-balloon";
+      mesh.userData = { a: i * 2.1, r: 58 + i * 22, y: 92 + i * 28, riverside: i===0 };
       this.group.add(mesh);
       return mesh;
     });
@@ -688,8 +943,12 @@ export class City {
     this.birds.instanceMatrix.needsUpdate = true;
     this.balloons.forEach((b) => {
       const u = b.userData;
-      const a = u.a + t * 0.035;
-      b.position.set(focus.x + Math.cos(a) * u.r, u.y + Math.sin(t * 0.5 + u.a) * 2, focus.z + Math.sin(a) * u.r);
+      const drift=this.quiet?0:t;
+      const a = u.a + drift * 0.035;
+      if(u.riverside) {
+        b.position.set((camera.aspect<1?-18:-5)+Math.sin(drift*.17)*5,29.5+Math.sin(drift*.49)*1.3,-99+Math.cos(drift*.13)*5);
+        b.rotation.set(.03*Math.sin(drift*.42),.2+drift*.038,.08*Math.sin(drift*.46));
+      }else b.position.set(focus.x + Math.cos(a) * u.r, u.y + Math.sin(drift * 0.5 + u.a) * 2, focus.z + Math.sin(a) * u.r);
     });
     this.plane.visible = this.ufo.visible = !this.quiet;
     const pa = t * 0.17;
@@ -700,6 +959,41 @@ export class City {
     this.ufo.rotation.y = t * 1.2;
     // Чем выше камера, тем темнее небо, дальше видно и ближе космос
     const alt = camera.position.y;
+    this.riverside.visible=alt<310;
+    this.spectators.visible=alt<145;
+    this.cheerTime=Math.max(0,this.cheerTime-dt);
+    const cheer=this.quiet?0:Math.min(1,this.cheerTime*2.7);
+    this.onlookers.forEach(({body,arms},i)=>{
+      const jump=Math.max(0,Math.sin(t*9.5+i*1.6));
+      body.position.y=cheer*jump*.69;
+      body.rotation.y=cheer*Math.sin(t*5+i)*.12;
+      arms.forEach((arm,k)=>{
+        const sign=k?1:-1;
+        arm.rotation.z=sign*(.16+cheer*(1.22+.24*Math.sin(t*8+i+k)));
+        arm.rotation.x=cheer*(-.26+.2*Math.sin(t*9+i));
+      });
+    });
+    const phase=this.quiet?0:t*.045;
+    this.parkWheel.rotation.z=phase;
+    this.parkCabins.forEach(c=>{c.rotation.z=-phase;});
+    if(this.riverside.visible){
+      const moving=!this.quiet&&!this.reducedMotion?.matches;
+      const o=this.riverRippleDummy, drift=moving?t*1.9:0;
+      const phase=moving?t*.11:0;
+      const x=6+Math.sin(phase)*22;
+      this.riverBoat.position.set(x,.219+(moving?Math.sin(t*2.1)*.025:0),-115+Math.sin(phase*2)*2.1);
+      this.riverBoat.rotation.y=-Math.atan2(4.2*Math.cos(phase*2),22*Math.cos(phase));
+      this.sailSheet.rotation.y=moving?Math.sin(t*1.1)*.09:0;
+      this.sailWake.opacity=moving?.33+.15*Math.abs(Math.cos(phase)):.41;
+      for(let i=0;i<29;i++){
+        const px=((i*7.7+drift)%217)-108.5;
+        o.position.set(px,.231,-116+Math.sin(i*17.9)*6.8);
+        o.scale.set(2+(i%7)*.91,.022,.15);
+        o.rotation.set(0,Math.sin(i*9.7)*.14,0);o.updateMatrix();
+        this.riverRipples.setMatrixAt(i,o.matrix);
+      }
+      this.riverRipples.instanceMatrix.needsUpdate=true;
+    }
     const space = T.MathUtils.smoothstep(alt, 240, 620);
     this.skyMat.uniforms.uSpace.value = space;
     this.fog.near = 300 + alt * 1.2;

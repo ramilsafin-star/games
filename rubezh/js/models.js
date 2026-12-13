@@ -144,6 +144,20 @@ export function buildRobot(type, q, envMap) {
           s.add("box", LIGHT, [0, 0.33, -0.16 * W], [0.22 * W, 0.08, 0.04]);
           s.add("ball", C, [-0.31 * W, 0.55, 0], [0.15 * W, 0.12, 0.17 * W]);
           s.add("ball", C, [0.31 * W, 0.55, 0], [0.15 * W, 0.12, 0.17 * W]);
+          // Cosmetic hard-surface plates. The actor bounds and core stay the same.
+          const shell=big?"#746289":"#806878", rim=big?"#aaa0bd":"#bd957f";
+          for(const hand of [-1,1]){
+            s.add("box",shell,[hand*.36*W,.586,.005],[.30*W,.138,.37*W],[0,hand*.18,-hand*.27]);
+            s.add("box",rim,[hand*.36*W,.657,.012],[.267*W,.037,.318*W],[0,hand*.18,-hand*.27]);
+            s.add("box",DARK,[hand*.407*W,.521,.02],[.17*W,.064,.30*W],[0,hand*.18,-hand*.27]);
+            s.add("box",shell,[hand*.152*W,.517,-.201*W],[.108*W,.21,.068],[.23,0,hand*.34]);
+            s.add("box",rim,[hand*.158*W,.522,-.241*W],[.053*W,.168,.021],[.23,0,hand*.34]);
+            for(let panel=0;panel<3;panel++)
+              s.add("box",panel%2?LIGHT:STEEL,[hand*(.255+panel*.065)*W,.585+panel*.018,-.217*W],[.029*W,.039,.037]);
+          }
+          s.add("box",BLACK,[0,.672,.11*W],[.18*W,.074,.25*W]);
+          s.add("box",rim,[0,.73,.11*W],[.07*W,.047,.236*W]);
+
           s.add("box", DARK, [0, 0.42, 0.18 * W], [0.32 * W, 0.34, 0.1]);
           s.add("cyl", STEEL, [-0.1 * W, 0.66, 0.16 * W], [0.025, 0.25, 0.025]);
           s.add("torus", DARK, [0, 0.42, big ? 0.22 * W : -0.2 * W], [0.14, 0.14, 0.6]);
@@ -180,6 +194,11 @@ export function buildRobot(type, q, envMap) {
           s.add("box", DARK, [0, 0.0, 0], [0.12, 0.1, 0.12]);
           s.add("ball", "#2e333a", [0, 0.14, 0], [0.15 * W, 0.13, 0.16 * W]);
           s.add("box", C, [0, 0.21, 0.01], [0.24 * W, 0.07, 0.3 * W]);
+          for(const hand of [-1,1]){
+            s.add("box",big?"#796982":"#62596e",[hand*.118*W,.196,.035],[.083*W,.075,.22*W],[0,0,-hand*.23]);
+            s.add("box",LIGHT,[hand*.142*W,.229,.05],[.058*W,.023,.174*W],[0,0,-hand*.23]);
+          }
+
           s.add("box", "#1a1d22", [0, 0.12, -0.12 * W], [0.24 * W, 0.08, 0.06]);
           s.add("box", C, [-0.15 * W, 0.13, 0], [0.04, 0.14, 0.18 * W]);
           s.add("box", C, [0.15 * W, 0.13, 0], [0.04, 0.14, 0.18 * W]);
@@ -363,19 +382,23 @@ export function buildRobot(type, q, envMap) {
       break;
     }
     case "nakovalnya": {
-      const C = "#3d4148";
-      coreM = glowMat("#ff5a1f", 3.4);
-      const legCore = glowMat("#ff8a3a", 2.6);
+      const C = "#49405e";
+      coreM = glowMat("#ee6bff", 3.1);
+      const legCore = glowMat("#aa57fb", 2.6);
       for (const [i, x, z] of [[0, -2.0, -1.4], [1, 2.0, -1.4], [2, -2.0, 1.6], [3, 2.0, 1.6]]) {
         add("leg" + i, piece((s) => {
           s.add("box", C, [x > 0 ? 0.7 : -0.7, 0.4, 0], [1.6, 0.7, 0.8], [0, 0, x > 0 ? -0.5 : 0.5]);
-          s.add("box", "#c64a1a", [x > 0 ? 1.3 : -1.3, -1.6, 0], [0.7, 3.4, 0.8]);
+          s.add("box", "#7850ad", [x > 0 ? 1.3 : -1.3, -1.6, 0], [0.7, 3.4, 0.8]);
           s.add("box", BLACK, [x > 0 ? 1.3 : -1.3, -3.4, -0.2], [1.1, 0.4, 1.4]);
-        }, (g) => g.add("ball", "#ff8a3a", [x > 0 ? 1.3 : -1.3, 0.1, -0.42], 0.22), M), x * 0.6, 3.6, z);
+        }, (g) => g.add("ball", "#e288ff", [x > 0 ? 1.3 : -1.3, 0.1, -0.42], 0.22), M), x * 0.6, 3.6, z);
       }
       const body = add("torso", piece((s) => {
         s.add("box", C, [0, 1.2, 0], [4.4, 2.2, 3.8]);
-        s.add("box", "#c64a1a", [0, 2.5, 0.3], [3.6, 0.6, 3.2]);
+        s.add("box", "#72529b", [0, 2.5, 0.3], [3.6, 0.6, 3.2]);
+        for (const side of [-1, 1]) {
+          s.add("box", "#9f82be", [side * 1.3, 2.73, 0.38], [0.94, 0.18, 2.52], [0, side * 0.14, 0]);
+          s.add("box", "#604479", [side * 1.66, 1.43, -1.91], [0.38, 1.24, 0.26], [0, 0, side * 0.27]);
+        }
         s.add("box", BLACK, [0, 0, 0], [2.6, 0.8, 2.6]);
         s.add("box", C, [0, 1.5, -2.05], [2.6, 1.6, 0.3]);
         for (const sd of [-1, 1]) {
@@ -388,9 +411,9 @@ export function buildRobot(type, q, envMap) {
         }
         for (let i = 0; i < 5; i++) s.add("cyl", BLACK, [-0.8 + i * 0.4, 3.2, 1.8], [0.14, 0.4, 0.14]);
       }, (g) => {
-        g.add("box", "#ff7a2a", [0, 2.82, 0.3], [3.4, 0.05, 3.0]);
-        g.add("box", "#ffb070", [-1.6, 1.2, -1.92], [0.05, 1.2, 0.05]);
-        g.add("box", "#ffb070", [1.6, 1.2, -1.92], [0.05, 1.2, 0.05]);
+        g.add("box", "#c77aff", [0, 2.83, 0.3], [0.21, 0.035, 2.66]);
+        g.add("box", "#eea7ff", [-1.6, 1.2, -1.92], [0.05, 1.2, 0.05]);
+        g.add("box", "#eea7ff", [1.6, 1.2, -1.92], [0.05, 1.2, 0.05]);
       }, M), 0, 3.6, 0);
       const core = new T.Mesh(new T.IcosahedronGeometry(0.85, 1), coreM);
       core.position.set(0, 1.4, -2.0);
@@ -568,7 +591,7 @@ export function buildGun(id, q, envMap) {
   root.add(magG);
   // перчатки и рукава: кисть на рукояти, предплечье уходит вниз к краю экрана
   const hands = new Shape();
-  const sleeve = "#26324a", glove = "#1b1e23", pad = "#3c4c66";
+  const sleeve = "#374252", glove = "#1b1e23", pad = "#dc782e";
   const L = id === "iskra" || id === "grom" || id === "rezak" ? 0.0 : G.len;
   hands.add("box", glove, [0.005, -0.075, 0.012], [0.07, 0.08, 0.09], [0.3, 0, 0]);
   hands.add("box", sleeve, [0.03, -0.2, 0.06], [0.08, 0.2, 0.085], [0.55, 0, -0.15]);
@@ -580,6 +603,9 @@ export function buildGun(id, q, envMap) {
     hands.add("box", glove, [-0.03, -0.06, 0.002], [0.06, 0.075, 0.08], [0.3, 0, 0]);
     hands.add("box", sleeve, [-0.07, -0.18, 0.05], [0.075, 0.2, 0.08], [0.55, 0, 0.3]);
   }
+  // Orange cuff plates read against the dark sleeve in the first-person view.
+  hands.add("box", "#303844", [0.048, -0.212, 0.078], [0.09, 0.055, 0.088], [0.55, 0, -0.15]);
+  hands.add("box", "#ed9e50", [0.043, -0.25, 0.099], [0.09, 0.032, 0.08], [0.55, 0, -0.15]);
   const hm = new T.Mesh(hands.build(0), M.cloth);
   root.add(hm);
   root.userData = { muzzle: new T.Vector3(...muzzle), eject: new T.Vector3(...eject), mag: magG, magPos: new T.Vector3(...magPos) };

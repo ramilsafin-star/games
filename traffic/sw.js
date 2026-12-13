@@ -1,13 +1,13 @@
-const name = 'bibika-traffic-roads-5';
+const name = 'bibika-traffic-roads-8';
 const assets = [
   './',
   './index.html',
   './icon.svg',
-  './style.css?v=roads5',
-  './game.mjs?v=roads5',
-  './scene.mjs?v=roads5',
-  './scenery.mjs?v=roads5',
-  './puzzle.mjs?v=roads5',
+  './style.css?v=roads8',
+  './game.mjs?v=roads8',
+  './scene.mjs?v=roads8',
+  './scenery.mjs?v=roads8',
+  './puzzle.mjs?v=roads8',
   './vendor/three/three.module.min.js',
   './vendor/three/three.core.min.js',
   './vendor/three/RoundedBoxGeometry.js',

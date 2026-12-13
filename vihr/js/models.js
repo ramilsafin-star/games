@@ -202,7 +202,44 @@ const MODELS = {
     }
     for (const z of [-0.8, 0.8]) base.add("box", C.glass, [2.21, 1.7, z], [0.06, 0.8, 0.7]);
     base.add("box", C.grey, [0, 0.08, 2.2], [1.4, 0.16, 0.8]);
-    base.add("box", "#5cb84a", [-1.4, 0.2, 2.1], [1.2, 0.4, 0.4]);
+    // Hand-painted village storefront pieces are merged into the same geometry.
+    base.add("box", "#e7c39b", [0,.28,0],[4.43,.34,3.64]);
+    base.add("box", "#ffd9b2", [0,2.88,0],[4.57,.14,3.69]);
+    base.add("box", "#7d4d47", [0,2.99,0],[4.61,.14,3.72]);
+    for(const z of [-1,1]) {
+      for(const x of [-1.4,1.4]) {
+        base.add("box", C.cream, [x,1.24,z*1.89],[1.04,.16,.28]);
+        for(const dx of [-.51,.51]) base.add("box","#6197ae",[x+dx,1.7,z*1.851],[.15,.88,.12]);
+        base.add("box", "#b46e4f", [x,1.05,z*1.99],[.98,.24,.31]);
+        for(let i=0;i<4;i++){
+          const xx=x-.34+i*.22;
+          base.add("ball",i%2?"#7cb650":"#4e9f56",[xx,1.18,z*2.00],[.13,.14,.12]);
+          base.add("ball",i%2?"#f095be":"#ffdc76",[xx,1.29,z*(2.03+(i%2)*.03)],[.085,.06,.076]);
+        }
+      }
+      for(let i=0;i<6;i++) {
+        const xx=(i-2.5)*.24;
+        base.add("box",i%2?"#fff0c8":"#e76a5e",[xx,1.97,z*2.08],[.24,.088,.66],[z*.30,0,0]);
+        base.add("box",i%2?"#ecd5b4":"#cf504d",[xx,1.865,z*2.386],[.24,.17,.07]);
+      }
+    }
+    for(const side of [-1,1]){
+      for(const z of [-.8,.8]){
+        base.add("box","#575e8e",[side*2.235,1.68,z],[.07,.91,.83]);
+        base.add("box","#95d7ef",[side*2.276,1.70,z],[.04,.71,.64]);
+        base.add("box",C.cream,[side*2.307,1.70,z],[.04,.06,.65]);
+        base.add("box",C.cream,[side*2.307,1.70,z],[.04,.71,.066]);
+        base.add("box","#b46e4f",[side*2.40,1.14,z],[.34,.19,.95]);
+        for(let i=0;i<4;i++){
+          base.add("ball",i%2?"#7eb256":"#48974b",[side*2.43,1.29,z-.31+i*.21],[.13,.124,.14]);
+          base.add("ball",i%2?"#ff9bb5":"#ffd570",[side*2.44,1.42,z-.31+i*.21],[.077,.06,.081]);
+        }
+      }
+      for(let j=1;j<=6;j++){
+        const d=j*.34;
+        base.add("box",j%3?"#d95d49":"#ed7157",[0,4.918-d*(1.9/2.45),side*d],[4.12,.022,.12],[side*.66,0,0]);
+      }
+    }
     return { base, paint };
   },
   barn() {

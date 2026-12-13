@@ -1,14 +1,14 @@
 // «Шарокат»: шар катится по радужным горкам в небе. Здесь игровой цикл, физика шара, камера, меню.
 import * as T from "../vendor/three/three.module.min.js?v=3ef88df3";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=3ef88df3";
-import { Track, trackMesh, railLights, tubeMeshes, HALF } from "./track.js?v=3ef88df3";
-import { R, sky, scenery, supports, gates, boostPads, obstacles, trampolines, gemField, skins, skinMaterial, ballMesh, effects } from "./world.js?v=3ef88df3";
+import { Track, trackMesh, railLights, tubeMeshes, HALF } from "./track.js?v=sky-ribbon-1";
+import { R, sky, scenery, supports, gates, boostPads, obstacles, trampolines, gemField, skins, skinMaterial, ballMesh, effects } from "./world.js?v=sky-ribbon-3";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=3ef88df3";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=3ef88df3";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=3ef88df3";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=3ef88df3";
 import { ShaderPass } from "../vendor/three/postprocessing/ShaderPass.js?v=3ef88df3";
-import { themeFor } from "./themes.js?v=3ef88df3";
+import { themeFor } from "./themes.js?v=sky-ribbon-1";
 
 // 20 уровней: каждая из 10 тем встречается дважды
 const LEVELS = 20;
@@ -67,6 +67,8 @@ sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 80 });
 sun.shadow.bias = -0.0004;
 scene.add(sun, sun.target);
+const vistaSun = new T.Vector3(18, 22, -9);
+const normalSun = new T.Vector3(-14, 30, 10);
 const heaven = sky(scene);
 const fx = effects(scene);
 const ball = ballMesh(scene, save.skin);
@@ -75,6 +77,24 @@ const landingShadow = new T.Mesh(
   new T.MeshBasicMaterial({ color: "#151835", transparent: true, opacity: 0.28, depthWrite: false }),
 );
 const shadowNormal = new T.Vector3(0, 0, 1);
+const shadowMask = document.createElement("canvas");
+shadowMask.width = shadowMask.height = 64;
+const ctx = shadowMask.getContext("2d");
+const shade = ctx.createRadialGradient(32, 32, 3, 32, 32, 32);
+shade.addColorStop(0, "#272152ca");
+shade.addColorStop(0.40, "#272152a4");
+shade.addColorStop(0.73, "#2721523b");
+shade.addColorStop(1, "#27215200");
+ctx.fillStyle = shade;
+ctx.fillRect(0, 0, 64, 64);
+const contactMap = new T.CanvasTexture(shadowMask);
+contactMap.colorSpace = T.SRGBColorSpace;
+const contact = new T.Mesh(new T.PlaneGeometry(1.8, 1.56),
+  new T.MeshBasicMaterial({ map: contactMap, transparent: true, depthWrite: false, opacity: 0.74, toneMapped: false }));
+contact.visible = false;
+scene.add(contact);
+const streakAt = new T.Vector3(), traceAt = new T.Vector3();
+let streakTimer = 0;
 const down = new T.Vector3(0, -1, 0);
 const shadowRay = new T.Raycaster(undefined, down, 0, 20);
 landingShadow.visible = false;
@@ -107,6 +127,14 @@ function loadLevel(n) {
   // Тема уровня: небо, туман, свет, дорожка, острова
   heaven.setTheme(theme);
   scene.fog.color.set(theme.fog);
+  scene.fog.near = theme.vista ? 92 : 170;
+  scene.fog.far = theme.vista ? 390 : 680;
+  renderer.toneMappingExposure = theme.vista ? 0.91 : 0.92;
+  vivid.uniforms.vibrance.value = theme.vista ? 0.12 : 0.65;
+  vivid.uniforms.contrast.value = theme.vista ? 0.06 : 0.10;
+  bloom.strength = theme.vista ? 0.31 : 0.5;
+  bloom.threshold = theme.vista ? 1.75 : 1.6;
+  hemi.groundColor.set(theme.vista ? "#a4b8ff" : "#ffd6e6");
   hemi.intensity = theme.light[0];
   sun.intensity = theme.light[1];
   sun.color.set(theme.light[2]);
@@ -188,6 +216,8 @@ function resetBall(s) {
   }
   el("combo").hidden = true;
   fx?.clear();
+  streakTimer = 0;
+  ball.rotation.set(0.65, -0.75, -0.27);
   el("speed")?.classList.remove("on");
   ballPosition();
   snapCamera = true;
@@ -397,8 +427,8 @@ const camPos = new T.Vector3(),
   look = new T.Vector3();
 function aim(dt) {
   const tall = camera.aspect < 1;
-  const back = tall ? 9.4 : 8,
-    high = tall ? 4.4 : 3.4;
+  const back = tall ? 6.9 : 5.7,
+    high = tall ? 3.3 : 2.55;
   const tr = lvl.track;
   if (b.state === "menu") {
     // В меню камера медленно облетает шар на старте
@@ -415,13 +445,20 @@ function aim(dt) {
     return;
   }
   tr.at(Math.max(0, b.s - back), F2);
-  const want = F2.p.clone().addScaledVector(F2.u, high).addScaledVector(F2.r, b.u * 0.45);
-  tr.at(b.s + 9, F);
-  const lookWant = ball.position.clone().lerp(F.p.clone().addScaledVector(F.u, R), 0.35);
-  const k = snapCamera ? 1 : 1 - Math.exp(-dt * 7);
+  const shoulder = tall || calm.matches ? 0 : -0.66;
+  const want = F2.p.clone().addScaledVector(F2.u, high).addScaledVector(F2.r, b.u * 0.65 + shoulder);
+  // at() clamps negative distances; extrapolate the first camera segment
+  // so the ball is visible before the player makes their first move.
+  if (b.s < back) want.addScaledVector(F2.f, b.s - back);
+  tr.at(b.s + 8.5, F);
+  // The lens follows the coming track, but the up vector stays tied to
+  // the ridden segment, so the horizon doesn't jump as a loop approaches.
+  const forward = F.p.clone().addScaledVector(F.u, R + 0.55);
+  const lookWant = ball.position.clone().lerp(forward, tall ? 0.45 : 0.53);
+  const k = snapCamera ? 1 : 1 - Math.exp(-dt * 10);
   camPos.lerp(want, k);
-  look.lerp(lookWant, snapCamera ? 1 : 1 - Math.exp(-dt * 10));
-  camUp.lerp(F2.u, snapCamera ? 1 : 1 - Math.exp(-dt * 5)).normalize();
+  look.lerp(lookWant, snapCamera ? 1 : 1 - Math.exp(-dt * 12));
+  camUp.lerp(F2.u, snapCamera ? 1 : 1 - Math.exp(-dt * 8)).normalize();
   snapCamera = false;
   camera.position.copy(camPos);
   if (calm.matches) shake = 0;
@@ -432,7 +469,7 @@ function aim(dt) {
   camera.up.copy(camUp);
   camera.lookAt(look);
   // Чем быстрее шар, тем шире обзор: так скорость чувствуется сильнее
-  const base = (tall ? 76 : 64) + clamp((b.v - 15) / 13, 0, 1) * 6;
+  const base = (tall ? 68 : 59) + clamp((b.v - 15) / 13, 0, 1) * 5;
   fovKick = Math.max(0, fovKick - dt * 0.6);
   const fov = calm.matches ? base : base + (b.boost > 0 ? 9 : 0) * Math.min(1, b.boost * 2) + fovKick * 3;
   if (Math.abs(camera.fov - fov) > 0.05) {
@@ -544,6 +581,18 @@ function frame(ms) {
     Sound.roll(b.state === "play" ? b.v : 0, b.state === "play" && !b.flying);
     lvl.track.at(b.s, F);
     landingShadow.visible = false;
+    contact.visible = (b.state === "play" || b.state === "ready" || b.state === "finish") &&
+      !F.air && !F.gaps && !F.tube && b.h < 0.12;
+    if (contact.visible) {
+      contact.position.copy(F.p).addScaledVector(F.r, b.u).addScaledVector(F.u, 0.033);
+      contact.quaternion.setFromUnitVectors(shadowNormal, F.u);
+    }
+    streakTimer -= dt;
+    if (!calm.matches && b.state === "play" && contact.visible && streakTimer <= 0 && (b.boost > 0.1 || (lvl.theme.vista && Math.abs(b.uTarget - b.u) > 0.36))) {
+      streakAt.copy(contact.position).addScaledVector(F.u, 0.08);
+      fx.streak(streakAt, F.f, F.r, F.u);
+      streakTimer = 0.045;
+    }
     if (b.state === "play" && (b.h > 0.1 || F.air) && !F.tube) {
       shadowRay.ray.origin.copy(ball.position);
       const road = shadowRay.intersectObject(lvl.road, true).find((hit) => hit.normal?.y > 0.25);
@@ -553,12 +602,13 @@ function frame(ms) {
         landingShadow.quaternion.setFromUnitVectors(shadowNormal, road.normal);
       }
     }
+    traceAt.copy(ball.position).addScaledVector(F.u, -R * 0.6);
     aim(dt);
     heaven.follow(camera.position);
-    sun.position.copy(ball.position).add(new T.Vector3(-14, 30, 10));
+    sun.position.copy(ball.position).add(lvl.theme.vista ? vistaSun : normalSun);
     sun.target.position.copy(ball.position);
     const rainbowTrail = b.combo >= 8 || save.skin === "rainbow";
-    fx.update(dt, ball.position, b.state === "play" || b.state === "finish", trailTint(), rainbowTrail);
+    fx.update(dt, traceAt, b.state === "play" || b.state === "finish", trailTint(), rainbowTrail);
     if (!calm.matches) el("speed").classList.toggle("on", b.boost > 0.3);
     else el("speed").classList.remove("on");
     // Полоска прогресса

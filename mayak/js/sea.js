@@ -103,6 +103,15 @@ export function makeSky() {
           col += vec3(1.3, 1.25, 1.0) * trail * uStar.w;
         }
         col += vec3(0.5, 0.45, 0.3) * uFlash * 0.22;
+        // Layered maritime clouds: the bright rim is backlit by the actual moon.
+        vec2 drift = vec2(p.x * 2.8 - uTime * .021, up * 7.2);
+        float cloudMass = noise(drift) * .68 + noise(drift * 2.14 + 9.17) * .24
+          + noise(drift * 4.23 + 4.72) * .08;
+        float back = exp(-md * 2.5);
+        float sheet = smoothstep(.47, .69, cloudMass) * smoothstep(.015, .18, up);
+        float lining = (smoothstep(.48,.54,cloudMass) - smoothstep(.54,.65,cloudMass)) * back;
+        col = mix(col, vec3(.022,.048,.12) + vec3(.035,.077,.16) * back, sheet * (.80 - .26*uDawn));
+        col += vec3(.10,.18,.32) * lining * smoothstep(.025,.16,up) * (1.0-uDawn*.60);
         // гроза: клубящиеся тучи прячут звёзды и луну
         if (uStorm > 0.0) {
           vec2 q = vec2(p.x * 1.6 + uTime * 0.05, up * 3.2);
@@ -197,11 +206,31 @@ export function makeSea() {
         ripple += (noise(p * vec2(3.1, 7.5) + vec2(0.5, -0.9) * t) - 0.5) * 0.25 * uStorm; // в грозу вода неспокойная
         float dash = smoothstep(0.64, 0.74, ripple);
         float glint = smoothstep(0.76, 0.90, ripple);
+        // Long, cross-bay swells; the reef/boat coordinates remain in the rules' plane.
+        float wavePhase = p.y * 1.88 + p.x * 0.24 + (swell - 0.5) * 3.7 - t * (1.42 + 0.7 * uStorm);
+        float crest = smoothstep(0.60, 0.94, sin(wavePhase)) *
+          smoothstep(0.38, 0.65, r1 * 0.72 + r2 * 0.28);
+        float lip = smoothstep(0.84, 0.99, sin(wavePhase)) * smoothstep(0.51, 0.72, ripple);
+        float surf = (0.68 * crest + 0.75 * lip) * (1.0 - 0.48 * smoothstep(0.6, 1.25, far));
         // вода: у берега бирюзовее, вдали темнее
         vec3 col = mix(vec3(0.014, 0.078, 0.140), vec3(0.008, 0.032, 0.095), smoothstep(0.0, 1.0, far));
         col *= 0.80 + 0.40 * swell;
         col += vec3(0.022, 0.060, 0.100) * dash * (1.0 + abs(uGust));
         col += vec3(0.080, 0.150, 0.230) * glint * 0.55;
+        col += vec3(0.10, 0.26, 0.38) * surf * (0.75 + 0.35 * uStorm);
+        // The small whitecaps follow the bend of each rolling crest. Keep
+        // their brightness below a lighthouse-lit boat so the route stays legible.
+        float rake = p.x * 6.7 + p.y * 1.1 + (r2 - 0.5) * 4.2 + t * 1.2;
+        float spray = pow(clamp(0.52 + 0.48 * sin(rake), 0.0, 1.0), 3.0);
+        float feath = lip * (0.34 + 0.66 * spray) * mix(0.65, 1.30, uStorm);
+        col += vec3(0.13, 0.22, 0.28) * feath * (1.0 - 0.5 * smoothstep(0.3, 1.25, far));
+        // Foam lingers behind breaking waves and opens into irregular small cells.
+        float wake = max(0.0, sin(wavePhase - 0.83));
+        float lace = (1.0-smoothstep(.019,.10,abs(r2 + r1*.46 - .77)));
+        float foamCells = wake * wake * lace * (1.0-smoothstep(.30,.70,far));
+        col += vec3(.095,.185,.25) * foamCells * (.28 + .58*uStorm);
+
+        col -= vec3(0.006, 0.024, 0.040) * smoothstep(0.45, 0.97, -sin(wavePhase));
         // лунная дорожка: полоса бликов под луной, шире к берегу
         float sx = gl_FragCoord.x / uRes.x * 2.0 - 1.0;
         float band = exp(-pow((sx - uMoonX) / (0.09 + 0.26 * (1.0 - min(far, 1.0))), 2.0));
@@ -221,7 +250,9 @@ export function makeSea() {
         vec3 warm = uWarm;
         vec3 shallow = vec3(0.070, 0.265, 0.315) * (0.82 + 0.36 * swell);
         col = mix(col, shallow, lit * 0.86);
-        col += warm * lit * (0.050 + dash * 0.22 + glint * 1.9);
+        col += warm * lit * (0.075 + dash * 0.26 + glint * 1.9 + surf * 0.42);
+        // Broken ribbons of warm light stay inside the same ellipse as gameplay.
+        col += warm * warm * max(s1, s2 * 0.66) * surf * 0.29;
         // блики луча: мелкие искры на ряби бегут и мерцают
         float sparkle = smoothstep(0.86, 0.97, noise(p * vec2(5.5, 11.0) + vec2(0.9, -1.4) * t)) * (0.55 + 0.45 * sin(t * 7.0 + p.x * 3.0));
         col += warm * sparkle * max(s1, s2 * 0.66) * 1.6;
@@ -243,8 +274,9 @@ export function makeSea() {
         // туман: полоса светлее и серее
         col = mix(col, vec3(0.20, 0.27, 0.36) + vec3(0.05) * n1, fogK * 0.42);
         // пена у берега
-        float shore = smoothstep(1.1, 0.0, p.y + (n2 - 0.5) * 0.9 + sin(p.x * 0.7 + t * 0.9) * 0.18) * smoothstep(-3.0, -1.2, p.y);
+        float shore = (1.0 - smoothstep(0.0, 1.1, p.y + (n2 - 0.5) * 0.9 + sin(p.x * 0.7 + t * 0.9) * 0.30)) * smoothstep(-3.0, -1.2, p.y);
         col = mix(col, vec3(0.34, 0.52, 0.62), shore * (0.3 + 0.7 * n3) * 0.6);
+        col += vec3(0.25, 0.34, 0.40) * shore * lip;
         // рассвет подкрашивает воду
         col = mix(col, vec3(0.16, 0.24, 0.33) * (0.8 + 0.4 * swell), uDawn * 0.5);
         col += vec3(0.30, 0.15, 0.06) * uDawn * (dash * 0.5 + glint * 0.9 + 0.05) * (0.3 + 0.7 * far);
@@ -272,7 +304,7 @@ export function makeFoam(max = 80) {
   const rock = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4); // x, z (сцены), радиус, фаза
   geometry.setAttribute("rock", rock);
   geometry.instanceCount = 0;
-  const uniforms = { uTime: { value: 0 }, uLit: { value: 0 } };
+  const uniforms = { uTime: { value: 0 }, uLit: { value: 0 }, uStorm: { value: 0 } };
   const material = new T.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -312,8 +344,17 @@ export function makeFoam(max = 80) {
         float ring = smoothstep(edge - 0.25, edge + 0.02, d) * (1.0 - smoothstep(edge + 0.08, edge + 0.40, d));
         float far = edge + 0.34 + breathe * 0.40;
         float wave = (smoothstep(far - 0.08, far, d) - smoothstep(far, far + 0.08, d)) * (1.0 - breathe) * 0.6;
-        float foam = ring * (0.62 + 0.28 * breathe) + wave;
-        gl_FragColor = vec4(vec3(0.42, 0.62, 0.76) * foam * (1.0 + uLit * 0.8), 1.0);
+        // A broken skirt of froth, stronger on the incoming side and full
+        // of small moving gaps. This is a material only, never a collision cue.
+        float leak = sin(a * 14.0 - uTime * 2.6 + vPhase * 3.5 + d * 7.0);
+        float scallop = .28 + .72 * smoothstep(-.58,.7,leak);
+        float swellSide = .58 + .42 * smoothstep(-.74,.76,cos(a + .53));
+        float lace = ring * (.50 + .28*breathe) * mix(.61,swellSide,.76)
+                   + wave * scallop;
+        float fringe = (smoothstep(edge + .06, edge + .25, d)
+                     - smoothstep(edge + .31, edge + .48, d))
+                     * scallop * swellSide * .24;
+        gl_FragColor = vec4(vec3(.44,.67,.80) * (lace+fringe) * (1.0+uLit*.62),1.0);
       }
     `,
   });
@@ -321,8 +362,59 @@ export function makeFoam(max = 80) {
   mesh.rotation.set(0, 0, 0);
   mesh.frustumCulled = false;
   mesh.renderOrder = -40;
+  // A cut of broken surf rolls into the exposed side of each rock, then
+  // rises and folds over. It shares the flat froth's instance locations.
+  const strip = new T.PlaneGeometry(2, 1, 18, 5);
+  const surge = new T.InstancedBufferGeometry();
+  surge.index = strip.index;
+  surge.setAttribute("position", strip.attributes.position);
+  surge.setAttribute("rock", rock);
+  surge.instanceCount = 0;
+  const breaker = new T.Mesh(surge, new T.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    vertexShader: /* glsl */ `
+      attribute vec4 rock;
+      uniform float uTime, uStorm;
+      varying vec2 vSurf;
+      varying float vRise, vPhase;
+      void main() {
+        float s = position.x, t = position.y + 0.5;
+        float phase = fract(uTime * (.33 + rock.w * .11) + rock.w);
+        float envelope = smoothstep(.08,.47,phase) * (1.0-smoothstep(.57,.98,phase));
+        float taper = max(0.0,cos(s * 1.57));
+        float ruffle = .76 + .16*sin(s * 9.0 - phase*3.0) + .08*cos(s*22.0+rock.w*9.0);
+        float height = (.19 + min(rock.z,1.8)*.21) * (1.0 + uStorm * 1.45) * taper * envelope * ruffle;
+        float angle = 1.45 + (rock.w-.5)*.8 + s*1.07;
+        float radius = rock.z + .08 + .20*(1.0-phase) + .22*t - .31*t*t;
+        vec3 world = vec3(rock.x+cos(angle)*radius, .044 + height*t, rock.y+sin(angle)*radius);
+        vSurf = vec2(s,t); vRise = height; vPhase = phase;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      uniform float uLit;
+      varying vec2 vSurf;
+      varying float vRise, vPhase;
+      void main() {
+        float s = vSurf.x, t = vSurf.y;
+        float upper = .70 + .14*sin(s*15.0-vPhase*4.0) + .075*sin(s*37.0);
+        float lace = smoothstep(.08,.42,t)*(1.0-smoothstep(upper,upper+.13,t));
+        float pinholes = .56 + .44*smoothstep(-.86,.52,sin(s*63.0 + t*8.0)*sin(t*22.0-s*18.0));
+        float alpha = lace * pinholes * smoothstep(.08,.33,vRise) * (1.0-smoothstep(.85,1.0,abs(s)));
+        vec3 water = mix(vec3(.12,.42,.55),vec3(.59,.87,.94),smoothstep(.15,.83,t));
+        gl_FragColor = vec4(water*(1.0+uLit*.3),alpha*.79);
+      }
+    `,
+  }));
+  breaker.frustumCulled = false;
+  breaker.renderOrder = -37;
   return {
     mesh,
+    breaker,
     uniforms,
     set(rocks) {
       const n = Math.min(max, rocks.length);
@@ -331,7 +423,7 @@ export function makeFoam(max = 80) {
         rock.setXYZW(i, r.x, -r.z, r.r, (i * 0.618) % 1);
       }
       rock.needsUpdate = true;
-      geometry.instanceCount = n;
+      geometry.instanceCount = surge.instanceCount = n;
     },
   };
 }

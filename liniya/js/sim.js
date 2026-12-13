@@ -629,7 +629,14 @@ class PhysSim {
       const v = M.Body.getVelocity(a);
       if (Math.hypot(v.x, v.y) > 1.2) this.fx.push({ k: "thud", x: pair.collision.supports[0]?.x ?? a.position.x, y: pair.collision.supports[0]?.y ?? a.position.y });
     }
-    if (ka === "bug" && kb === "line") this.fx.push({ k: "bonk", x: a.position.x, y: a.position.y });
+    if (ka === "bug" && kb === "line") {
+      const bug = this.bugs.find(z => z.b === a);
+      if (bug) bug.bonkAt = this.t; // only the renderer consumes this.
+      const support = pair.collision.supports?.[0] || a.position;
+      const dx=a.position.x-support.x,dy=a.position.y-support.y;
+      const d=Math.hypot(dx,dy)||1;
+      this.fx.push({ k:"bonk",x:support.x,y:support.y,dx:dx/d,dy:dy/d });
+    }
     if ((ka === "rock" || ka === "ball" || ka === "icicle" || ka === "spike") && kb === "line") {
       const v = M.Body.getVelocity(a);
       if (Math.hypot(v.x, v.y) > 2) this.fx.push({ k: "knock", x: a.position.x, y: a.position.y, v: Math.hypot(v.x, v.y) });

@@ -8,6 +8,7 @@ export const U = {
   uTime: { value: 0 },
   uWind: { value: 1 },
   uRadius: { value: 30 },
+  uCampPulse: { value: 10 },
   uPlayer: { value: new T.Vector3() },
   uFire: { value: new T.Vector4(0, 2, 0, 1) },
   uLamps: { value: [new T.Vector4(), new T.Vector4(), new T.Vector4(), new T.Vector4()] },
@@ -147,6 +148,8 @@ function makeGround(layout) {
     Object.assign(sh.uniforms, {
       uTime: U.uTime,
       uRadius: U.uRadius,
+      uCampPulse: U.uCampPulse,
+      uFire: U.uFire,
       uDawn: U.uDawn,
       uPaths: { value: paths },
       uPlaces: { value: places },
@@ -160,7 +163,8 @@ function makeGround(layout) {
         "#include <common>",
         `#include <common>
         varying vec3 vGround;
-        uniform float uTime, uRadius, uDawn;
+        uniform float uTime, uRadius, uDawn, uCampPulse;
+        uniform vec4 uFire;
         uniform vec4 uPaths[${paths.length}];
         uniform vec4 uPlaces[5];
         uniform vec3 uGarden;
@@ -209,7 +213,13 @@ function makeGround(layout) {
           totalEmissiveRadiance += vec3(1.0, 0.62, 0.22) * edge * dash * 0.9 * night;
           totalEmissiveRadiance += vec3(0.5, 0.26, 0.07) * exp(-pow((r - uRadius) / 2.2, 2.0)) * 0.12 * night;
           // внутри — тёплый отсвет костра
-          totalEmissiveRadiance += vec3(0.07, 0.035, 0.008) * (1.0 - smoothstep(0.0, uRadius, r)) * night;
+          float flicker = 0.87 + 0.13 * sin(a * 7.0 + r * 2.7 - uTime * 4.3);
+          totalEmissiveRadiance += vec3(0.20, 0.088, 0.021) * min(1.3, uFire.w)
+             * (1.0 - smoothstep(0.0, uRadius, r)) * flicker * night;
+          // Мягкая золотая волна появляется только после события подкладывания светлячков.
+          float phase = clamp(uCampPulse / 1.16, 0.0, 1.0);
+          float wave = exp(-pow((r - phase * uRadius * 0.9) / (0.65 + phase * 1.7), 2.0));
+          totalEmissiveRadiance += vec3(1.0, 0.42, 0.12) * wave * (1.0 - phase) * night * 0.64;
         }`,
       );
   };
@@ -590,6 +600,41 @@ function makeShrines(group, glows) {
   return out;
 }
 
+// Decorative ribbons wrap around the hanging lights. They have no light
+// radius, input target, or collider: they are scenery, not more pickups.
+function pathLightRibbon() {
+  const shape = new T.CatmullRomCurve3(Array.from({ length: 19 }, (_, i) => {
+    const t = i / 18, a = t * TAU * 1.05 - 1.15;
+    const r = .55 + .22 * Math.sin(t * Math.PI) + .21 * t;
+    return new T.Vector3(Math.cos(a) * r, -.41 + .89 * t, Math.sin(a) * r);
+  }));
+  const geo = new T.TubeGeometry(shape, 44, .020, 6, false);
+  const phase = { value: 0 };
+  const flow = { value: 0 };
+  const material = new T.ShaderMaterial({
+    uniforms: { phase, flow },
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: `
+      varying float along;
+      void main() {
+        along = uv.x;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float phase, flow;
+      varying float along;
+      void main() {
+        float ends = smoothstep(0.0,.13,along) * (1.0-smoothstep(.81,1.0,along));
+        float w = fract(along - flow * .44 + phase);
+        float k = (w-.47)*7.0; float ember = exp(-k*k);
+        gl_FragColor = vec4(vec3(.94,.43,.105) + vec3(.51,.32,.11)*ember, ends*(.29+ember*.60));
+      }
+    `,
+  });
+  return { geo, material, phase, flow };
+}
+
 // ---------- Лагерь ----------
 function makeCamp(layout, group) {
   const wood = new T.MeshStandardMaterial({ color: "#4e3626", roughness: 0.95, flatShading: true });
@@ -671,7 +716,73 @@ function makeCamp(layout, group) {
     log.position.set(9.5 + (i % 3) * 0.46, 0.22 + Math.floor(i / 3) * 0.4, -3 + (i >= 3 ? 0.23 : 0));
     group.add(log);
   }
-  return { embersBed };
+  // Гранитная арка в лесу и вымощенная тропа: только сценография, игровая сетка не меняется.
+  const gate = new T.Group();gate.position.set(6.6,0,-20.4);gate.rotation.y=-.28;group.add(gate);
+  const blocks=[], stoneShape=new T.BoxGeometry(1,1,1), sideStone=["#49566c","#536477","#3f5265","#5d6879"];
+  for(const s of [-1,1]) {
+    const x=s*2.15;
+    for(let i=0;i<8;i++){
+      const drift=Math.sin(i*9.51+s)*.065;
+      blocks.push({geo:stoneShape,color:sideStone[(i+4+s)%4],m:mat(x+drift,.31+i*.545,.04*s,.74+(i%2)*.10,.509,.8,.018*s,i*.011,s*.013)});
+    }
+    for(let i=0;i<3;i++)blocks.push({geo:stoneShape,color:sideStone[(i+2)%4],m:mat(s*(2.15+i*.035),.20+i*.17,.08,1.10-i*.12,.16,1.19-i*.16)});
+  }
+  for(let i=0;i<13;i++){
+    const a=i/12*Math.PI;
+    blocks.push({geo:stoneShape,color:sideStone[(i+1)%4],m:mat(Math.cos(a)*2.15,4.36+Math.sin(a)*1.80,.0,.78,.56,.81,0,.048*Math.sin(i),a-Math.PI/2)});
+  }
+  const cap=mergeParts(blocks);
+  gate.add(new T.Mesh(cap,new T.MeshStandardMaterial({vertexColors:true,roughness:.88,flatShading:true})));
+  const bronze=new T.MeshStandardMaterial({color:"#724b37",metalness:.48,roughness:.51});
+  const gold=new T.MeshBasicMaterial({color:hot("#f8ac52",1.3)});
+  const lampCap=new T.ConeGeometry(.38,.28,12);
+  for(const s of [-1,1]){
+    const lamp=new T.Group();lamp.position.set(s*1.63,3.8,.72);gate.add(lamp);
+    const bulb=new T.Mesh(new T.CylinderGeometry(.21,.23,.49,9),gold);lamp.add(bulb);
+    const hood=new T.Mesh(lampCap,bronze); hood.position.y=.36; lamp.add(hood);
+    const rim=new T.Mesh(new T.CylinderGeometry(.25,.275,.10,10),bronze);rim.position.y=-.255;lamp.add(rim);
+    const hook=new T.Mesh(new T.TorusGeometry(.20,.022,6,16),bronze);hook.position.set(s*.19,.68,-.46);lamp.add(hook);
+  }
+  // Decorative lanterns frame the trail without spawning a real safe/light zone.
+  // Glowing paper is deliberately weaker than either the fire or the player's lantern.
+  const pathLights=[], frameMat=new T.MeshStandardMaterial({color:"#725a49",metalness:.22,roughness:.7});
+  const glassMat=new T.MeshBasicMaterial({color:hot("#ffad55",1.33)});
+  const threadMat=new T.MeshBasicMaterial({color:"#4c3a36"});
+  const ribbon = pathLightRibbon();
+  for(const [i,x,y,z] of [[0,2.4,2.8,-11.8],[1,6.7,3.8,-11.8],[2,4.0,3.04,-15.0],[3,7.3,3.52,-16.3],[4,2.9,3.6,-18.7],[5,7.95,4.0,-19.2]]){
+    const hanger=new T.Group();hanger.position.set(x,y,z);group.add(hanger);
+    const bob=new T.Group();hanger.add(bob);bob.position.y=-.43;
+    const shell=new T.Mesh(new T.SphereGeometry(.24,10,8),glassMat);shell.scale.set(.84,1.10,.84);bob.add(shell);
+    const bottom=new T.Mesh(new T.CylinderGeometry(.13,.14,.04,10),frameMat);bottom.position.y=-.255;bob.add(bottom);
+    const top=new T.Mesh(new T.ConeGeometry(.23,.16,10),frameMat);top.position.y=.274;bob.add(top);
+    for(const n of [0,1,2,3]){
+      const a=n*Math.PI/2, orbit=new T.Mesh(new T.TorusGeometry(.221,.010,4,10,Math.PI),frameMat);
+      orbit.rotation.set(0,a,Math.PI*.50);orbit.scale.y=1.12;bob.add(orbit);
+    }
+    const cord=new T.Mesh(new T.CylinderGeometry(.012,.012,.39,4),threadMat);cord.position.y=-.07;hanger.add(cord);
+    const orbit = new T.Mesh(ribbon.geo, ribbon.material);
+    orbit.name = "path-lantern-light-ribbon";
+    orbit.rotation.y = i * 1.375;
+    orbit.onBeforeRender = () => { ribbon.phase.value = i * .29; ribbon.material.uniformsNeedUpdate = true; };
+    bob.add(orbit);
+    pathLights.push({bob,i});
+  }
+  const lane=[], wild=[], leafGeo=new T.IcosahedronGeometry(1,1), throat=new T.CylinderGeometry(.02,.04,.57,5), chip=new T.SphereGeometry(1,9,7);
+  for(let j=0;j<20;j++){
+    const k=j/19, x=2.65+3.99*k+Math.sin(k*2.2)*.9,z=-6.1-k*14.1;
+    const c=j%3===0?"#494f65":j%3===1?"#676272":"#535665";
+    lane.push({geo:leafGeo,color:c,m:mat(x,.02,z,1.21,.06,.65,0,Math.sin(j*8)*.16,0)});
+    if(j%2===0)for(const side of [-1,1]){
+      const ax=x+side*(1.55+Math.sin(j*1.8)*.24),az=z+.3*Math.cos(j);
+      wild.push({geo:throat,color:"#4e6f4a",m:mat(ax,.29,az,1,1,1,0,0,.05*side)});
+      for(let m=0;m<5;m++){const t=TAU*m/5;
+        wild.push({geo:chip,color:j%4?"#f0d7b1":"#edebd2",m:mat(ax+Math.cos(t)*.12,.54+.02*Math.sin(t),az+Math.sin(t)*.13,.14,.05,.11,0,-t,0)});
+      }
+      wild.push({geo:chip,color:"#e2b15e",m:mat(ax,.56,az,.07,.07,.07)});
+    }
+  }
+  for(const parts of [lane,wild]) group.add(new T.Mesh(mergeParts(parts),new T.MeshStandardMaterial({vertexColors:true,roughness:.85})));
+  return { embersBed, pathLights, ribbon };
 }
 
 // ---------- Участок сада ----------
@@ -822,6 +933,7 @@ export function buildWorld(scene, layout, grassMax) {
   const places = makePlaces(layout, group, glows);
   const shrines = makeShrines(group, glows);
   const camp = makeCamp(layout, group);
+  const reducedPath = matchMedia("(prefers-reduced-motion: reduce)");
   makeGardenBase(group, glows);
   const garden = makeGarden(group);
   return {
@@ -837,6 +949,12 @@ export function buildWorld(scene, layout, grassMax) {
       grass.visible = k > 0;
     },
     update(t, run) {
+      const less = reducedPath.matches;
+      camp.ribbon.flow.value = less ? 0 : t;
+      for(const {bob,i} of camp.pathLights){
+        bob.rotation.z=less ? 0 : Math.sin(t*1.3+i*1.21)*.17;
+        bob.rotation.x=less ? 0 : Math.cos(t*1.0+i*.76)*.11;
+      }
       for (const r of places.runes) r.material.color.setScalar(1.6 + Math.sin(t * 1.3) * 0.8).multiply(new T.Color("#b48cff"));
       places.crystals.forEach((c, i) => (c.material.emissiveIntensity = 1.1 + Math.sin(t * 1.7 + i) * 0.4));
       places.lanterns.forEach((l, i) => (l.position.y += Math.sin(t * 1.4 + i) * 0.003));

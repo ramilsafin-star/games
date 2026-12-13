@@ -11,7 +11,7 @@ const drawings = {
   banana: '<path d="M15 22Q28 46 48 17Q49 44 32 49Q20 47 13 29Z" fill="#ffe66d" stroke="#b48938"/>',
   wafer: '<rect x="25" y="9" width="12" height="44" rx="5" fill="#e6ad6f" stroke="#9f6542" transform="rotate(24 31 31)"/><path d="m31 20 9 4m-13 4 9 4m-13 4 9 4" stroke="#9f6542"/>',
   syrup:
-    '<path d="M15 39q9-17 18-7t14-14M15 45q9-13 18-6t17-10" fill="none" stroke="#ab4568" stroke-width="5"/>',
+    '<path d="M15 39q9-17 18-7t14-14M15 45q9-13 18-6t17-10" fill="none" stroke="#74392a" stroke-width="5"/>',
   stars:
     '<path d="m27 14 4 10 11 1-8 7 2 11-9-6-10 5 3-11-8-7 11-1z" fill="#ffc255" stroke="#bc813a"/><path d="m43 35 2 5 6 1-5 3 1 6-5-3-4 2 1-5-4-4 6-1z" fill="#eb8396"/>',
   cherry:

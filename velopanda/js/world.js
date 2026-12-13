@@ -15,10 +15,10 @@ const clamp = T.MathUtils.clamp;
 const glossy = (color, extra = {}) => new T.MeshPhysicalMaterial({ color, roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.2, ...extra });
 const matte = (color, extra = {}) => new T.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
 const glowing = (color, k = 2) => new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.4 });
-const FRONT = 2.4;
+const FRONT = 6.25;
 
 export const THEMES = {
-  park: { sky: ["#5fc8ff", "#c8f0ff"], grass: "#62d26f", grass2: "#86e07a", lip: "#45b95a", path: "#e8c890", dirt: ["#c98b55", "#a8703f", "#7a4f2c"], fog: "#d6f1ff", deco: "park" },
+  park: { sky: ["#5fc8ff", "#c8f0ff"], grass: "#72a94c", grass2: "#a9c46b", lip: "#639343", path: "#bfa997", dirt: ["#c98b55", "#a8703f", "#7a4f2c"], fog: "#d6f1ff", deco: "park" },
   meadow: { sky: ["#7fb8ff", "#ffe8c8"], grass: "#9fdc5a", grass2: "#c2e85f", lip: "#7fbf3f", path: "#e8c890", dirt: ["#c98b55", "#a8703f", "#7a4f2c"], fog: "#fff0dc", deco: "meadow" },
   beach: { sky: ["#3fb4ff", "#d8f6ff"], grass: "#ffe2a0", grass2: "#ffd88a", lip: "#f0c070", path: "#fff0c8", dirt: ["#f0c070", "#d8a050", "#b8803a"], fog: "#e0f8ff", deco: "beach" },
   city: { sky: ["#8f9fff", "#ffd8e8"], grass: "#7fd07f", grass2: "#8fe08f", lip: "#5fb05f", path: "#7a7f92", dirt: ["#b8a8c8", "#9a8ab0", "#7a6a90"], fog: "#f0e0f0", deco: "city" },
@@ -26,7 +26,7 @@ export const THEMES = {
   candy: { sky: ["#ff9fd0", "#fff0c8"], grass: "#ffb8e0", grass2: "#ffd0ea", lip: "#ff8fc8", path: "#fff4f8", dirt: ["#c89be8", "#b07ad8", "#8f5bc0"], fog: "#ffe8f4", deco: "candy" },
 };
 export const BIKES = [
-  { id: "red", name: "Красный", need: 0, frame: "#ff4f6d", helmet: "#ffc533" },
+  { id: "red", name: "Красный", need: 0, frame: "#d74439", helmet: "#efb832" },
   { id: "mint", name: "Мятный", need: 15, frame: "#2fd0a6", helmet: "#ff8fd0" },
   { id: "rocket", name: "Ракета", need: 35, frame: "#3f6bff", helmet: "#ffffff", fire: true },
   { id: "rainbow", name: "Радужный", need: 55, frame: "rainbow", helmet: "#b47cff" },
@@ -42,6 +42,27 @@ function canvasTexture(w, h, draw) {
   t.anisotropy = 4;
   return t;
 }
+const scarfKnit = canvasTexture(160, 64, (ctx,w,h) => {
+  ctx.fillStyle="#c6c6c6";ctx.fillRect(0,0,w,h);
+  for(let i=0;i<38;i++)for(let row=0;row<8;row++){
+    const x=i*4.3,y=row*8;
+    ctx.strokeStyle=(i+row)%3?"#eeeeee":"#dddddd";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(x,y+1);ctx.quadraticCurveTo(x+2.7,y+3,x+1.6,y+6.6);ctx.stroke();
+    ctx.strokeStyle="#929292";ctx.lineWidth=.8;
+    ctx.beginPath();ctx.moveTo(x+.54,y+1.7);ctx.lineTo(x+1.9,y+6.2);ctx.stroke();
+  }
+  ctx.fillStyle="#f1f1f1";ctx.fillRect(0,4,w,2);ctx.fillRect(0,h-6,w,2);
+});
+const scarfRelief=scarfKnit.clone();scarfRelief.colorSpace=T.NoColorSpace;scarfRelief.needsUpdate=true;
+const scarfFringe=canvasTexture(128,64,(ctx,w,h)=>{
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,w,h);
+  ctx.fillStyle="#000000";
+  for(let j=0;j<8;j++){
+    const y=4+j*8,x=103+j%3*3;
+    ctx.beginPath();ctx.moveTo(x,y-1);ctx.lineTo(w,y-2.0);ctx.lineTo(w,y+2.0);ctx.closePath();ctx.fill();
+  }
+});
+scarfFringe.colorSpace=T.NoColorSpace;
 const glowTex = canvasTexture(64, 64, (x) => {
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, "rgba(255,255,255,1)");
@@ -135,6 +156,15 @@ function rider(bike) {
     w.position.set(x, 0, 0);
     const tire = new T.Mesh(new T.TorusGeometry(R - 0.04, 0.05, 10, 36), dark);
     w.add(tire);
+    const grip = new T.InstancedMesh(new T.BoxGeometry(.046, .022, .064), matte("#3d3939"), 28);
+    const block = new T.Object3D();
+    for(let i=0;i<28;i++){
+      const a=i/28*pie*2;
+      block.position.set((R-.002)*Math.sin(a),(R-.002)*Math.cos(a),0);
+      block.rotation.z=-a;
+      block.updateMatrix();grip.setMatrixAt(i,block.matrix);
+    }
+    w.add(grip);
     const rim = new T.Mesh(new T.TorusGeometry(R - 0.09, 0.015, 6, 36), chrome);
     w.add(rim);
     for (let k = 0; k < 8; k++) {
@@ -159,7 +189,45 @@ function rider(bike) {
   tube([0, 0, 0], [0.32, 0.5, 0]);
   tube([0.32, 0.5, 0], [0.86, 0.55, 0]);
   tube(crank, [0.86, 0.55, 0]);
-  tube([0.86, 0.55, 0], [L, 0, 0], 0.04);
+  // Fork legs clear the actual turning wheel and have visible chrome suspension stanchions.
+  for (const z of [-.091,.091]) {
+    const bottom=[L,0,z], mid=[L-.105,.245,z], crown=[.875,.512,z];
+    tube(bottom,mid,.036,frameMat);
+    tube(mid,crown,.024,chrome);
+    tube([L-.034,.11,z],[L-.088,.207,z],.044,frameMat);
+  }
+  tube([.865,.511,-.119],[.865,.511,.119],.037,dark);
+  tube([L,0,-.116],[L,0,.116],.028,chrome);
+  const derailleur = new T.Mesh(new T.SphereGeometry(.067,11,8), dark);
+  derailleur.position.set(-.047,-.060,.127);g.add(derailleur);
+  const chainZ=.133, radiusFront=.097, radiusRear=.055;
+  const path = [[-.017,.051,chainZ],[.015,.057,chainZ],[.40,.136,chainZ],[.51,.111,chainZ],
+    [.519,.008,chainZ],[.43,-.057,chainZ],[.04,-.055,chainZ],[-.045,-.048,chainZ],[-.059,.011,chainZ]];
+  const chainCurve=new T.CatmullRomCurve3(path.map(q=>new T.Vector3(...q)), true, "centripetal");
+  // One small repeat map follows the chain path; real rotating cogs remain easy to see at rest.
+  const linkMap=canvasTexture(96,24,(ctx,w,h)=>{
+    ctx.fillStyle="#3c3540";ctx.fillRect(0,0,w,h);
+    for(let i=0;i<4;i++){
+      const x=i*24, band=ctx.createLinearGradient(0,0,0,h);
+      band.addColorStop(0,"#746b65");band.addColorStop(.42,"#d1c5af");band.addColorStop(1,"#484347");
+      ctx.fillStyle=band;ctx.fillRect(x+1,2,21,20);
+      ctx.fillStyle="#797e87";ctx.beginPath();ctx.arc(x+5,12,2.4,0,pie*2);ctx.arc(x+19,12,2.4,0,pie*2);ctx.fill();
+    }
+  });
+  linkMap.wrapS=T.RepeatWrapping;linkMap.repeat.x=9;
+  const chain=new T.Mesh(new T.TubeGeometry(chainCurve,56,.015,5,true),
+    new T.MeshStandardMaterial({map:linkMap,roughness:.65,metalness:.27}));
+  chain.name="Moving bicycle chain";g.add(chain);
+  const cog=(radius,x,y)=>{
+    const m=new T.Mesh(new T.TorusGeometry(radius,.014,5,21),chrome);
+    m.position.set(x,y,chainZ-.009);g.add(m);
+    for(let i=0;i<3;i++){
+      const pin=new T.Mesh(new T.BoxGeometry(radius*1.72,.012,.018),dark);
+      pin.rotation.z=i*pie/3;m.add(pin);
+    }
+    return m;
+  };
+  const chainCogs=[cog(radiusRear,0,0),cog(radiusFront,...crank)];
   tube([0.86, 0.55, 0], [0.82, 0.78, 0], 0.035, chrome);
   const bar = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 0.5, 8).rotateX(pie / 2), chrome);
   bar.position.set(0.8, 0.8, 0);
@@ -179,7 +247,60 @@ function rider(bike) {
   const parcel = new T.Sprite(new T.SpriteMaterial({ map: canvasTexture(64, 64, () => {}), transparent: true }));
   parcel.position.set(1.0, 0.86, 0);
   parcel.scale.setScalar(0.34);
-  g.add(parcel);
+  parcel.material.depthWrite = false;
+  parcel.position.set(1.14, 0.85, 0.16);
+  parcel.scale.setScalar(0.19);
+  const cargo = new T.Group();
+  cargo.position.set(1, 0.73, 0);
+  const cardboard = glossy("#ffcb68", { roughness: 0.62, clearcoat: 0.12 });
+  const tape = matte("#ffe3a2");
+  const box = new T.Mesh(new RoundedBoxGeometry(0.31, 0.24, 0.27, 2, 0.026), cardboard);
+  box.position.y = 0.11;
+  cargo.add(box);
+  const band = new T.Mesh(new T.BoxGeometry(0.085, 0.248, 0.276), tape);
+  band.position.copy(box.position);
+  cargo.add(band);
+  const twine=matte("#93633b",{roughness:1});
+  function cord(points, radius=.008) {
+    const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
+    const o=new T.Mesh(new T.TubeGeometry(path,15,radius,6,false),twine);
+    cargo.add(o);
+  }
+  for(const z of [-.087,.087]){
+    cord([[-.148,.105,z],[-.145,.223,z],[-.106,.237,z],[.103,.237,z],[.152,.213,z],[.154,.089,z]]);
+  }
+  for(const shift of [-1,1]){
+    cord([[0,.242,0],[.019*shift,.273,.045*shift],[.101*shift,.27,.030*shift],[.080*shift,.243,-.017*shift],[0,.242,0]],.009);
+    cord([[0,.243,0],[.042*shift,.228,-.087*shift],[.083*shift,.205,-.120*shift]],.007);
+  }
+  const knot=new T.Mesh(new T.SphereGeometry(.017,8,6),twine);
+  knot.position.set(0,.248,0);cargo.add(knot);
+
+  parcel.position.sub(cargo.position);
+  cargo.add(parcel);
+  g.add(cargo);
+  const satchel=new T.Group();
+  satchel.position.set(-.16,.68,.054);
+  const leather = matte("#eba83c"), edging=matte("#563c29"), clip=glossy("#d5a35b",{metalness:.40});
+  const pouch=new T.Mesh(new RoundedBoxGeometry(.45,.44,.28,3,.046),leather); satchel.add(pouch);
+  const flap=new T.Mesh(new RoundedBoxGeometry(.456,.15,.046,3,.026),matte("#f7ca63"));
+  flap.position.set(0,.132,.133);satchel.add(flap);
+  for(const a of [-1,1]){
+    const strap=new T.Mesh(new T.BoxGeometry(.05,.4,.037),edging); strap.position.set(a*.132,-.010,.149);satchel.add(strap);
+    const buckle=new T.Mesh(new RoundedBoxGeometry(.084,.065,.044,2,.014),clip); buckle.position.set(a*.132,.047,.171);satchel.add(buckle);
+  }
+  for(const z of [-.13,.14]) {
+    tube([0,.10,z],[-.25,.466,z],.024,dark);
+    tube([.29,.504,z],[-.37,.476,z],.024,dark);
+    tube([.22,.47,z],[-.33,.47,z],.02,dark);
+  }
+  tube([-.36,.475,-.14],[-.36,.475,.145],.026,dark);
+  g.add(satchel);
+  const lampHousing = new T.Mesh(new T.CylinderGeometry(.082,.074,.080,18).rotateZ(-pie/2), chrome);
+  lampHousing.position.set(.954,.53,.024);g.add(lampHousing);
+  const lampLens = new T.Mesh(new T.SphereGeometry(.067,16,12),glowing("#fff0be",.46));
+  lampLens.scale.set(.32,1,1);
+  lampLens.position.set(.999,.53,.024);g.add(lampLens);
   // Педали
   const pedals = new T.Group();
   pedals.position.set(...crank);
@@ -192,8 +313,20 @@ function rider(bike) {
   pedals.add(pedalL, pedalR);
   g.add(pedals);
   // Панда
-  const white = matte("#ffffff", { roughness: 0.75 }),
-    black = matte("#22222e");
+  const fuzz=canvasTexture(128,64,(ctx,w,h)=>{
+    ctx.fillStyle="#a5a5a5";ctx.fillRect(0,0,w,h);
+    let seed=3819;
+    const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(let i=0;i<1000;i++){
+      const x=r()*w,y=r()*h,shade=Math.floor(114+r()*124);
+      ctx.strokeStyle=`rgb(${shade},${shade},${shade})`;
+      ctx.lineWidth=.25+r()*.70;ctx.beginPath();
+      ctx.moveTo(x,y);ctx.quadraticCurveTo(x+.72,y+1.6,x+2.25,y+3.01);ctx.stroke();
+    }
+  });
+  fuzz.colorSpace=T.NoColorSpace;
+  const white = matte("#f4e8d9", {roughness:.88,bumpMap:fuzz,bumpScale:.010}),
+    black = matte("#27202a",{roughness:.84,bumpMap:fuzz,bumpScale:.008});
   const body = new T.Group();
   body.position.set(0.32, 0.6, 0);
   g.add(body);
@@ -206,10 +339,26 @@ function rider(bike) {
   tummy.scale.set(0.6, 1, 0.9);
   tummy.position.set(0.2, 0.18, 0);
   body.add(tummy);
-  const scarf = new T.Mesh(new T.TorusGeometry(0.15, 0.05, 8, 20), glossy(bike.frame === "rainbow" ? "#ff4f6d" : bike.frame));
+  const cloth = matte(bike.id === "red" || bike.frame === "rainbow" ? "#c33e37" : bike.frame,{
+    side:T.DoubleSide,map:scarfKnit,bumpMap:scarfRelief,bumpScale:.011,roughness:.89,
+  });
+  const ends = cloth.clone();
+  ends.alphaMap=scarfFringe;ends.alphaTest=.5;
+  ends.name="Knitted scarf with fringed ends";
+  const scarf = new T.Mesh(new T.TorusGeometry(0.15, 0.047, 8, 20), cloth);
   scarf.rotation.x = pie / 2;
   scarf.position.set(0.12, 0.45, 0);
   body.add(scarf);
+  const ribbons = [.105,.079].map((width,i)=>{
+    const geo=new T.PlaneGeometry(.53-i*.10,width,12,2);
+    const mesh=new T.Mesh(geo,ends);
+    mesh.position.set(.004,.445,i===0?.077:-.058);
+    mesh.name="courier-scarf-ribbon";
+    body.add(mesh);
+    return {mesh,base:geo.attributes.position.array.slice(),width};
+  });
+  const jersey = new T.Mesh(new T.SphereGeometry(.23,18,14),matte(bike.id==="red"?"#e6ab3f":bike.helmet));
+  jersey.position.set(.061,.191,.005); jersey.scale.set(1,1.04,1.02); body.add(jersey);
   const tail = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), black);
   tail.position.set(-0.2, 0.05, 0);
   body.add(tail);
@@ -217,8 +366,14 @@ function rider(bike) {
   head.position.set(0.16, 0.6, 0);
   body.add(head);
   const arms = [];
-  const skull = new T.Mesh(new T.SphereGeometry(0.25, 22, 16), white);
-  head.add(skull);
+  const skull = new T.Mesh(new T.SphereGeometry(0.262, 28, 20), white);
+  skull.scale.set(.99,1,1.08);head.add(skull);
+  const muzzle = new T.Mesh(new T.SphereGeometry(.124,22,14),white);
+  muzzle.scale.set(.63,.60,1.04); muzzle.position.set(.213,-.068,0);head.add(muzzle);
+  const grin = new T.Mesh(new T.SphereGeometry(.057,16,10),matte("#3d2330"));
+  grin.scale.set(.32,1,1.33);grin.position.set(.267,-.105,0);head.add(grin);
+  const tongue=new T.Mesh(new T.SphereGeometry(.023,12,9),matte("#d47b7c"));
+  tongue.scale.x=.36;tongue.position.set(.287,-.127,.012);head.add(tongue);
   for (const s of [-1, 1]) {
     const patch = new T.Mesh(new T.SphereGeometry(0.08, 14, 10), black);
     patch.scale.set(0.45, 1.25, 0.95);
@@ -227,13 +382,15 @@ function rider(bike) {
     head.add(patch);
     head.userData.eyes ||= [];
     head.userData.ears ||= [];
-    const eye = new T.Mesh(new T.SphereGeometry(0.034, 10, 8), new T.MeshBasicMaterial({ color: "#ffffff" }));
+    const eye = new T.Mesh(new T.SphereGeometry(.043, 15, 10), matte("#fff8e9"));
     eye.position.set(0.25, 0.05, s * 0.09);
     head.add(eye);
-    const pupil = new T.Mesh(new T.SphereGeometry(0.018, 8, 6), new T.MeshBasicMaterial({ color: "#1d1420" }));
+    const pupil = new T.Mesh(new T.SphereGeometry(0.023, 12, 8), glossy("#493222",{roughness:.22}));
     pupil.position.set(0.272, 0.05, s * 0.09);
     head.add(pupil);
-    head.userData.eyes.push(eye, pupil);
+    const glint=new T.Mesh(new T.SphereGeometry(.009,8,6),new T.MeshBasicMaterial({color:0xffffff}));
+    glint.position.set(.298,.063,s*.09+.009);head.add(glint);
+    head.userData.eyes.push(eye,pupil,glint);
     const cheek = new T.Mesh(new T.SphereGeometry(0.035, 10, 8), matte("#ff9fb8"));
     cheek.scale.set(0.4, 0.6, 1);
     cheek.position.set(0.22, -0.07, s * 0.15);
@@ -248,12 +405,27 @@ function rider(bike) {
     arms.push({ arm, s });
   }
   const nose = new T.Mesh(new T.SphereGeometry(0.035, 10, 8), black);
-  nose.position.set(0.25, -0.04, 0);
+  nose.position.set(0.288, -0.036, 0);
   head.add(nose);
-  const smile = new T.Mesh(new T.TorusGeometry(0.04, 0.012, 6, 14, pie), black);
-  smile.position.set(0.235, -0.09, 0);
-  smile.rotation.set(pie, pie / 2, 0);
-  head.add(smile);
+  // Protective glasses: dark lenses with a golden bridge.
+  const lens = new T.SphereGeometry(0.076, 15, 10);
+  const tint = glossy("#3e7e9f", { roughness: 0.17, clearcoat: 0.86, metalness:.26 });
+  const frame = new T.TorusGeometry(0.075, 0.012, 7, 16).rotateY(pie / 2);
+  const amber = glossy("#cc8e44", { metalness: 0.4 });
+  for (const side of [-1, 1]) {
+    const glass = new T.Mesh(lens, tint);
+    glass.scale.x = 0.33;
+    glass.position.set(0.185, 0.168, side * 0.101);
+    glass.rotation.z=.59;
+    head.add(glass);
+    const rim = new T.Mesh(frame, amber);
+    rim.position.copy(glass.position);
+    rim.rotation.z=.59;
+    head.add(rim);
+  }
+  const bridge = new T.Mesh(new T.BoxGeometry(0.035, 0.025, 0.09), amber);
+  bridge.position.set(0.198, 0.179, 0);
+  head.add(bridge);
   // Шлем
   // Шлем — шапочкой на макушке, уши торчат по бокам
   const helmet = new T.Mesh(new T.SphereGeometry(0.262, 22, 14, 0, pie * 2, 0, pie * 0.32), glossy(bike.helmet, { roughness: 0.25 }));
@@ -278,8 +450,8 @@ function rider(bike) {
     g.add(fire);
   }
   g.traverse((o) => o.isMesh && (o.castShadow = true));
-  body.scale.setScalar(1.18);
-  return { group: g, wheels, pedals, legs, arms, head, body, parcel, fire, crank: new T.Vector3(...crank) };
+  body.scale.setScalar(1.26);
+  return { group: g, wheels, pedals, legs, arms, head, body, parcel, cargo, satchel, ribbons, cardboard, fire, linkMap, chainCogs, crank: new T.Vector3(...crank) };
 }
 
 export class World {
@@ -346,6 +518,7 @@ export class World {
     G.traverse((o) => o.geometry && o.geometry.dispose());
     G.clear();
     this.track = track;
+    this.deliveryMills=[];
     const th = THEMES[track.theme];
     this.theme = th;
     const g = makeGround(track.ground);
@@ -364,7 +537,7 @@ export class World {
     // Поверхность: газон по краям, дорожка посередине
     const xs = [];
     for (let x = x0; x <= x1; x += 0.4) xs.push(x);
-    const zs = [FRONT, FRONT - 0.2, 0.75, 0.55, -0.55, -0.75, -2.5, -6, -12, -22];
+    const zs = [FRONT, FRONT - 0.2, 3.1, 1.65, 0.75, 0.55, -0.55, -0.75, -2.5, -6, -12, -22];
     const pos = [],
       col = [],
       idx = [];
@@ -433,6 +606,11 @@ export class World {
       G.add(new T.Mesh(face, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide })));
     }
     this.decorate(track, th, g, R, x0, x1);
+    if (th.deco === "park" || th.deco === "city") {
+      this.deliveryLane(g, x0, x1);
+      this.addDeliveryMill(g,5.49,-8.70,.88);
+      if(track.length>39)this.addDeliveryMill(g,track.length*.66,-10.9,.88);
+    }
     // Таблички через каждые 10 м после ворот
     for (let m = 10; CONFIG.gate + m < track.length; m += 10) {
       const x = CONFIG.gate + m;
@@ -561,6 +739,134 @@ export class World {
     g.traverse((o) => o.isMesh && (o.castShadow = true));
     g.scale.setScalar(1.3);
     return g;
+  }
+  deliveryLane(g, x0, x1) {
+    // All extras are outside collision simulation; instancing keeps the street inexpensive.
+    const lists={plaster:[],roof:[],trim:[],glass:[],shade:[],plant:[],bloom:[],iron:[],amber:[],paving:[]};
+    const houses=[0xd89a69,0xe6b984,0xcd8c70,0xe0c09b];
+    const tiles=[0x9b4838,0xb85b43,0xc96b4e,0xd37f55];
+    const stones=[0xa49d90,0xb6a295,0x948e88,0xb3a99b,0xaca19a];
+    const leaf=[0x608840,0x7f9b4e,0x598545,0x9ea74c];
+    const blooms=[0xd24463,0xe97c8e,0xf2bc68,0xffe6b0];
+    const add=(name,x,y,z,a,b,c,k=0xffffff,rx=0,ry=0,rz=0)=>lists[name].push([x,y,z,a,b,c,k,rx,ry,rz]);
+    for(let i=0,x=x0+2;x<x1;x+=5.2,i++){
+      const z=-4.6-(i%3)*.65, y=g(x),h=2.68+(i%4)*.47,C=houses[i%4],face=z+1;
+      add("plaster",x,y+h/2,z,4.2,h,2,C);
+      add("trim",x,y+.19,face,4.27,.34,.11,0xa99785);
+      add("trim",x,y+h-.05,face+.08,4.32,.16,.19,0xc88d66);
+      for(const s of [-1,1]) for(let u=0;u<5;u++)for(let v=0;v<6;v++){
+        add("roof",x-1.94+u*.957,y+h+.86-v*.137,z+s*(.095+v*.266),1.01,.082,.314,tiles[(i+u+v*2)%4],s*.48);
+      }
+      add("trim",x,y+h+.88,z,4.85,.154,.18,0xa25038);
+      for(const k of [-1,0,1]){
+        const wx=x+k*1.25, wy=y+h*.73;
+        add("trim",wx,wy,face+.029,.62,.75,.105,0xad6d51);
+        add("glass",wx,wy,face+.09,.44,.55,.055,(i+k+6)%3===0?0x81b3c9:0x6593ab);
+        add("trim",wx,wy,face+.122,.052,.56,.035,0x805038);
+        add("trim",wx,wy+.028,face+.12,.46,.046,.039,0x805038);
+        add("trim",wx,wy-.38,face+.21,.76,.116,.34,0xbc7b51);
+        for(let l=0;l<5;l++){
+          add("plant",wx+(l-2)*.13,wy-.28,face+.265,.123,.14,.123,leaf[(l+i)%4]);
+          add("bloom",wx+(l-2)*.121,wy-.159+Math.sin(l+i)*.06,face+.29,.072,.062,.060,blooms[(l+i)%4]);
+        }
+      }
+      add("trim",x-.69,y+.59,face+.054,.87,1.18,.128,0x694938);
+      add("trim",x-.69,y+1.11,face+.09,.97,.11,.14,0xb38262);
+      add("glass",x-.69,y+.81,face+.125,.54,.42,.045,0x80a1af);
+      add("glass",x+.80,y+.77,face+.068,1.14,.61,.09,0x719aac);
+      for(let j=0;j<12;j++){
+        const sx=x-1.65+j*.283;
+        add("shade",sx,y+1.44,face+.42,.284,.045,.67,j%2?0xf9e4c6:0xb64943,.20);
+        add("shade",sx,y+1.32,face+.74,.282,.172,.037,j%2?0xf9e4c6:0xb64943);
+      }
+      const l=x+2.35,zl=-2.13,Y=g(l);
+      add("iron",l,Y+.91,zl,.062,1.82,.062,0x42413a);
+      add("iron",l,Y+.09,zl,.17,.18,.17,0x42413a);
+      add("amber",l,Y+1.91,zl,.22,.23,.22,0xffc777);
+      add("iron",l,Y+2.05,zl,.26,.08,.26,0x3f423a);
+      add("iron",l,Y+1.76,zl,.23,.076,.23,0x3f423a);
+      // The slatted wooden benches by the shopfronts echo the street in the
+      // cover. They are batched with the facade, beyond the cycling path.
+      if(i%2===0){
+        const bx=x+1.26,bz=-1.65,by=g(bx),iron=0x3b5145;
+        for(let j=0;j<4;j++)add("trim",bx,by+.39,bz-.24+.147*j,1.63,.075,.128,j%2?0xa46b42:0xb97644);
+        for(let j=0;j<3;j++)add("trim",bx,by+.57+j*.115,bz-.30-j*.027,1.64,.094,.069,0xb47850,0,0,.006);
+        for(const s of [-1,1]){
+          const ax=bx+s*.59;
+          add("iron",ax,by+.22,bz-.22,.085,.44,.086,iron,-.13);
+          add("iron",ax,by+.19,bz+.19,.083,.39,.089,iron,.17);
+          add("iron",ax,by+.48,bz-.29,.072,.56,.080,iron,-.22);
+          add("iron",ax,by+.57,bz-.045,.10,.065,.50,iron);
+          for(let j=0;j<3;j++)add("iron",ax,by+.57+j*.115,bz-.255-j*.027,.038,.033,.019,0xc1874f);
+        }
+      }
+    }
+    for(let i=0,x=x0;x<x1;x+=1.1,i++){
+      const side=i%4<3?1:-1,z=side*(1.15+(i%7)*.29),y=g(x);
+      const n=i*.72;
+      for(let j=0;j<3;j++){
+        const d=(j-1)*.12;
+        add("plant",x+d,y+.11,z,.13,.14,.12,leaf[(j+i)%4],0,n);
+        add("bloom",x+d+.017,y+.239,z,.046,.039,.043,blooms[(j+i)%4],0,n);
+      }
+    }
+    for(let j=0,x=x0;x<x1;x+=.442,j++){
+      for(let k=0;k<4;k++){
+        const px=x+(k%2)*.217, py=g(px)+.018;
+        add("paving",px,py,.40-k*.267,.425,.049,.248,stones[(j*3+k*2+Math.floor(j/3))%5],0,Math.sin(j*4.3+k)*.055);
+      }
+      for(const side of [-1,1]) add("paving",x,g(x)+.035,side*.67,.427,.10,.125,stones[(j+3)%5]);
+    }
+    const o=new T.Object3D(), shadeTint=new T.Color();
+    for(const [name,items] of Object.entries(lists)){
+      const geo=name==="plant"||name==="bloom" ? new T.IcosahedronGeometry(1,1) : name==="paving" ? new RoundedBoxGeometry(1,1,1,1,.14) : new T.BoxGeometry(1,1,1);
+      const material=name==="amber"?glowing("#ffffff",.49):matte("#ffffff");
+      if(name==="amber")material.emissive.set(0xd38c42);
+      const chunks = new Map();
+      for(const row of items){
+        const index=Math.floor(row[0]/19);
+        if(!chunks.has(index))chunks.set(index,[]);
+        chunks.get(index).push(row);
+      }
+      for(const rows of chunks.values()){
+        const mesh=new T.InstancedMesh(geo,material,rows.length);
+        for(let i=0;i<rows.length;i++){
+          const [x,y,z,a,b,c,k,rx,ry,rz]=rows[i];
+          o.position.set(x,y,z);o.scale.set(a,b,c);o.rotation.set(rx,ry,rz);o.updateMatrix();
+          mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,shadeTint.setHex(k));
+        }
+        mesh.computeBoundingSphere();
+        mesh.receiveShadow=name==="paving";
+        this.trackGroup.add(mesh);
+      }
+    }
+  }
+  addDeliveryMill(g,x,z,scale) {
+    const tower=new T.Group();tower.position.set(x,g(x)-.18,z);tower.scale.setScalar(scale);
+    tower.name="courier-lane-windmill";
+    this.trackGroup.add(tower);
+    const stucco=matte("#e3bb88"), red=matte("#a14441"), brown=matte("#765343"), cream=matte("#f7d8a4");
+    const box=new T.BoxGeometry(1,1,1);
+    const part=(parent,geo,m,x,y,z,wx=1,wy=1,wz=1)=>{
+      const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(wx,wy,wz);parent.add(o);return o;
+    };
+    part(tower,new T.CylinderGeometry(.76,1.18,4,12),stucco,0,2,0);
+    part(tower,new T.CylinderGeometry(.94,1.17,.23,12),brown,0,.2,0);
+    part(tower,new T.ConeGeometry(1.02,1.19,12),red,0,4.56,0);
+    part(tower,box,brown,0,1.01,1.07,.53,.9,.071);
+    for(const x of [-.54,.50]){
+      part(tower,box,brown,x,2.52,.83,.31,.46,.085);
+      part(tower,box,cream,x,2.54,.875,.218,.36,.061);
+    }
+    const rotor=new T.Group();rotor.name="red-windmill-sails";rotor.position.set(0,3.8,.89);tower.add(rotor);
+    for(let i=0;i<4;i++){
+      const blade=new T.Group();blade.rotation.z=i*Math.PI/2+.24;rotor.add(blade);
+      part(blade,box,brown,0,1.04,0,.112,2.15,.095);
+      part(blade,box,red,.21,1.39,.029,.39,1.30,.058);
+      for(let j=0;j<4;j++)part(blade,box,cream,.21,.94+j*.28,.062,.36,.039,.037);
+    }
+    part(rotor,new T.SphereGeometry(.19,12,8),red,0,0,.11);
+    this.deliveryMills.push({rotor,phase:x*.16});
   }
   decorate(track, th, g, R, x0, x1) {
     const G = this.trackGroup;
@@ -741,7 +1047,26 @@ export class World {
     const moving = ride.state === "ride";
     this.spin += (moving ? CONFIG.speed / R : 0) * dt;
     for (const w of rd.wheels) w.rotation.z = -this.spin;
-    rd.pedals.rotation.z = -this.spin * 0.45;
+    rd.pedals.rotation.z = -this.spin * .45;
+    rd.chainCogs[0].rotation.z=-this.spin;
+    rd.chainCogs[1].rotation.z=rd.pedals.rotation.z;
+    rd.linkMap.offset.x=this.motion.matches?0:T.MathUtils.euclideanModulo(this.spin*.18,1);
+    const tip = ride.cfg.tip;
+    const danger = moving ? clamp((ride.a - ride.slope(x) - (tip - 0.24)) / 0.24, 0, 1) : 0;
+    rd.cargo.rotation.z = moving && !this.motion.matches ? Math.sin(this.spin * 0.75) * (0.05 + 0.19 * danger) - ride.a * 0.1 : 0;
+    rd.cardboard.color.setRGB(1, 0.60 - 0.28 * danger, 0.14);
+    rd.cargo.position.y = 0.73 + (moving && !this.motion.matches ? 0.024 * Math.sin(this.spin * 1.46) : 0);
+    const wave=(!this.motion.matches && moving)?1:0;
+    for(const [i,{mesh,base}] of rd.ribbons.entries()){
+      const pos=mesh.geometry.attributes.position;
+      for(let j=0;j<pos.count;j++){
+        const u=(base[j*3]+.265-i*.05)/(.53-i*.10);
+        pos.setXYZ(j,-u*(.53-i*.10),base[j*3+1]+(.052*Math.sin(this.time*9-u*5+i)*wave+.095-i*.045)*u,Math.sin(this.time*7-u*5+i)*u*.046*wave);
+      }
+      pos.needsUpdate=true;
+      mesh.geometry.computeVertexNormals();
+    }
+    rd.satchel.rotation.z=Math.sin(this.spin*.58)*.095*wave-.22*ride.a;
     // Панда держится почти прямо: тело поворачивается назад относительно рамы
     if (!this.fallen) rd.body.rotation.z = -ride.a * 0.72;
     rd.body.updateMatrix();
@@ -801,18 +1126,18 @@ export class World {
     }
     // Камера: чуть впереди велосипеда, плавно
     const aspect = this.camera.aspect;
-    const lookAhead = aspect > 1 ? 3 : 1.8;
+    const lookAhead = aspect > 1 ? 2.45 : 1.45;
     const tx = x + lookAhead,
       ty = g(x + 2) + 1.5;
     const a = 1 - Math.pow(0.02, dt);
     this.camX += (tx - this.camX) * a;
     this.camY += (ty - this.camY) * a;
     const vf = T.MathUtils.degToRad(34);
-    const needW = aspect > 1 ? 12.5 : 8,
-      needH = 5.6;
+    const needW = aspect > 1 ? 10.9 : 6.9,
+      needH = 5.03;
     const hf = 2 * Math.atan(Math.tan(vf / 2) * aspect);
     const dist = Math.max(needW / 2 / Math.tan(hf / 2), needH / 2 / Math.tan(vf / 2));
-    this.camera.position.set(this.camX, this.camY + dist * 0.1, dist);
+    this.camera.position.set(this.camX + dist*.055, this.camY + dist * 0.165, dist);
     this.camera.lookAt(this.camX, this.camY, 0);
     this.sun.position.set(x - 6, 14, 10);
     this.sun.target.position.set(x, 0, 0);
@@ -962,6 +1287,7 @@ export class World {
       }
     }
     if (this.onFrame) this.onFrame(dt);
+    for(const {rotor,phase} of this.deliveryMills||[]) rotor.rotation.z=phase+(this.motion.matches?0:t*.39);
     for (const c of this.clouds || []) c.position.x += dt * 0.4;
     // Птички в небе: летят стайкой мимо, машут крыльями и возвращаются с другой стороны
     if (!this.birds) {

@@ -122,18 +122,32 @@ function brickBox(w, h, d, x, y, z) {
 }
 
 const BUILD = {
-  // Стекло: сплошной фасад в синеву
-  glass(k, rng) {
-    k.add("solid", cube(FLOOR_W, 0.3, FLOOR_W, 0, 0.15, 0, "#cfd5dc"), cube(FLOOR_W, 0.3, FLOOR_W, 0, H - 0.15, 0, "#cfd5dc"), cube(FLOOR_W - 1, H - 0.6, FLOOR_W - 1, 0, H / 2, 0, "#16222e"));
-    k.around((s) => {
-      const n = 5;
-      const pw = (FLOOR_W - 0.4) / n;
-      for (let i = 0; i < n; i++) {
-        const x = -HALF + 0.2 + pw * (i + 0.5);
-        s.add("glass", pane(rng, pw - 0.1, H - 0.72, x, H / 2, HALF - 0.16, "#6fc0f0"));
+  // Бирюзовый фасад с глубоким остеклением и тёплыми светящимися арками.
+  glass(k,rng) {
+    const base="#1d72b9", tile="#f2d5a5", seam="#195f98";
+    k.add("solid",cube(FLOOR_W-.16,H-.36,FLOOR_W-.16,0,H*.50,0,base),
+      cube(FLOOR_W+.31,.25,FLOOR_W+.31,0,H-.125,0,tile),
+      cube(FLOOR_W+.08,.23,FLOOR_W+.08,0,.115,0,"#c9b9a2"),
+      cube(FLOOR_W+.12,.075,FLOOR_W+.12,0,H-.39,0,"#05528c"));
+    k.around((side)=>{
+      side.add("solid",cube(.37,H-.48,.16,-6.8,H*.5,HALF,seam),cube(.37,H-.48,.16,6.8,H*.5,HALF,seam));
+      for(const x of [-4.7,-1.56,1.56,4.7]) {
+        const y=H*.49;
+        side.add("solid",plainPart(archShape(2.40,2.77),tile,x,y,HALF+.014),
+          cube(2.57,.14,.41,x,.72,HALF+.09,"#bca77d"),
+          cube(2.51,.10,.46,x,.79,HALF+.13,"#fff0cb"));
+        side.add("glass",pane(rng,1.94,2.28,x,y,HALF+.032,"#b3d5de",archShape(1.94,2.28)));
+        side.add("solid",cube(.11,1.97,.10,x,y-.09,HALF+.065,"#fff0ce"),
+          cube(1.91,.094,.1,x,y+.09,HALF+.066,"#f7dca8"));
+        if(Math.abs(x)<2) {
+          side.add("solid",cube(2.19,.25,.44,x,.77,HALF+.28,"#b1735c"));
+          for(let j=0;j<5;j++){
+            const rosette= .13+rng()*.06;
+            side.add("plant",ball(.223,x+(j-2)*.33,.96,HALF+.36,"#4bb34f",.90,0));
+            if(j%2===0)side.add("plant",ball(rosette,x+(j-2)*.33,1.12,HALF+.40,j===0?"#fa8fac":"#f6ba65",.72,0));
+          }
+        }
       }
-      for (let i = 0; i <= n; i++) s.add("metal", cube(0.14, H - 0.5, 0.26, -HALF + 0.2 + pw * i, H / 2, HALF - 0.1, "#3c4754"));
-      s.add("metal", cube(FLOOR_W - 0.2, 0.1, 0.24, 0, H * 0.72, HALF - 0.1, "#3c4754"));
     });
   },
   // Кирпичный дом с балконами
@@ -304,7 +318,20 @@ const BUILD = {
   // Золотой купол с флагом
   dome(k) {
     k.add("solid", plainPart(new T.CylinderGeometry(6.4, 6.8, 2, 28), "#f2eadb", 0, 1, 0));
-    k.add("metal", plainPart(new T.SphereGeometry(6, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), "#ffc94f", 0, 2, 0));
+    k.add("metal", plainPart(new T.SphereGeometry(6, 36, 16, 0, Math.PI * 2, 0, Math.PI / 2), "#ffc94f", 0, 2, 0));
+    // A scalloped crown and seams catch sunset. These remain in the floor instance kit.
+    const rib=new T.TorusGeometry(6.005,.082,5,21,Math.PI/2);
+    for(let i=0;i<14;i++){
+      const a=i/14*Math.PI*2;
+      k.add("metal",plainPart(rib.clone().rotateY(a),i%2?"#e89e39":"#f2b944",0,2,0));
+      if(i%2===0){
+        const x=6.47*Math.sin(a),z=6.47*Math.cos(a);
+        k.add("metal",ball(.215,x,1.63,z,"#dcac54",1,0));
+      }
+    }
+    k.add("metal",plainPart(new T.TorusGeometry(6.23,.155,6,36).rotateX(Math.PI/2),"#dea041",0,1.91,0),
+      plainPart(new T.TorusGeometry(6.46,.092,6,36).rotateX(Math.PI/2),"#f6d280",0,1.48,0),
+      ball(.38,0,7.85,0,"#fbd367",1.17,0));
     k.add("metal", plainPart(new T.CylinderGeometry(0.1, 0.16, 7, 8), "#d8e2ea", 0, 11, 0));
     k.add("solid", cube(2.8, 1.5, 0.08, 1.45, 13.5, 0, "#ff4f5e"));
   },
@@ -381,7 +408,7 @@ function brickTexture() {
 export class Floors {
   constructor(scene) {
     // Общие значения для всех окон и рыбок: насколько темно и докуда уже включили свет
-    this.shared = { uLight: { value: 0 }, uSweep: { value: 1e5 }, uTime: { value: 0 } };
+    this.shared = { uLight: { value: 0 }, uSweep: { value: 1e5 }, uTime: { value: 0 }, uJoin: { value: new T.Vector4() } };
     const shared = this.shared;
     const solid = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.02 });
     const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.82 });
@@ -393,14 +420,16 @@ export class Floors {
     glass.onBeforeCompile = (s) => {
       s.uniforms.uLight = shared.uLight;
       s.uniforms.uSweep = shared.uSweep;
+      s.uniforms.uJoin = shared.uJoin;
       s.vertexShader = s.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aWin; attribute float iSeed; uniform float uSweep; varying float vLit;")
+        .replace("#include <common>", "#include <common>\nattribute float aWin; attribute float iSeed; uniform float uSweep; uniform vec4 uJoin; varying float vLit; varying float vJoin;")
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           float floorY = instanceMatrix[3][1];
+          vJoin = (1.0 - smoothstep(0.12, 0.60, distance(instanceMatrix[3].xyz, uJoin.xyz))) * uJoin.w;
           vLit = step(0.36, fract(aWin * 7.13 + iSeed * 3.37)) * smoothstep(floorY - 1.0, floorY + 1.0, uSweep);`);
       s.fragmentShader = s.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uLight; varying float vLit;")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.25, 0.86, 0.42) * vLit * uLight;");
+        .replace("#include <common>", "#include <common>\nuniform float uLight; varying float vLit; varying float vJoin;")
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.25, 0.86, 0.42) * (vLit * uLight + 0.73 * vJoin);");
     };
     glass.customProgramCacheKey = () => "floor-glass";
     const fish = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: "#333333" });

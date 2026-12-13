@@ -69,7 +69,7 @@ function bakeSky(renderer) {
         float gas = smoothstep(0.44, 0.8, n1 * (0.42 + 0.9 * band));
         float wisps = smoothstep(0.46, 0.85, n2) * (0.3 + 0.7 * band);
         float dust = smoothstep(0.42, 0.7, n3) * band;
-        vec3 violet = vec3(0.34, 0.08, 0.46), teal = vec3(0.03, 0.27, 0.38), rose = vec3(0.6, 0.12, 0.24);
+        vec3 violet = vec3(0.25, 0.035, 0.51), teal = vec3(0.025, 0.245, 0.51), rose = vec3(0.65, 0.046, 0.32);
         vec3 gasColor = mix(violet, teal, smoothstep(0.38, 0.62, fbm(q * 0.7 + 3.0, 3)));
         gasColor = mix(gasColor, rose, smoothstep(0.52, 0.76, fbm(q * 0.9 + 40.0, 3)) * 0.75);
         vec3 col = vec3(0.003, 0.005, 0.012);
@@ -77,12 +77,18 @@ function bakeSky(renderer) {
         col += mix(teal, vec3(0.55, 0.8, 1.0), 0.45) * wisps * gas * 0.22;
         col += vec3(0.012, 0.016, 0.03) * band;
         col *= 1.0 - dust * 0.7;
+        // Dark mottled nebula with narrow blue and raspberry-lit ridges instead of a uniform fog.
+        float ridge = abs(n2 - (0.50 + 0.07 * sin(q.y * 6.0 + warp.x * 2.4)));
+        float filaments = (1.0 - smoothstep(0.018, 0.105, ridge)) * smoothstep(0.35, 0.67, n3) * band;
+        vec3 hue = mix(vec3(0.016,0.22,0.68), vec3(0.65,0.028,0.32), smoothstep(-0.74,0.64,d.x + 0.40*n1));
+        col += hue * filaments * (0.12 + 0.27*gas);
+        col += vec3(0.043,0.073,0.146) * wisps * filaments;
         // Тёплая дымка вокруг Солнца.
         col += vec3(0.6, 0.32, 0.1) * pow(max(dot(d, sunDir), 0.0), 5.0) * (0.06 + 0.1 * n1);
         // Звёздная пыль: мелкие точки, яркие звёзды рисуются отдельно и остаются чёткими.
         vec3 cell = d * 250.0;
         float h = hash13(floor(cell));
-        float star = step(0.9962, h) * smoothstep(0.4, 0.0, length(fract(cell) - 0.5));
+        float star = step(0.9962, h) * (1.0 - smoothstep(0.0, 0.4, length(fract(cell) - 0.5)));
         col += vec3(0.75, 0.86, 1.0) * star * (0.25 + 0.75 * band) * fract(h * 91.7);
         col = pow(col, vec3(1.0 / 2.2));
         col += (hash13(d * 913.0) - 0.5) / 255.0; // без этого на тёмных переходах видны полосы
@@ -231,7 +237,7 @@ function makeEarth(center, radius) {
           float land = smoothstep(0.5, 0.53, h);
           float peak = smoothstep(0.6, 0.74, h);
           float arid = smoothstep(0.42, 0.6, fbm4(uv * 0.55 + 40.0).g);
-          vec3 sea = mix(vec3(0.006, 0.03, 0.1), vec3(0.01, 0.13, 0.2), smoothstep(0.38, 0.5, h));
+          vec3 sea = mix(vec3(0.004, 0.025, 0.095), vec3(0.016, 0.19, 0.48), smoothstep(0.38, 0.5, h));
           vec3 ground = mix(vec3(0.045, 0.16, 0.05), vec3(0.34, 0.25, 0.12), arid);
           ground = mix(ground, vec3(0.44, 0.42, 0.4), peak);
           vec3 albedo = mix(sea, ground, land);
@@ -254,14 +260,27 @@ function makeEarth(center, radius) {
           col += vec3(1.0, 0.82, 0.58) * glint * 1.3;
 
           // Ночная сторона: города светятся только на суше и только без облаков.
-          float city = smoothstep(0.6, 0.86, vn(uv * 46.0)) * smoothstep(0.42, 0.66, vn(uv * 7.0 + 9.0));
-          col += vec3(1.0, 0.6, 0.24) * city * land * (1.0 - peak) * (1.0 - day) * (1.0 - cloud) * 2.2;
+          vec2 hub = (uv + warp*0.33) * 42.0;
+          float lights = smoothstep(0.59,0.91,vn(hub)) + 0.34 * smoothstep(0.67,0.94,vn(hub*2.42+12.0));
+          float settlements=smoothstep(.35,.68,vn(uv*7.0+9.0));
+          float cities = lights * settlements;
+          float coast = 1.0 - smoothstep(0.012,0.061,abs(h-.527));
+          // Warm clusters, a faint evening glow between them and no lights over the water.
+          float dusk = 1.0 - smoothstep(-.02,.52,ndl);
+          float chainNoise=vn(hub*.31+warp*5.7);
+          float grids=smoothstep(.81,.985,vn(hub*2.85-17.0))*smoothstep(.46,.79,chainNoise);
+          float lowland=(1.-peak)*land*(1.-cloud);
+          col += vec3(1.0,.55,.18) * (cities*(.43+.58*coast)+grids*.84) * lowland * (dusk*dusk+.095) * 2.25;
+          col += vec3(.38,.16,.046)*lowland*settlements*dusk*.076;
           col += vec3(0.004, 0.008, 0.02) * (1.0 - day);
 
           // Дымка воздуха у края диска.
           float rim = pow(1.0 - max(dot(n, view), 0.0), 2.4);
           vec3 air = mix(vec3(1.0, 0.4, 0.16), vec3(0.2, 0.5, 1.0), smoothstep(-0.05, 0.3, ndl));
           col = mix(col, air * (0.1 + 0.95 * day), rim * 0.85 * smoothstep(-0.3, 0.05, ndl));
+          float warmAngle=(ndl-.085)*5.75;
+          float amberRim=smoothstep(.84,.99,rim)*exp(-warmAngle*warmAngle);
+          col+=vec3(.39,.17,.055)*amberRim;
           gl_FragColor = vec4(col, 1.0);
           ${FINISH}
         }`,
@@ -287,10 +306,10 @@ function makeEarth(center, radius) {
           vec3 ray = normalize(vWorld - cameraPosition);
           vec3 nearest = cameraPosition + ray * dot(center - cameraPosition, ray);
           float height = length(nearest - center) - radius;
-          float glow = exp(-max(height, 0.0) / 7.5) * smoothstep(50.0, 12.0, height);
+          float glow = exp(-max(height, 0.0) / 8.6) * (1.0 - smoothstep(12.0, 50.0, height));
           float ndl = dot(normalize(nearest - center), sunDir);
-          vec3 tone = mix(vec3(1.0, 0.36, 0.12), vec3(0.24, 0.55, 1.0), smoothstep(-0.12, 0.26, ndl));
-          gl_FragColor = vec4(tone * glow * smoothstep(-0.3, 0.1, ndl) * 1.35, 1.0);
+          vec3 tone = mix(vec3(1.0, 0.36, 0.12), vec3(0.14, 0.72, 1.0), smoothstep(-0.12, 0.26, ndl));
+          gl_FragColor = vec4(tone * glow * smoothstep(-0.3, 0.1, ndl) * 1.66, 1.0);
           ${FINISH}
         }`,
     }),
@@ -384,7 +403,7 @@ function buildStation() {
   const hull = metal("#44536e");
   const dark = metal("#1b2435");
   const pale = metal("#93a7c2", { metalness: 0.6, roughness: 0.34 });
-  const cyan = lit("#47c5ff", 2.1);
+  const cyan = lit("#35e4fc", 2.55);
   const warm = lit("#ffd08a", 1.5);
   const blinkers = [];
   const beacon = (parent, x, y, z, color, phase, size = 2.6) => {
@@ -398,6 +417,50 @@ function buildStation() {
   const track = at(part(GEO.wave, cyan, 8.4, 8.4, 3), 0, -3.95, 0);
   track.rotation.x = Math.PI / 2;
   station.add(track);
+  // Сегментированная палуба: холодные световые рёбра и тёплая маркировка.
+  // Все детали остаются ниже линии прицеливания.
+  const graphite = metal("#28313e", { metalness: 0.48, roughness: 0.46 });
+  const enamel = metal("#ce692e", { metalness: 0.32, roughness: 0.44 });
+  const sector = new T.Object3D();
+  const panel = new T.Object3D();
+  for (const [mat, x, y, z, w, h, d, count] of [
+    [graphite, 0, -4.22, -8.67, 1.8, 0.46, 1.58, 16],
+    [pale, 0, -3.96, -8.75, 1.42, 0.08, 0.64, 16],
+    [cyan, 0, -3.93, -8.28, 1.22, 0.06, 0.11, 16],
+    [enamel, 0.48, -3.90, -8.74, 0.29, 0.07, 0.67, 8],
+    [dark,0,-4.12,-9.17,1.58,.16,.34,16],
+    [cyan,0,-4.12,-9.37,1.14,.079,.087,16],
+    [pale,0,-4.03,-9.31,1.52,.045,.086,16],
+    [graphite,0,-4.74,-8.12,1.69,.29,.69,16],
+    [warm, .6,-4.74,-8.49,.14,.074,.051,8],
+  ]) {
+    const batch = new T.InstancedMesh(GEO.box, mat, count);
+    panel.position.set(x, y, z);
+    panel.scale.set(w, h, d);
+    panel.updateMatrix();
+    for (let i = 0; i < count; i++) {
+      sector.rotation.y = TAU * i / count;
+      sector.updateMatrix();
+      batch.setMatrixAt(i, sector.matrix.clone().multiply(panel.matrix));
+    }
+    station.add(batch);
+  }
+  const sequencer = new T.InstancedMesh(GEO.box, new T.MeshBasicMaterial({toneMapped:false}), 24);
+  const guide = new T.Object3D();
+  const pilotLight = new T.Color("#44c6e8");
+  const dimPilot = new T.Color("#125881");
+  const dial = new T.Color();
+  for (let i = 0; i < sequencer.count; i++) {
+    const a = i * TAU / sequencer.count;
+    guide.position.set(Math.sin(a) * 7.24,-3.93,Math.cos(a) * 7.24);
+    guide.rotation.y = a;
+    guide.scale.set(.55,.048,.095);
+    guide.updateMatrix();
+    sequencer.setMatrixAt(i,guide.matrix);
+    sequencer.setColorAt(i,dimPilot);
+  }
+  sequencer.name = "deck-guide-sector";
+  station.add(sequencer);
   for (let i = 0; i < 12; i++) {
     const angle = (i / 12) * TAU;
     const plate = at(part(GEO.box, metal("#324967"), 0.82, 0.5, 3.8), Math.cos(angle) * 8.4, -4.25, Math.sin(angle) * 8.4);
@@ -452,6 +515,14 @@ function buildStation() {
     station,
     update(t, dt) {
       wheel.rotation.y += dt * 0.035;
+      if (dt > 0) {
+        for (let i = 0; i < sequencer.count; i++) {
+          const phase = i * TAU / sequencer.count - t * 1.45;
+          const k = .20 + .80 * Math.pow(.5 + .5 * Math.cos(phase), 4);
+          sequencer.setColorAt(i, dial.copy(dimPilot).lerp(pilotLight,k));
+        }
+        sequencer.instanceColor.needsUpdate = true;
+      }
       for (const { light, phase } of blinkers) light.material.opacity = (t * 0.55 + phase) % 1 < 0.12 ? 1 : 0.04;
     },
   };
@@ -494,17 +565,18 @@ export function buildSpace(renderer, scene) {
   sun.add(flare(hot("#fff3d6", 9), 170), flare(hot("#ffc98a", 1.1), 950), flare(hot("#ffe2b0", 1.3), 2500, 44));
   scene.add(sun);
 
-  const earth = makeEarth(V(130, -949, -575), 900);
-  scene.add(earth.surface, earth.air, makeRinged(98, V(510, 725, -1147)));
+  const earth = makeEarth(V(130, -900, -591), 900);
+  scene.add(earth.surface, earth.air, makeRinged(56, V(760, 760, -1247)));
   const { station, update } = buildStation();
   scene.add(station);
   scene.environment = makeEnvironment(renderer);
   scene.environmentIntensity = 0.75;
 
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   return {
     update(t, dt) {
-      earth.uniforms.time.value = t;
-      update(t, dt);
+      earth.uniforms.time.value = reduced ? 0 : t;
+      update(reduced ? 0 : t, reduced ? 0 : dt);
     },
   };
 }

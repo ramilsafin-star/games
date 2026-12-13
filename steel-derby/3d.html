@@ -4,17 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Стальной дерби 3D · Терминал 17</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="icon" href="../icon-192.png" />
+  <link rel="stylesheet" href="assets/garage-utilities.css?v=docks-1" />
+  <link rel="stylesheet" href="fonts/rubik.css?v=offline-1" />
+  <script src="vendor/three-r128.min.js"></script>
   <script src="assets/vehicle-surfaces.js"></script>
   <script src="assets/sculpted-racers.js"></script>
   <script src="assets/sculpted-shells.js"></script>
-  <script src="./assets/derby-art.js?v=edc1ecb6"></script>
+  <script src="./assets/derby-art.js?v=quality-1"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;600;700;900&display=swap');
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #070b14; font-family: 'Inter', sans-serif; color: #f8fafc; touch-action: none; }
-    .font-display { font-family: 'Russo One', sans-serif; letter-spacing: 0.04em; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #070b14; font-family: 'Rubik', system-ui, sans-serif; color: #f8fafc; touch-action: none; }
+    .font-display { font-family: 'Rubik', system-ui, sans-serif; font-weight: 850; letter-spacing: 0.04em; }
     #canvas-wrap { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
     #canvas-wrap canvas { display: block; width: 100%; height: 100%; }
 
@@ -60,7 +61,7 @@
     }
     .lock-reticle::after {
       content: 'ЗАХВАТ'; position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%);
-      font-family: 'Russo One', sans-serif; font-size: 10px; color: #fca5a5;
+      font-family: 'Rubik', sans-serif; font-size: 10px; color: #fca5a5;
       background: rgba(127, 29, 29, 0.85); padding: 1px 6px; border-radius: 4px; letter-spacing: 0.08em;
     }
     @keyframes lockPulse { from { transform: translate(-50%, -50%) scale(1.06); } to { transform: translate(-50%, -50%) scale(0.94); } }
@@ -72,13 +73,13 @@
     .combat-number strong { font-weight: 900; text-shadow: 0 0 14px currentColor, 0 3px 5px #080b12; }
     .combat-number small {
       width: max-content; justify-self: center; padding: 2px 4px; border-radius: 4px;
-      font: 900 8px/1.1 Inter, sans-serif; letter-spacing: .055em; color: #f9fafb;
+      font: 900 8px/1.1 Rubik, system-ui, sans-serif; letter-spacing: .055em; color: #f9fafb;
       background: rgba(15, 22, 38, 0.86); -webkit-text-stroke: 0; text-shadow: none;
     }
 
     .float-txt {
       position: absolute; transform: translate(-50%, -50%);
-      font-family: 'Russo One', sans-serif; pointer-events: none;
+      font-family: 'Rubik', sans-serif; pointer-events: none;
       text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
       white-space: nowrap; will-change: transform, opacity;
     }
@@ -96,7 +97,7 @@
     .arcade-banner {
       position: fixed; top: 20%; left: 50%; transform: translate(-50%, 0);
       z-index: 26; pointer-events: none; text-align: center;
-      font-family: 'Russo One', sans-serif;
+      font-family: 'Rubik', sans-serif;
       text-shadow: 0 4px 0 rgba(0, 0, 0, 0.92), 0 0 26px rgba(245, 158, 11, 0.85);
       opacity: 0;
     }
@@ -648,7 +649,7 @@
     ];
 
     const MAPS = [
-      { id: 'terminal', name: 'Терминал 17', weather: 'Грузовой порт · Пусковые полосы · Перегрузка реактора', sky: 0x426d76, fog: 0x5a7c83, ground: 0x384d54, accent: 0x3be3d6, hazardName: '⚠ ПЕРЕГРУЗКА РЕАКТОРА!' },
+      { id: 'terminal', name: 'Терминал 17', weather: 'Грузовой порт · Пусковые полосы · Перегрузка реактора', sky: 0x38435b, fog: 0x545e78, ground: 0x384d54, accent: 0x3be3d6, hazardName: '⚠ ПЕРЕГРУЗКА РЕАКТОРА!' },
       { id: 'uralmash', name: 'Завод «Уралмаш»', weather: 'Парящие искры · Выброс расплава', sky: 0x2c161c, fog: 0x3b1d20, ground: 0x3b3d47, accent: 0xff6b1a, hazardName: '⚠ ВЫБРОС РАСПЛАВА!' },
       { id: 'shanghai', name: 'Шанхай-2099', weather: 'Ночной ливень с молниями · ЭМИ-разряд', sky: 0x0b1530, fog: 0x101d3f, ground: 0x1a2238, accent: 0x22d3ee, hazardName: '⚡ ЭМИ-РАЗРЯД В ЗОНЕ!' },
       { id: 'gobi', name: 'Пустыня Гоби', weather: 'Песчаная буря · Артиллерийский удар', sky: 0xe68a3e, fog: 0xd98743, ground: 0xdca154, accent: 0xfacc15, hazardName: '💣 АРТИЛЛЕРИЙСКИЙ УДАР!' }
@@ -1609,7 +1610,7 @@
         mctx.fillStyle = '#ffffff';
         mctx.strokeStyle = '#0f172a';
         mctx.lineWidth = 6;
-        mctx.font = '900 48px "Russo One", Impact, sans-serif';
+        mctx.font = '900 48px "Rubik", Impact, sans-serif';
         mctx.textAlign = 'center';
         mctx.textBaseline = 'middle';
         mctx.strokeText('95', 280, ch * 0.48);
@@ -1624,7 +1625,7 @@
         mctx.lineWidth = 3;
         mctx.stroke();
         mctx.fillStyle = '#fef08a';
-        mctx.font = '900 12px "Russo One", sans-serif';
+        mctx.font = '900 12px "Rubik", sans-serif';
         mctx.fillText('RUST-EZE', 390, 48);
 
         bctx.strokeStyle = '#282828'; bctx.lineWidth = 3;
@@ -1645,7 +1646,7 @@
         mctx.strokeRect(150, ch * 0.26, 95, ch * 0.52);
         // Tow Mater logo
         mctx.fillStyle = 'rgba(255,255,255,0.78)';
-        mctx.font = '900 13px "Russo One", sans-serif';
+        mctx.font = '900 13px "Rubik", sans-serif';
         mctx.textAlign = 'center';
         mctx.fillText('TOW', 197, ch * 0.46);
         mctx.fillText('MATER', 197, ch * 0.58);
@@ -1665,13 +1666,13 @@
         mctx.fillStyle = '#fef08a';
         mctx.strokeStyle = '#172554';
         mctx.lineWidth = 5;
-        mctx.font = '900 46px "Russo One", sans-serif';
+        mctx.font = '900 46px "Rubik", sans-serif';
         mctx.textAlign = 'center';
         mctx.strokeText('51', 255, ch * 0.46);
         mctx.fillText('51', 255, ch * 0.46);
 
         mctx.fillStyle = '#fde68a';
-        mctx.font = '900 13px "Russo One", sans-serif';
+        mctx.font = '900 13px "Rubik", sans-serif';
         mctx.fillText('FABULOUS HUDSON HORNET', 255, ch * 0.24);
       } else if (styleKey === 'francesco') {
         // Франческо Бернулли: итальянский триколор и номер 1
@@ -1682,7 +1683,7 @@
         mctx.fillStyle = '#ffffff';
         mctx.beginPath(); mctx.arc(320, ch * 0.50, 26, 0, Math.PI * 2); mctx.fill();
         mctx.fillStyle = '#0f172a';
-        mctx.font = '900 32px "Russo One", sans-serif';
+        mctx.font = '900 32px "Rubik", sans-serif';
         mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
         mctx.fillText('1', 320, ch * 0.50);
       } else if (styleKey === 'storm') {
@@ -1699,7 +1700,7 @@
         mctx.fill();
 
         mctx.fillStyle = '#67e8f9';
-        mctx.font = '900 44px "Russo One", sans-serif';
+        mctx.font = '900 44px "Rubik", sans-serif';
         mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
         mctx.fillText('2.0', 270, ch * 0.50);
       } else if (styleKey === 'sweet') {
@@ -1947,7 +1948,7 @@
         ctx.lineWidth = 6;
         ctx.strokeRect(4, 4, 248, 56);
         ctx.fillStyle = '#fef3c7';
-        ctx.font = '900 38px "Russo One", Arial, sans-serif';
+        ctx.font = '900 38px "Rubik", Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText((text || 'T-90').toUpperCase(), 128, 34);
@@ -1961,7 +1962,7 @@
         ctx.fillStyle = '#2563eb'; ctx.fillRect(216, 18, 28, 8);
         ctx.fillStyle = '#dc2626'; ctx.fillRect(216, 26, 28, 8);
         ctx.fillStyle = '#0f172a';
-        ctx.font = '900 30px "Russo One", Arial, sans-serif';
+        ctx.font = '900 30px "Rubik", Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText((text || 'A777AA').toUpperCase(), 108, 34);
@@ -4400,6 +4401,8 @@
     let secretStash = null;
     let weatherPoints = null;
     let weatherMode = 'sparks';
+    let quaySpray = null;
+    let dockCargo = null;
     let fireRingMesh = null;
     let fireRingRadius = ARENA_HALF * 1.15;
     let hazards = [];
@@ -4427,6 +4430,8 @@
       secretStash = null;
       hazards = [];
       weatherPoints = null;
+      quaySpray = null;
+      dockCargo = null;
       fireRingMesh = null;
     }
 
@@ -4665,7 +4670,7 @@
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#090d1a'; ctx.fillRect(0, 0, 128, 256);
       ctx.strokeStyle = hex; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 112, 240);
-      ctx.fillStyle = hex; ctx.font = '900 44px "Russo One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = hex; ctx.font = '900 44px "Rubik", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const chars = text.split('');
       chars.forEach((ch, idx) => ctx.fillText(ch, 64, 54 + idx * 52));
       const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
@@ -4768,7 +4773,8 @@
         }
       }
 
-      // Shore cranes, hanging spreaders and navigation beacons.
+      // Shore cranes and the independently animated cargo rigs.
+      const craneSlots = [];
       for (const [i, x] of [-100, -47, 15, 82].entries()) {
         const z = -101 - (i % 2) * 11;
         const height = 28 + (i % 3) * 6;
@@ -4783,12 +4789,11 @@
           put(metalParts, ochre, x + edge, height + 2.5, z - 5, .32, .38, 26);
           for (let j=0; j<8; j++) put(metalParts, ochre, x+edge, height+1.2, z-17+j*3.3, .30, 2.6, .30);
         }
-        put(metalParts, 0x41636c, x, height + 2, z + 5, 4.7, 3, 4.2);
         put(lightParts, 0xff9870, x - 7.2, height + 1.6, z + 6, 0.65, 0.54, 0.65);
         put(lightParts, 0x75eaff, x + 4, height - 1.5, z + 7, 3.5, 0.18, 0.75);
-        put(metalParts, 0x222e35, x - 2, height - 7, z + 6, 0.11, 11, 0.11);
-        put(metalParts, 0xb97141, x - 2, height - 12.7, z + 6, 5.2, 0.65, 2.1);
+        craneSlots.push({x, y:height - 1.3, z:z - 4.4});
       }
+      dockCargo = DerbyArt.suspendedCargo(arenaGroup, craneSlots);
 
       // Breakwaters and inward-facing floodlights signal the perimeter.
       for (const side of [-1, 1]) {
@@ -4882,11 +4887,11 @@
       scene.fog.near = terminal ? 64 : mapId === 'gobi' ? 53 : 48;
       scene.fog.far = terminal ? 245 : mapId === 'gobi' ? 210 : 230;
       sunLight.color.setHex(terminal ? 0xffdbb0 : mapId === 'shanghai' ? 0x93c5fd : mapId === 'gobi' ? 0xffe4a0 : 0xffcfa0);
-      sunLight.intensity = terminal ? 1.48 : mapId === 'shanghai' ? 1.1 : 1.5;
+      sunLight.intensity = terminal ? 1.36 : mapId === 'shanghai' ? 1.1 : 1.5;
       sunLight.position.set(terminal ? -52 : 38, terminal ? 54 : 65, 32);
-      hemiLight.color.setHex(terminal ? 0xb7e8ff : 0xdbeafe);
-      hemiLight.groundColor.setHex(terminal ? 0x4b4640 : 0x1e293b);
-      hemiLight.intensity = terminal ? 0.76 : 0.9;
+      hemiLight.color.setHex(terminal ? 0xb9c9ff : 0xdbeafe);
+      hemiLight.groundColor.setHex(terminal ? 0x474763 : 0x1e293b);
+      hemiLight.intensity = 0.9;
 
       arenaGroup.add(createSkyDome(mapId));
 
@@ -4915,6 +4920,8 @@
       // Biome Scenery
       if (terminal) {
         buildTerminalScenery();
+        DerbyArt.quayWalk(arenaGroup, ARENA_HALF);
+        quaySpray = DerbyArt.quaySpray(arenaGroup);
         if (forBattle) buildTerminalMarkings();
         weatherMode = 'mist';
       } else if (mapId === 'uralmash') {
@@ -7343,6 +7350,10 @@
       setTimeout(() => { if (hazards.length === 0) hb.classList.add('hidden'); }, 3400);
     }
 
+    if (new URLSearchParams(location.search).has('debug')) {
+      window.derbyCargoQA = () => dockCargo?.inspect() ?? [];
+    }
+
     function updateBattle(rawDt, time) {
       if (game.slowMo > 0) game.slowMo = Math.max(0, game.slowMo - rawDt);
       if (game.comboTimer > 0) {
@@ -7353,6 +7364,7 @@
       game.aberration = Math.max(0, game.aberration - rawDt * 0.09);
       const dt = rawDt * (game.slowMo > 0 ? 0.28 : 1.0);
 
+      dockCargo?.tick(dt, reduceMotion.matches);
       if (animatedChevronTex) animatedChevronTex.offset.y -= dt * 2.2;
       if (megaLandmark?.alive && megaLandmark.reactorGlow) {
         const pulse = 0.25 * Math.sin(time * 3.2);
@@ -7992,11 +8004,12 @@
         const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
         const portrait = camera.aspect < 1;
         const camDist = 8.15 + speed * 1.85 + boost * 0.8 + (portrait ? 3.8 : 0);
-        const offset = player.drifting ? THREE.MathUtils.clamp((player.vx * fz - player.vz * fx) * 0.065, -1.3, 1.3) : 0;
+        const dock = profile.selectedMap === 'terminal';
+        const offset = (dock && !portrait ? .62 : 0) + (player.drifting ? THREE.MathUtils.clamp((player.vx * fz - player.vz * fx) * 0.065, -1.3, 1.3) : 0);
         const limit = ARENA_HALF - 2.3;
         const wantCamX = THREE.MathUtils.clamp(player.x - fx * camDist - fz * offset, -limit, limit);
         const wantCamZ = THREE.MathUtils.clamp(player.z - fz * camDist + fx * offset, -limit, limit);
-        const camY = Math.max(player.y, getGroundHeight(wantCamX, wantCamZ)) + 3.55 + (portrait ? 3.0 : 0);
+        const camY = Math.max(player.y, getGroundHeight(wantCamX, wantCamZ)) + (dock && !portrait ? 3.32 : 3.55) + (portrait ? 3.0 : 0);
         const damp = 1 - Math.exp(-9 * rawDt);
         const snap = Math.hypot(player.x - chasePosition.x, player.z - chasePosition.z) > 26 ? 1 : damp;
         chasePosition.x += (wantCamX - chasePosition.x) * snap;
@@ -8024,6 +8037,10 @@
         camera.updateProjectionMatrix();
       }
 
+      if (quaySpray) {
+        DerbyArt.quaysideAccent(player);
+        quaySpray(player, rawDt);
+      }
       updateBattleHud(time);
     }
 

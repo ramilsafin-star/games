@@ -2,8 +2,8 @@
 // на дороге остаётся подпалина. Всё считается в координатах дороги и уезжает назад вместе с ней.
 import * as T from "../../vendor/three/three.module.min.js";
 import { mergeVertices } from "../../vendor/three/BufferGeometryUtils.js";
-import { wreckParts } from "./vehicles.js";
-import { bend, heading, rise, riseSlope, UNITS_PER_METRE } from "./scenery.js";
+import { wreckParts } from "./vehicles.js?v=cover-frame-6";
+import { bend, heading, rise, riseSlope, UNITS_PER_METRE } from "./scenery.js?v=cover-frame-5";
 
 const BIG_BALLS = 48,
   SMALL_BALLS = 170,

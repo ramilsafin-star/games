@@ -1,7 +1,7 @@
 // «Волшебный клубочек»: котёнок Пуговка проходит лабиринты. Свайп (или нажатие в сторону) — котёнок
 // бежит по коридору до развилки; клубочек тянет за собой ниточку; кнопка-клубочек показывает дорогу.
 // Логика — maze.js (tests/maze.mjs), миры и уровни — levels.js, 3D — world.js.
-import { World } from "./world.js?v=bad15ac6";
+import { World } from "./world.js?v=gardenfall-4";
 import { LEVELS, WORLDS, easy, surprise } from "./levels.js?v=bad15ac6";
 import * as M from "./maze.js?v=bad15ac6";
 import { KEY_COLORS } from "./models.js?v=bad15ac6";

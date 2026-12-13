@@ -152,6 +152,54 @@ svg {
   min-width: 0;
   min-height: 0;
 }
+/* Separate scenery from the live 3D mirror: artwork cannot intercept treatment input. */
+.treatment-room {
+  isolation: isolate;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #d3ddf2 url("./art/clinic.svg") center / 100% 100% no-repeat;
+}
+.clinic-bunny {
+  position: absolute;
+  left: 1.1%;
+  bottom: 11.6%;
+  width: min(18%, 206px);
+  height: auto;
+  filter: drop-shadow(4px 7px 5px #38677742);
+}
+@media (max-aspect-ratio: 4/5) {
+  .treatment-room {
+    background-size: auto 100%;
+  }
+  .treatment-room::before,
+  .treatment-room::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 43%;
+    background: url("./art/clinic.svg") left center / auto 100% no-repeat;
+    mask-image: linear-gradient(90deg, #000 68%, transparent);
+  }
+  .treatment-room::after {
+    inset: 0 0 0 auto;
+    background-position: right center;
+    mask-image: linear-gradient(270deg, #000 68%, transparent);
+  }
+  .clinic-bunny {
+    z-index: 1;
+    left: 4%;
+    width: clamp(72px, 23%, 128px);
+    bottom: 11%;
+  }
+  .work-area canvas {
+    z-index: 2;
+  }
+  .work-area .buddy {
+    z-index: 3;
+  }
+}
 .work-area canvas {
   display: block;
   position: absolute;
@@ -394,6 +442,20 @@ p {
   width: 45px;
   height: 45px;
   object-fit: contain;
+}
+@media (min-width: 930px) and (min-height: 620px) and (min-aspect-ratio: 5/4) {
+  .buddy {
+    top: 12px;
+    flex-direction: column;
+    padding: 8px 10px 6px;
+    text-align: center;
+    border-radius: 22px;
+  }
+  .buddy img {
+    width: clamp(68px, 9.5vw, 125px);
+    height: clamp(68px, 9.5vw, 125px);
+    filter: drop-shadow(0 5px 5px #477f6a3b);
+  }
 }
 .buddy b {
   font-size: 14px;

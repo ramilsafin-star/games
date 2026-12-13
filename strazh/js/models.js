@@ -310,7 +310,7 @@ export function buildGuns() {
   const guns = new T.Group();
   const barrels = [-1, 1].map((side) => {
     const barrel = new T.Group();
-    const housing = metal("#31486c", { metalness: 0.6, roughness: 0.38 });
+    const housing = metal("#47576a", { metalness: 0.48, roughness: 0.41 });
     const steel = metal("#9db2cd", { metalness: 0.75, roughness: 0.28 });
     const dark = metal("#161f31", { metalness: 0.5 });
     const glow = lit("#7ce6ff", 1.8);
@@ -331,6 +331,12 @@ export function buildGuns() {
       muzzle,
       at(part(GEO.box, glow, 0.035, 0.035, 1.25), 0, 0.135, -1.45), // световод вдоль ствола
     );
+    const enamel = metal("#eb792b", { metalness: 0.22, roughness: 0.47 });
+    for (const z of [-0.46, -0.18]) {
+      const chevron = at(part(GEO.box, enamel, 0.29, 0.027, 0.075), 0, 0.162, z);
+      chevron.rotation.y = side * 0.22;
+      barrel.add(chevron);
+    }
     // щели охлаждения на внутренней стороне корпуса
     for (const y of [-0.07, 0, 0.07]) barrel.add(at(part(GEO.box, glow, 0.02, 0.022, 0.42), -side * 0.175, y, -0.25));
     barrel.rotation.y = side * 0.035;

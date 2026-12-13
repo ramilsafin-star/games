@@ -3,11 +3,18 @@ import * as T from '../../vendor/three/three.module.min.js';
 import { merge, place } from './shapes.js';
 
 const SKIN = {
-  plain: { hull: '#9a8cf0', band: '#4a3bb0', metal: '#c4bcff', line: '#1c1450', metalness: 0.55 },
+  plain: { hull: '#9ed735', band: '#6bb027', metal: '#c2e987', line: '#285e29', metalness: 0.08 },
   mega: { hull: '#ffc21f', band: '#b86a00', metal: '#ffdd66', line: '#5a2c00', metalness: 0.75, spikes: '#ff4d7e' },
   drone: { hull: '#39d6b0', band: '#0d7d74', metal: '#a7ffe8', line: '#06343a', metalness: 0.55 },
   volatile: { hull: '#ff7a3c', band: '#b3201f', metal: '#ffd23f', line: '#4a0a14', metalness: 0.45 },
   boss: { hull: '#d61f6b', band: '#5a0a3a', metal: '#ffc21f', line: '#2e0420', metalness: 0.7, spikes: '#ffc21f' }
+};
+
+const FACE = {
+  ball: new T.SphereGeometry(1, 16, 11),
+  white: new T.MeshStandardMaterial({ color: '#fffbea', roughness: 0.38 }),
+  ink: new T.MeshStandardMaterial({ color: '#211832', roughness: 0.40 }),
+  tongue: new T.MeshStandardMaterial({ color: '#f66992', roughness: 0.55 })
 };
 
 const GEO = {
@@ -170,8 +177,11 @@ export class Bots {
     band.castShadow = true;
     body.add(band);
     body.add(new T.Mesh(MODEL.metal, M.metal));
-    body.add(new T.Mesh(MODEL.line, M.line));
-    body.add(new T.Mesh(GEO.visor, glassMat));
+    const bright = name === 'plain' && !b.hover;
+    if (!bright) {
+      body.add(new T.Mesh(MODEL.line, M.line));
+      body.add(new T.Mesh(GEO.visor, glassMat));
+    }
     const eye = new T.Group();
     const led = new T.Mesh(GEO.eye, this.leds.pink);
     led.scale.z = 0.5;
@@ -192,6 +202,25 @@ export class Bots {
     mouth.add(new T.Mesh(GEO.mouth, glassMat));
     mouth.add(new T.Mesh(MODEL.bars, M.metal));
     body.add(mouth);
+    if (bright) {
+      mouth.visible = false;
+      const make = (mat, pos, size, parent = body) => {
+        const part = new T.Mesh(FACE.ball, mat);
+        part.position.set(...pos);
+        part.scale.set(...size);
+        parent.add(part);
+        return part;
+      };
+      const eyes = [-1, 1].map(side => {
+        const at = make(FACE.white, [side * 0.32, 0.29, 0.89], [0.24, 0.31, 0.14]);
+        const pupil = make(FACE.ink, [side * 0.32, 0.30, 1.02], [0.115, 0.16, 0.045]);
+        const glint = make(FACE.white, [side * 0.32 - 0.03, 0.355, 1.058], [0.033, 0.043, 0.018]);
+        return { side, at, pupil, glint };
+      });
+      const open = make(FACE.ink, [0.04, -0.23, 0.98], [0.17, 0.20, 0.055]);
+      const tongue = make(FACE.tongue, [0.045, -0.31, 1.018], [0.09, 0.063, 0.025]);
+      root.userData.bright = { eyes, open, tongue };
+    }
     // Антенны или пропеллер
     const ants = [];
     const propeller = b.hover && !b.isBoss;
@@ -209,15 +238,16 @@ export class Bots {
       body.add(disc);
       root.userData.blades = blades;
     } else {
-      const xs = b.isMega ? [-0.28, 0.28] : [0.14];
+      const xs = b.isMega || bright ? [-0.28, 0.28] : [0.14];
       for (const x of xs) {
         const a = new T.Group();
         a.position.set(x, 0.86, 0.1);
         const rod = new T.Mesh(GEO.rod, M.line);
         rod.position.y = 0.3;
         a.add(rod);
-        const tip = new T.Mesh(GEO.tip, this.leds.pink);
-        tip.position.y = 0.66;
+        const tip = new T.Mesh(GEO.tip, bright ? M.band : this.leds.pink);
+        if (bright) { rod.scale.y = 0.7; rod.position.y = 0.24; tip.scale.setScalar(1.34); }
+        tip.position.y = bright ? 0.51 : 0.66;
         a.add(tip);
         body.add(a);
         ants.push(a);
@@ -263,13 +293,26 @@ export class Bots {
       const ax = T.MathUtils.clamp(b.lookX || 0, -1, 1) * 0.48;
       const ay = 0.26 + T.MathUtils.clamp(b.lookY || 0, -1, 1) * -0.08;
       const hurtBlink = b.hp < b.maxHp * 0.5 && Math.sin(time * 37 + b.id) > 0.72;
-      d.eye.visible = !hurtBlink;
+      d.eye.visible = !hurtBlink && !d.bright;
       d.eye.position.set(Math.sin(ax) * Math.cos(ay) * 1.0, Math.sin(ay) * 1.0, Math.cos(ax) * Math.cos(ay) * 1.0);
       d.eye.lookAt(d.eye.getWorldPosition(tempV).multiplyScalar(1).add(tempW.set(0, 0, 1)));
       const scared = b.scared > 0.5;
       d.led.material = scared ? this.leds.yellow : b.isMega ? this.leds.red : this.leds.pink;
       d.eye.scale.setScalar(scared ? 1.28 : 1);
       d.browL.visible = d.browR.visible = !scared;
+      if (d.bright) {
+        const blink = (time * 1000 + b.id * 1237) % 3100 < 100;
+        for (const { side, at, pupil, glint } of d.bright.eyes) {
+          pupil.position.x = side * 0.32 + ax * 0.14;
+          pupil.position.y = 0.30 + (ay - 0.26) * 0.62;
+          glint.position.x = pupil.position.x - 0.033;
+          glint.position.y = pupil.position.y + 0.052;
+          at.scale.y = blink ? 0.045 : scared ? 0.337 : 0.30;
+          pupil.visible = glint.visible = !blink;
+        }
+        d.bright.open.scale.y = scared || b.hitFlash > 0.2 ? 0.22 : 0.067 + Math.max(0, Math.sin(time * 8 + b.id)) * 0.05;
+        d.bright.tongue.visible = scared || b.hitFlash > 0.2;
+      }
       d.mouth.position.y = b.laugh > 0 ? Math.sin(time * 34) * 0.04 : 0;
       d.mouth.scale.y = b.laugh > 0 ? 1.1 : 1;
       if (d.blades) d.blades.rotation.y = b.hover ? time * 34 + b.id : time;
@@ -284,7 +327,7 @@ export class Bots {
       if (particles) {
         const x = root.position.x;
         const y = root.position.y;
-        if (!hurtBlink) {
+        if (!hurtBlink && !d.bright) {
           const col = scared ? '#ffe14d' : b.isMega ? '#ff3b3b' : '#ff2e88';
           particles.glow(x + Math.sin(ax) * r * 0.9, y + Math.sin(ay) * r * 0.9, r + 2, r * 0.8, col, 0.07);
         }

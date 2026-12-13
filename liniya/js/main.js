@@ -1,10 +1,10 @@
 // «Линия спасения»: экраны, ввод, игровой цикл, сохранение и связь с VK.
 import { LEVELS, CHAPTERS, PER_CHAPTER, ATTRACT, dailyLevel } from "./levels.js?v=c801a85e";
-import { useMatter, createSim, DT, play } from "./sim.js?v=c801a85e";
+import { useMatter, createSim, DT, play } from "./sim.js?v=c801a85e-meadow2";
 import { Pen, starsFor, W, H, flyHit } from "./world.js?v=c801a85e";
-import { View, THEMES } from "./view.js?v=c801a85e";
+import { View, THEMES } from "./view.js?v=meadow-wing-1";
 import { Sound } from "./sound.js?v=c801a85e";
-import { FOLK, critter } from "./art.js?v=c801a85e";
+import { FOLK, critter } from "./art.js?v=c801a85e-meadow3";
 import * as R from "./rules.js?v=c801a85e";
 
 useMatter(window.Matter);
@@ -370,7 +370,7 @@ stage.addEventListener("pointerdown", (e) => {
 });
 stage.addEventListener("pointermove", (e) => {
   const pen = game.pen;
-  if (!pen || e.pointerId !== game.pointer || adBusy) return;
+  if (!(pen instanceof Pen) || e.pointerId !== game.pointer || adBusy) return;
   const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ev of events.length ? events : [e]) {
     const p = worldPoint(ev);
@@ -404,6 +404,8 @@ function penUp(e) {
   game.pen = null;
   game.pending = false;
   Sound.scratch(0);
+  // The idle menu draws a visual preview, not a player's committable stroke.
+  if (!(pen instanceof Pen)) return;
   if (!pen.pts.length) {
     updateHud();
     return;
@@ -1037,7 +1039,7 @@ function handleFx() {
       if (view.hq) view.burst("spark", f.x, f.y);
       if (audible) Sound.thud(0.7);
     } else if (f.k === "bonk") {
-      if (now - bonkAt > 45) (bonkAt = now), view.burst("spark", f.x, f.y), audible && Sound.bonk();
+      if (now - bonkAt > 45) (bonkAt = now), view.burst("bonk", f.x, f.y, f), audible && Sound.bonk();
     } else if (f.k === "knock") {
       view.burst("spark", f.x, f.y);
       if (f.v > 4) view.shake(0.12);

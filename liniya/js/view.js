@@ -1,8 +1,9 @@
 // Отрисовка уровня: фон главы, земля (кэш в отдельном холсте), линии, герои, опасности, частицы.
 import { W, H, LINE_VIEW, HERO_R, WALKER_R, BERRY_R, HOUSE_R } from "./world.js?v=c801a85e";
-import { patrolAt } from "./sim.js?v=c801a85e";
+import { patrolAt } from "./sim.js?v=c801a85e-meadow2";
 import { rng, dist, cumLengths, pathAt } from "./geom.js?v=c801a85e";
-import * as A from "./art.js?v=c801a85e";
+import * as A from "./art.js?v=c801a85e-meadow3";
+import * as Meadow from "./meadow.js?v=c801a85e-meadow3";
 
 const { ellipse, TAU } = A;
 
@@ -10,18 +11,18 @@ const { ellipse, TAU } = A;
 export const THEMES = [
   {
     // Солнечная опушка
-    sky: ["#9fdcff", "#d8f3ff", "#fff3d2"],
+    sky: ["#a287dc", "#e7bbf0", "#fff0cd"],
     sun: "#fff6c0",
-    far: "#a8dc8e",
-    mid: "#7cc46a",
-    fill: "#8a5e3c",
-    dots: "#a8764c",
-    top: "#6fc94a",
-    topHi: "#a6e86a",
-    line: "#3a2616",
-    ink: "#3b2f8f",
-    inkHi: "#8a7dff",
-    inkEdge: "#1a1440",
+    far: "#aad6b4",
+    mid: "#8bc873",
+    fill: "#a687a0",
+    dots: "#c59db2",
+    top: "#8dcc43",
+    topHi: "#ecfa9c",
+    line: "#6c557a",
+    ink: "#241830",
+    inkHi: "#dcc8fa",
+    inkEdge: "#120f1f",
     home: ["#9bd86e", "#86cb5c"],
     obstacle: "bush",
     mote: "rgba(255,255,220,.8)",
@@ -140,6 +141,7 @@ export const THEMES = [
 
 export class View {
   constructor(canvas) {
+    this.calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
     this.cv = canvas;
     this.c = canvas.getContext("2d");
     this.dpr = 1;
@@ -149,6 +151,7 @@ export class View {
     this.ox = 0;
     this.oy = 0;
     this.mode = "side";
+    this.camera = { x: 0, y: 0, zoom: 1 };
     this.parts = [];
     this.shakeT = 0;
     this.bg = null;
@@ -163,6 +166,17 @@ export class View {
     this.inkStyle = null; // линия из Мастерской
     this.hat = null; // шапка Тоши
     this.clouds = null;
+  }
+  modelLayer(c,g) {
+    if (!this.hq || this.modelFailed || g.mode!=="level" || g.L.type==="home") return null;
+    if (!this.modelPass) {
+      if (!this.modelPending) {
+        this.modelPending=true;
+        import("./model-pass.js?v=meadow-wing-1").then(({ModelPass})=>{this.modelPass=new ModelPass();}).catch(()=>{this.modelFailed=true;});
+      }
+      return null;
+    }
+    return this.modelPass.begin(this.w,this.h,this.dpr,c.getTransform()) ? this.modelPass : null;
   }
   setQuality(hq) {
     if (this.hq === hq) return;
@@ -198,21 +212,36 @@ export class View {
     this.key = "";
   }
   toWorld(px, py) {
-    return [(px - this.ox) / this.s, (py - this.oy) / this.s];
+    const {x,y,zoom}=this.camera;
+    return [((px-x)/zoom-this.ox)/this.s,((py-y)/zoom-this.oy)/this.s];
   }
   toScreen(x, y) {
-    return [this.ox + x * this.s, this.oy + y * this.s];
+    return [(this.ox+x*this.s)*this.camera.zoom+this.camera.x,(this.oy+y*this.s)*this.camera.zoom+this.camera.y];
   }
-  worldTransform(c, shake = true) {
-    const k = this.dpr;
-    let sx = 0,
-      sy = 0;
-    if (shake && this.shakeT > 0) {
-      const a = this.shakeT * 9;
-      sx = Math.sin(performance.now() * 0.09) * a;
-      sy = Math.cos(performance.now() * 0.11) * a;
+  updateCamera(g) {
+    const cam=this.camera, sim=g.sim;
+    const hero=sim?.heroes?.[0]?.b.position;
+    // Только вступительная сцена и только после отпускания линии. При рисовании и повторе камера неподвижна.
+    if (!hero || g.mode!=="level" || g.L?.index!==0 || g.L.daily || sim.state==="draw" || this.calmMotion.matches) {
+      cam.zoom=1;cam.x=cam.y=0;return;
     }
-    c.setTransform(k * this.s, 0, 0, k * this.s, k * (this.ox + sx), k * (this.oy + sy));
+    const a=Math.max(0,Math.min(1,(sim.t-.63)/1.53));
+    const ease=a*a*(3-2*a);
+    const zoom=1+ease*(this.hq?.50:.30);
+    const x=this.ox+hero.x*this.s, y=this.oy+(hero.y+HERO_R)*this.s;
+    const aimY=Math.max(this.h*.53,y-this.h*.105);
+    cam.zoom=zoom;
+    cam.x=(this.w*.47-x)*ease-x*(zoom-1);
+    cam.y=(aimY-y)*ease-y*(zoom-1);
+  }
+  worldTransform(c, active = true) {
+    const k=this.dpr, zoom=active?this.camera.zoom:1;
+    let sx=active?this.camera.x:0, sy=active?this.camera.y:0;
+    if (active && this.shakeT>0 && !this.calmMotion.matches) {
+      const a=this.shakeT*9;
+      sx+=Math.sin(performance.now()*.09)*a;sy+=Math.cos(performance.now()*.11)*a;
+    }
+    c.setTransform(k*this.s*zoom,0,0,k*this.s*zoom,k*(this.ox*zoom+sx),k*(this.oy*zoom+sy));
   }
   shake(v) {
     this.shakeT = Math.max(this.shakeT, v);
@@ -229,7 +258,13 @@ export class View {
     const home = L && L.type === "home";
     if (home) this.homeGround(this.bg.getContext("2d"), th, chapter);
     else this.backdrop(this.bg.getContext("2d"), th, chapter);
-    this.clouds = this.hq && chapter < 4 ? this.cloudSprites() : null;
+    this.meadowDepth = !home && chapter === 0 ? this.layer() : null;
+    if (this.meadowDepth) {
+      const c = this.meadowDepth.getContext("2d");
+      c.setTransform(this.dpr,0,0,this.dpr,0,0);
+      Meadow.terraces(c,this.w,this.h,this.oy + 600*this.s);
+    }
+    this.clouds = this.hq && chapter > 0 && chapter < 4 ? this.cloudSprites() : null;
     this.grade = this.hq ? this.gradeLayer(th, chapter, L && L.type === "home") : null;
     this.terrain = this.layer();
     if (L) {
@@ -297,6 +332,10 @@ export class View {
       w = this.w,
       h = this.h;
     c.setTransform(k, 0, 0, k, 0, 0);
+    if (ch === 0) {
+      Meadow.sky(c,w,h,this.oy+600*this.s);
+      return;
+    }
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, th.sky[0]);
     g.addColorStop(0.55, th.sky[1]);
@@ -381,25 +420,7 @@ export class View {
       c.lineTo(w, h);
       c.fill();
     };
-    if (ch === 0) {
-      layer(th.far, base - 120 * this.s, 36 * this.s, 0.7, 3);
-      layer(th.mid, base - 40 * this.s, 26 * this.s, 1.1, 4);
-      // деревья на среднем плане
-      const q = rng(9);
-      for (let i = 0; i < 9; i++) {
-        const x = q() * w,
-          y = base - (40 + q() * 30) * this.s,
-          s = (26 + q() * 22) * this.s;
-        c.fillStyle = "#6a4a2a";
-        c.fillRect(x - s * 0.12, y, s * 0.24, s * 1.2);
-        c.fillStyle = i % 2 ? "#5fb257" : "#4ea64a";
-        c.beginPath();
-        c.arc(x, y, s, 0, TAU);
-        c.arc(x - s * 0.6, y + s * 0.3, s * 0.7, 0, TAU);
-        c.arc(x + s * 0.6, y + s * 0.3, s * 0.7, 0, TAU);
-        c.fill();
-      }
-    } else if (ch === 1) {
+    if (ch === 1) {
       // столовые горы
       const q = rng(11);
       c.fillStyle = th.far;
@@ -609,6 +630,31 @@ export class View {
       c.fillRect(b.x0 - 2, b.y0 - 2, b.x1 - b.x0 + 4, b.y1 - b.y0 + 4);
       c.restore();
     }
+    // Скальные срезы остаются внутри настоящих коллайдеров.
+    if (ch === 0) for (const p of solid) {
+      if (p.m !== "ground") continue;
+      const b = bounds(p);
+      if (b.y1-b.y0 < 25) continue;
+      const random = rng(Math.round(b.x0*13+b.y0*7)>>>0);
+      const side=c.createLinearGradient(0,b.y0+3,0,b.y0+157);
+      side.addColorStop(0,"#b6aea8");side.addColorStop(.31,"#ae8b9b");side.addColorStop(1,"#735784");
+      c.save(); path(p); c.clip();
+      c.fillStyle=side;c.fillRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);
+      for (let x=b.x0-40; x<b.x1; x+=26+random()*51) {
+        const ww=12+random()*42, y=b.y0+random()*23, yy=y+49+random()*107;
+        c.fillStyle=random()>.36?"rgba(75,49,102,.16)":"rgba(255,215,193,.27)";
+        c.beginPath();c.moveTo(x,y);c.lineTo(x+ww*.35,y+7);c.lineTo(x+ww*.54,yy);c.lineTo(x+ww*.91,yy+22);
+        c.lineTo(x+ww*.10,yy+9);c.lineTo(x-ww*.17,y+14);c.closePath();c.fill();
+        c.strokeStyle="rgba(81,56,95,.29)";c.lineWidth=1+random()*2;
+        c.beginPath();c.moveTo(x,y+21);c.lineTo(x+ww*.27,y+42);c.lineTo(x+ww*.30,yy*.66+y*.34);c.stroke();
+      }
+      for(let j=0;j<175;j++){
+        const x=b.x0+random()*(b.x1-b.x0),y=b.y0+random()*Math.min(b.y1-b.y0,180);
+        c.fillStyle=j%3?"rgba(247,205,202,.29)":"rgba(106,74,130,.26)";
+        ellipse(c,x,y,1+random()*4,1+random()*2);c.fill();
+      }
+      c.restore();
+    }
     // верхняя кромка (трава, песок, снег) по рёбрам, смотрящим вверх
     const isGround = (p) => p.m === "ground";
     for (const p of solid) {
@@ -647,21 +693,20 @@ export class View {
             c.stroke();
           }
           // травинки и камушки
-          if (isGround(p) && ch === 0 && (j * 7 + i) % 3 === 0) {
-            c.strokeStyle = "#4fa83a";
-            c.lineWidth = 2.5;
-            c.beginPath();
-            c.moveTo(mx - 4, my);
-            c.lineTo(mx - 6, my - 9);
-            c.moveTo(mx, my);
-            c.lineTo(mx + 1, my - 12);
-            c.moveTo(mx + 4, my);
-            c.lineTo(mx + 7, my - 8);
-            c.stroke();
-            if ((j + i) % 11 === 0) {
-              c.fillStyle = ["#ffe14a", "#ff8ab0", "#ffffff"][(j + i) % 3];
-              ellipse(c, mx + 2, my - 14, 4, 4);
-              c.fill();
+          if (isGround(p) && ch === 0) {
+            const random=rng(j*71+i*11+23);
+            for(let n=0;n<6;n++){
+              const x=mx+(random()-.5)*16, y=my+1+random()*9, k=5+random()*12, dx=(random()-.5)*10;
+              c.fillStyle=["#589c3c","#82bd46","#afd451","#cbea75","#dcf587"][n%5];
+              c.beginPath();c.moveTo(x-1.6,y);c.quadraticCurveTo(x,y-k*.72,x+dx,y-k);c.quadraticCurveTo(x+2.9,y-k*.55,x+1.6,y);c.fill();
+            }
+            if ((j * 7 + i) % 29 === 0) {
+              c.fillStyle="#8aa846";
+              ellipse(c,mx+8,my+6,10,5);c.fill();
+              c.fillStyle="#ffe76b";
+              ellipse(c,mx+5,my-10,4.4,4.4);c.fill();
+              c.fillStyle="#fff6ad";
+              ellipse(c,mx+4,my-12,2.4,2.1);c.fill();
             }
           }
         }
@@ -828,13 +873,15 @@ export class View {
     const c = this.c,
       k = this.dpr;
     const L = g.L;
+    this.updateCamera(g);
     this.prepare(L, g.chapter);
     const t = now / 1000;
+    const still = this.calmMotion.matches;
     const dt = g.dt || 0.016;
     c.setTransform(1, 0, 0, 1, 0, 0);
     // Параллакс: фон чуть сдвигается за пальцем (или героем) — земля стоит на месте
     const ch = g.chapter;
-    if (this.hq && L?.type !== "home") {
+    if (this.hq && L?.type !== "home" && !still) {
       let fx = W / 2,
         fy = H / 2;
       const tip = g.pen?.pts?.length ? g.pen.pts[g.pen.pts.length - 1] : null;
@@ -862,6 +909,15 @@ export class View {
         }
       }
     } else c.drawImage(this.bg, 0, 0);
+    if (this.meadowDepth) {
+      // Дальний фон сдвигается чуть-чуть, скалы ближе движутся быстрее, поле неподвижно.
+      const driftX = this.hq && !still ? (this.par.x*1.04+Math.sin(t*.27)*4+(this.camera.zoom-1)*11) : 0;
+      const driftY = this.hq && !still ? this.par.y*.7+(this.camera.zoom-1)*15 : 0;
+      c.drawImage(this.meadowDepth,driftX*k,driftY*k);
+      c.save();c.setTransform(k,0,0,k,driftX*k,driftY*k);
+      Meadow.cascades(c,this.w,this.h,this.oy+600*this.s,t,still,this.hq);
+      c.restore();
+    }
     // пылинки, снежинки, искры, светлячки — фоновая жизнь
     this.worldTransform(c, false);
     c.fillStyle = this.th.mote;
@@ -894,11 +950,21 @@ export class View {
     }
     c.globalAlpha = 1;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.shakeT > 0) {
-      const a = this.shakeT * 9 * k;
-      c.drawImage(this.terrain, Math.sin(now * 0.09) * a, Math.cos(now * 0.11) * a);
-    } else c.drawImage(this.terrain, 0, 0);
+    const cam=this.camera;
+    const nudge=still?0:this.shakeT*9;
+    const dx=(cam.x+Math.sin(now*.09)*nudge)*k, dy=(cam.y+Math.cos(now*.11)*nudge)*k;
+    const dw=this.cv.width*cam.zoom, dh=this.cv.height*cam.zoom;
+    c.drawImage(this.terrain,dx,dy,dw,dh);
+    if(cam.zoom>1 && dy+dh<this.cv.height){
+      // Нижняя кромка кэшированного среза уходит вверх при наезде камеры.
+      c.drawImage(this.terrain,0,this.terrain.height-2,this.terrain.width,2,dx,dy+dh-1,dw,this.cv.height-dy-dh+1);
+    }
     if (!L || !g.sim) return;
+    if (this.meadowDepth && L.terrain.some(p=>p.m === "ground" && p.verts?.[0][1]>=570)) {
+      c.save();c.setTransform(k,0,0,k,0,0);
+      Meadow.meadowFlowers(c,this.w,this.h,(this.oy+600*this.s)*cam.zoom+cam.y,t,still,this.hq);
+      c.restore();
+    }
     this.worldTransform(c);
     if (L.type === "home") this.drawHome(c, g, t);
     else this.drawPhys(c, g, t);
@@ -935,6 +1001,10 @@ export class View {
   drawInk(c, pts, th, alpha = 1, live = false, burn = 0) {
     if (pts.length < 2) return;
     const st = this.inkStyle && this.inkStyle.ink ? this.inkStyle : null;
+    if (!st && !burn && th === THEMES[0]) {
+      this.drawObsidianInk(c, pts, alpha, live);
+      return;
+    }
     const ink = st ? st.ink : th.ink,
       hi = st ? st.hi : th.inkHi,
       edge = st ? st.edge : th.inkEdge,
@@ -998,6 +1068,24 @@ export class View {
     }
   }
 
+  drawObsidianInk(c, pts, alpha, live) {
+    // Кромка и блик идут по той же геометрии, что и физическая линия.
+    const path = new Path2D();
+    path.moveTo(pts[0][0],pts[0][1]);
+    for (let i=1;i<pts.length;i++) path.lineTo(pts[i][0],pts[i][1]);
+    c.save();c.globalAlpha *= alpha;c.lineCap = c.lineJoin = "round";
+    const band=(col,width,dx=0,dy=0)=>{
+      c.save();c.translate(dx,dy);c.strokeStyle=col;c.lineWidth=width;c.stroke(path);c.restore();
+    };
+    if (this.hq && !live) band("rgba(81,48,108,.14)",LINE_VIEW+8,2,5);
+    if (live) band("rgba(249,231,255,.62)",LINE_VIEW+8);
+    band("#130e20",LINE_VIEW+2);
+    band("#322641",LINE_VIEW-1,0,-.7);
+    band("rgba(193,162,225,.78)",2.6,-.9,-3);
+    band("rgba(255,238,255,.46)",1.05,-1.7,-4.65);
+    c.restore();
+  }
+
   linePts(line) {
     const b = line.b,
       co = Math.cos(b.angle),
@@ -1008,6 +1096,8 @@ export class View {
   drawPhys(c, g, t) {
     const { sim, L } = g;
     const th = this.th;
+    const models = this.modelLayer(c,g);
+    if(models && L.index===0 && !L.daily)models.terrain(t,this.calmMotion.matches);
     // лава и вода — живая поверхность
     for (const p of L.terrain) {
       if (p.m !== "water" && p.m !== "lava") continue;
@@ -1076,32 +1166,35 @@ export class View {
       const burn = line.burn ? Math.min(1, 1 - (line.burn - sim.t) / 0.8) : 0;
       const pts = this.linePts(line);
       this.drawInk(c, pts, th, 1, false, burn);
+      if(models && L.type==="shield" && th===THEMES[0] && !burn && !this.inkStyle?.ink)models.ink(line);
       if (burn && Math.random() < (this.hq ? 0.8 : 0.3)) {
         const q = pts[Math.floor(Math.random() * pts.length)];
         this.burst("ember", q[0], q[1]);
       }
     }
     for (const n of L.nails) A.nail(c, n[0], n[1], sim.lines.some((l) => l.pins.includes(n)), t);
-    // герои
+    // Герои с открытой клеткой могут стоять за её прутьями, поэтому там остаётся исходный слой.
     for (const h of sim.heroes) {
       const p = h.b.position;
       if (h === sim.target) continue;
-      A.groundShadow(c, p.x, p.y + HERO_R, HERO_R);
       const cheer = g.mode === "menu" ? (t - g.attractJoyAt) / 0.55 : 1;
       const cheering = cheer >= 0 && cheer < 1;
       const mood = cheering ? "joy" : this.moodOf(h, g, t);
-      const jump = cheering ? Math.sin(cheer * Math.PI) * 30
+      const jump = this.calmMotion.matches ? 0 : cheering ? Math.sin(cheer * Math.PI) * 30
         : sim.state === "won" ? Math.abs(Math.sin((t - g.wonAt) * 7)) * 16 : 0;
       // пока рисуют — иногда подпрыгивает и переминается (живой, а не картинка)
-      const idle = sim.state === "draw" ? idleHop(t, h.c) : 0;
-      A.critter(c, p.x, p.y - jump - idle * 10, HERO_R, h.c, {
-        t,
+      const idle = !this.calmMotion.matches && sim.state === "draw" && !g.pen ? idleHop(t, h.c) : 0;
+      A.groundShadow(c, p.x, p.y + HERO_R, HERO_R, 1 - Math.min(.55, (jump + idle * 10) / 40));
+      const opts = {
+        t: this.calmMotion.matches ? 0 : t,
         mood,
         look: this.lookOf(h, g),
         blink: blink(t, h.c),
         squash: h.hurt ? -0.08 : jump ? -0.04 : idle ? -0.05 * Math.sin(idle * Math.PI) : 0,
         hat: h.c === 0 ? this.hat : null,
-      });
+      };
+      if (models && !L.lock && (!opts.hat || opts.hat==="none")) models.hero(p.x,p.y-jump-idle*10,HERO_R,h.c,opts);
+      else A.critter(c,p.x,p.y-jump-idle*10,HERO_R,h.c,opts);
     }
     // клетка с другом поверх друга
     if (L.lock) A.cage(c, L.lock[0], L.lock[1], g.open || 0, t);
@@ -1134,10 +1227,26 @@ export class View {
       if (s.k === "nest") A.nest(c, s.x, s.y, t, sim.state === "draw" ? 0.3 : s.made < s.n ? 1 : 0);
       else if (s.k === "cannon") A.cannon(c, s, t);
     }
-    for (const bug of sim.bugs) {
-      const p = bug.b.position,
-        v = bug.b.velocity;
-      A.bug(c, p.x, p.y, 10, t, bug.phase, v.x >= 0 ? 1 : -1);
+    for (const [seq,bug] of sim.bugs.entries()) {
+      const p=bug.b.position, v=bug.b.velocity;
+      const hit=Math.max(0,1-(sim.t-(bug.bonkAt??-10))/.25);
+      const d=Math.hypot(v.x,v.y);
+      if (this.hq && !this.calmMotion.matches && d>2.2) {
+        c.save();c.lineCap="round";
+        for(let i=0;i<2;i++){
+          const dx=v.x/d, dy=v.y/d, offset=i===0?-5:5;
+          c.strokeStyle=i===0?"rgba(254,253,251,.55)":"rgba(246,222,255,.48)";c.lineWidth=i===0?1.8:1.15;
+          c.beginPath();c.moveTo(p.x-dx*13-dy*offset,p.y-dy*13+dx*offset);
+          c.quadraticCurveTo(p.x-dx*24-dy*offset,p.y-dy*23+dx*offset,p.x-dx*(29+i*6),p.y-dy*(28+i*6));
+          c.stroke();
+        }
+        c.restore();
+      }
+      if (models) models.beetle(p.x,p.y,12.5,this.calmMotion.matches?0:t,bug.phase,v,hit,seq%3);
+      else A.bug(c,p.x,p.y,12.5,this.calmMotion.matches?0:t,bug.phase,v.x>=0?1:-1,v.y,v.x,hit,seq%3);
+    }
+    if(models) {
+      try { models.render(c); } catch { this.modelFailed=true; }
     }
     for (const gh of sim.ghosts || []) {
       const fade = sim.state === "run" || sim.state === "draw" ? Math.min(1, (sim.t - gh.born) * 3) : Math.max(0, 1 - (sim.t - sim.endT) * 0.8);
@@ -1160,7 +1269,18 @@ export class View {
         c.moveTo(tip[0] + 9, tip[1] - 9);
         c.lineTo(tip[0] - 9, tip[1] + 9);
         c.stroke();
-      } else A.sparkle(c, tip[0], tip[1], 9 + Math.sin(t * 20) * 3, "#fff8c0");
+      } else {
+        const calm = this.calmMotion.matches;
+        c.save();
+        c.strokeStyle = "#fff5ac";
+        c.lineWidth = 2.6;
+        c.globalAlpha = calm ? 0.8 : 0.52 + Math.sin(t * 9) * 0.24;
+        c.beginPath();
+        c.arc(tip[0], tip[1], calm ? 10 : 10 + Math.sin(t * 9) * 3, 0, TAU);
+        c.stroke();
+        c.restore();
+        A.sparkle(c, tip[0], tip[1], calm ? 9 : 9 + Math.sin(t * 20) * 3, "#fff8c0");
+      }
     }
     // запретные зоны поверх всего, но полупрозрачно
     for (const z of L.nodraw) this.drawNoDraw(c, z, t);
@@ -1202,7 +1322,8 @@ export class View {
       if (dist([p.x, p.y], [h.b.position.x, h.b.position.y]) < 170) return "eat";
     }
     const near = this.nearest(h, sim);
-    if (near && near.d < 210 && sim.state === "run") return "fear";
+    if (near && near.d < 230 && sim.state === "run") return "fear";
+    if (h.c === 0 && g.pen?.pts.length && g.L.type === "shield") return "fear";
     return "idle";
   }
   nearest(h, sim) {
@@ -1229,6 +1350,8 @@ export class View {
       else if (g.pen?.pts.length) {
         const q = g.pen.pts[g.pen.pts.length - 1];
         p = { x: q[0], y: q[1] };
+      } else if (g.L.type === "shield" && sim.state === "draw") {
+        p = sim.statics.find(s=>s.k==="nest" || s.k==="cannon");
       }
     }
     if (!p) return [Math.sin(performance.now() / 1300) * 0.6, 0];
@@ -1250,10 +1373,9 @@ export class View {
     const tip = pathAt(line, cum, total * k);
     pts.push(tip);
     c.save();
-    c.globalAlpha = 0.5 * (t % 3.2 > 2.6 ? Math.max(0, 1 - (t % 3.2 - 2.6) / 0.6) : 1);
-    if (L.type === "home") this.drawPath(c, pts, A.FOLK[L.walkers[0][2]].col, 1);
-    else this.drawInk(c, pts, this.th, 1);
-    c.globalAlpha = 1;
+    const alpha = 0.48 * (t % 3.2 > 2.6 ? Math.max(0, 1 - (t % 3.2 - 2.6) / 0.6) : 1);
+    if (L.type === "home") this.drawPath(c,pts,A.FOLK[L.walkers[0][2]].col,alpha);
+    else this.drawInk(c,pts,this.th,alpha);
     A.finger(c, tip[0], tip[1]);
     c.restore();
   }
@@ -1385,7 +1507,15 @@ export class View {
     const add = (p) => this.parts.length < (this.hq ? 600 : 160) && this.parts.push({ life: 0, ...p });
     if (kind === "dust") for (let i = 0; i < 6; i++) add({ x, y, vx: (r() - 0.5) * 120, vy: -r() * 60, ttl: 0.5, s: 6 + r() * 6, col: "rgba(240,230,210,.8)", k: "dot", g: 60 });
     else if (kind === "spark") for (let i = 0; i < 4; i++) add({ x, y, vx: (r() - 0.5) * 220, vy: (r() - 0.5) * 220, ttl: 0.3, s: 4, col: "#fff6a0", k: "star", g: 0 });
-    else if (kind === "splash") for (let i = 0; i < 7; i++) add({ x, y, vx: (r() - 0.5) * 200, vy: -80 - r() * 160, ttl: 0.6, s: 3 + r() * 3, col: o.lava ? "#ffb04a" : "#8fd4ff", k: "dot", g: 700 });
+    else if (kind === "bonk") {
+      const detail=this.hq && !this.calmMotion.matches, dx=o.dx??0,dy=o.dy??-1;
+      add({x,y,vx:0,vy:0,ttl:.31,s:25,col:"#fff5f9",k:"ring",g:0});
+      const a=Math.atan2(dy,dx);
+      for(let i=0;i<(detail?7:4);i++){
+        const theta=a+(i-3)*.51, v=98+r()*148;
+        add({x,y,vx:Math.cos(theta)*v,vy:Math.sin(theta)*v,ttl:.21+r()*.13,s:4+r()*5,col:i%2?"#fffafd":"#fae585",k:i<3?"star":"streak",g:290});
+      }
+    } else if (kind === "splash") for (let i = 0; i < 7; i++) add({ x, y, vx: (r() - 0.5) * 200, vy: -80 - r() * 160, ttl: 0.6, s: 3 + r() * 3, col: o.lava ? "#ffb04a" : "#8fd4ff", k: "dot", g: 700 });
     else if (kind === "hit") {
       for (let i = 0; i < 10; i++) add({ x, y, vx: Math.cos(i * 0.63) * 260, vy: Math.sin(i * 0.63) * 260, ttl: 0.55, s: 10, col: "#ffe14a", k: "star", g: 0 });
       add({ x, y, vx: 0, vy: 0, ttl: 0.45, s: 70, col: "rgba(255,255,255,.9)", k: "ring", g: 0 });
@@ -1440,7 +1570,10 @@ export class View {
         ellipse(c, p.x, p.y, p.s * (1.4 - k * 0.6), p.s * (1.4 - k * 0.6));
         c.fill();
       } else if (p.k === "star") A.sparkle(c, p.x, p.y, p.s * k + 2, p.col);
-      else if (p.k === "ring") {
+      else if (p.k === "streak") {
+        c.strokeStyle=p.col;c.lineWidth=Math.max(.6,k*2.7);c.lineCap="round";
+        c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x-p.vx*.052*k,p.y-p.vy*.052*k);c.stroke();
+      } else if (p.k === "ring") {
         c.strokeStyle = p.col;
         c.lineWidth = 6 * k;
         ellipse(c, p.x, p.y, p.s * (1 - k) + 10, p.s * (1 - k) + 10);

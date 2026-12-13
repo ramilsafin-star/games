@@ -62,20 +62,27 @@ const Sound = (() => {
 
 // ---------- Сцена ----------
 const canvas = el("stage");
-const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = T.NeutralToneMapping;
 const scene = new T.Scene();
+scene.fog = new T.FogExp2("#a8d7f0", 0.012);
 const camera = new T.PerspectiveCamera(55, 1, 0.1, 200);
 camera.position.set(0, 3, 12);
 camera.lookAt(0, 5.5, -12);
-scene.add(new T.HemisphereLight(0xffffff, 0x8a93a8, 1.5));
-const sun = new T.DirectionalLight(0xfff3d6, 2.2);
+scene.add(new T.HemisphereLight(0xffffff, 0x8d88c8, 1.65));
+const sun = new T.DirectionalLight(0xffedc4, 2.55);
 sun.position.set(-6, 12, 10);
 scene.add(sun);
+const rim = new T.DirectionalLight(0x6bbcff, 1.9);
+rim.position.set(6, 6, -7);
+scene.add(rim);
 
 const GEO = {
-  ball: new T.SphereGeometry(1, 16, 12),
+  ball: new T.SphereGeometry(1, 20, 14),
+  wheel: new T.CylinderGeometry(1, 1, 1, 32),
+  mouthRing: new T.TorusGeometry(0.55, 0.115, 10, 36),
+  droplet: new T.SphereGeometry(1, 10, 8),
   low: new T.IcosahedronGeometry(1, 0),
   cyl: new T.CylinderGeometry(1, 1, 1, 14),
   frown: new T.TorusGeometry(0.16, 0.035, 6, 12, Math.PI),
@@ -98,37 +105,154 @@ function world(material, color) {
   return material;
 }
 let colorness = 0;
-const skyTop = [new T.Color("#aab3bd"), new T.Color("#6fc3ff")],
-  skyLow = [new T.Color("#c9cfd6"), new T.Color("#d9f3ff")],
+const skyTop = [new T.Color("#367dbe"), new T.Color("#087cf1")],
+  skyLow = [new T.Color("#dae5e7"), new T.Color("#b5f2ff")],
   c1 = new T.Color(),
   c2 = new T.Color();
+let appliedColorness = -1;
 function applyColorness() {
-  for (const t of tinted) t.material.color.copy(t.grey).lerp(t.full, colorness);
+  if (Math.abs(colorness - appliedColorness) < 0.002) return;
+  appliedColorness = colorness;
+  const colorMix = 0.62 + colorness * 0.38;
+  for (const t of tinted) t.material.color.copy(t.grey).lerp(t.full, colorMix);
   c1.copy(skyTop[0]).lerp(skyTop[1], colorness);
   c2.copy(skyLow[0]).lerp(skyLow[1], colorness);
-  document.body.style.background = `linear-gradient(#${c1.getHexString()}, #${c2.getHexString()})`;
+  scene.fog.color.copy(c2);
+  document.body.style.background = `radial-gradient(ellipse at 18% 21%, #ffedba80, transparent 33%), linear-gradient(#${c1.getHexString()}, #${c2.getHexString()} 76%)`;
 }
 
-// Холмы, деревья, солнце
-for (const [x, z, r, c] of [[-16, -30, 15, "#6fd36a"], [15, -34, 18, "#58c460"], [0, -46, 26, "#8fe07a"], [-34, -44, 20, "#7fd872"], [36, -42, 20, "#64cc66"]]) {
-  scene.add(at(part(GEO.ball, world(mat("#fff", { roughness: 1 }), c), r, r * 0.55, r), x, -8.5, z));
+// Clay valley: silhouetted ridges, trees, a reflective river and layered waterfalls.
+const grass = world(mat("#fff", { roughness: 0.95 }), "#58b83d");
+const meadow = world(mat("#fff"), "#93d847");
+const leaf = world(mat("#fff"), "#398f5c");
+const bark = world(mat("#fff"), "#8d5b48");
+const rock = world(mat("#fff", { flatShading: true }), "#9a91aa");
+const turf = world(mat("#fff"), "#66c150");
+const water = world(mat("#fff", { roughness: 0.2, emissive: "#1895c7", emissiveIntensity: 0.24 }), "#2acde9");
+const foam = mat("#e6feff", { roughness: 0.36, emissive: "#73dffa", emissiveIntensity: 0.27 });
+const cloudsFar = mat("#f7f4ff", { roughness: 1 });
+const shadow = new T.MeshBasicMaterial({ color: "#24384e", transparent: true, opacity: 0.19, depthWrite: false });
+scene.add(at(part(GEO.ball, grass, 22, 1.8, 20), -15, -2.12, -5));
+scene.add(at(part(GEO.ball, meadow, 17, 1.35, 18), 13, -2.08, -12));
+scene.add(at(part(GEO.ball, grass, 29, 1.3, 10), 0, -2.19, -31));
+scene.add(at(part(GEO.ball, water, 6.5, 0.12, 31), 6.5, -1.48, -22));
+scene.add(at(part(GEO.ball, shadow, 2.0, 0.03, 1.43), 0, -0.26, 2.45));
+for (const [x, z, r] of [[-30,-61,18],[-13,-74,24],[13,-73,25],[33,-62,21]]) {
+  scene.add(at(part(GEO.ball, leaf, r, r * 0.55, 12), x, -6.9, z));
 }
-for (let i = 0; i < 14; i++) {
-  const g = new T.Group(),
-    s = rand(0.8, 1.5);
-  g.add(at(part(GEO.cyl, world(mat("#fff"), "#9a6a44"), 0.18 * s, 1.2 * s, 0.18 * s), 0, 0.6 * s, 0));
-  g.add(at(part(GEO.low, world(mat("#fff", { flatShading: true }), pick(["#3fae5b", "#57c06a", "#ff8fb8", "#ffd23f"])), 0.9 * s), 0, 1.7 * s, 0));
-  g.position.set(rand(-26, 26), rand(-2.6, -1.2), rand(-26, -15));
-  scene.add(g);
+// One instanced draw for the tufts and one for the wildflowers, even on mobile.
+const fieldGrass = new T.InstancedMesh(new T.ConeGeometry(1, 1, 3), grass, 180);
+const flowers = new T.InstancedMesh(GEO.ball, mat("#fff", { roughness: 0.65 }), 72);
+const sprig = new T.Object3D();
+const flowerTint = new T.Color();
+for (let i = 0; i < fieldGrass.count; i++) {
+  const x = (Math.sin(i * 35.17) * 0.5 + 0.5) * 32 - 18;
+  const z = (Math.sin(i * 8.31) * 0.5 + 0.5) * 19 - 14;
+  const ground = Math.max(
+    -2.12 + 1.8 * Math.sqrt(Math.max(0, 1 - ((x + 15) / 22) ** 2 - ((z + 5) / 20) ** 2)),
+    -2.08 + 1.35 * Math.sqrt(Math.max(0, 1 - ((x - 13) / 17) ** 2 - ((z + 12) / 18) ** 2)));
+  sprig.position.set(x, ground + 0.07, z);
+  sprig.rotation.set(0, i, 0.24 * Math.sin(i));
+  sprig.scale.set(0.10, 0.23 + 0.13 * Math.abs(Math.sin(i)), 0.09);
+  sprig.updateMatrix();
+  fieldGrass.setMatrixAt(i, sprig.matrix);
+  if (i < flowers.count) {
+    sprig.position.y += 0.15;
+    sprig.scale.set(0.21, 0.14, 0.20);
+    sprig.updateMatrix();
+    flowers.setMatrixAt(i, sprig.matrix);
+    flowers.setColorAt(i, flowerTint.set(["#fa8caa", "#f6d63e", "#c5a5ff"][i % 3]));
+  }
 }
-const sunBall = at(part(GEO.ball, world(new T.MeshBasicMaterial({ color: "#fff" }), "#ffe14a"), 2.4), -15, 17, -40);
+scene.add(fieldGrass, flowers);
+// Each completed rainbow arc leaves a glossy patch of its colour at the
+// edge of the meadow. These meshes are scenic: cloud selection is unchanged.
+const meadowPaint=[];
+const patchSites=[[-4.5,2.1],[-2.8,-1.0],[3.25,.25],[4.3,1.38],[-5.7,-2.3],[6.02,-1.5],[1.84,-2.48]];
+for(let i=0;i<ARCS;i++){
+  const shape=new T.Shape();
+  for(let j=0;j<54;j++){
+    const a=TAU*j/54;
+    const r=.93+.21*Math.sin(a*5+i*1.72)+.11*Math.sin(a*8-i*.8);
+    const x=Math.cos(a)*r,y=Math.sin(a)*r*.69;
+    if(j===0)shape.moveTo(x,y);else shape.lineTo(x,y);
+  }
+  shape.closePath();
+  const geo=new T.ExtrudeGeometry(shape,{depth:.054,bevelEnabled:true,bevelSize:.038,bevelThickness:.028,bevelSegments:2});
+  geo.rotateX(-Math.PI/2);
+  const surface=new T.MeshPhysicalMaterial({color:PAINTS[i],roughness:.27,metalness:.015,clearcoat:1,clearcoatRoughness:.16,emissive:PAINTS[i],emissiveIntensity:.085});
+  const [x,z]=patchSites[i];
+  const ground=Math.max(-2.12+1.8*Math.sqrt(Math.max(0,1-((x+15)/22)**2-((z+5)/20)**2)),
+      -2.08+1.35*Math.sqrt(Math.max(0,1-((x-13)/17)**2-((z+12)/18)**2)));
+  const g=new T.Group(); g.position.set(x,ground+.066,z);g.rotation.y=i*.91;scene.add(g);
+  const b=new T.Mesh(geo,surface);b.scale.set(1+.15*(i%3),1,1+.17*(i%2));g.add(b);
+  for(let k=0;k<3;k++){
+    const a=.87+k*1.72+i*.55;
+    const drop=part(GEO.ball,surface,.12+.013*k,.035,.092);
+    drop.position.set(Math.sin(a)*(1.08+k*.10),.063,Math.cos(a)*(.79+k*.09));g.add(drop);
+  }
+  g.visible=false;
+  meadowPaint.push({g,k:0});
+}
+
+const waterfallTime={value:0};
+const waterfallGeo=new T.PlaneGeometry(2.1,1,16,24);
+const wp=waterfallGeo.attributes.position;
+for(let i=0;i<wp.count;i++){
+  const y=wp.getY(i)+.5,x=wp.getX(i);
+  wp.setXYZ(i,x*(.83+.24*(1-y)**3),wp.getY(i),.83*(1-y)**3-.19*x*x);
+}
+waterfallGeo.computeVertexNormals();
+const waterfallCurtain = new T.ShaderMaterial({
+  uniforms:{waterfallTime},transparent:true,side:T.DoubleSide,depthWrite:false,
+  vertexShader:`varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`
+    uniform float waterfallTime; varying vec2 p;
+    void main(){
+      float r=sin(p.x*54.+sin(p.y*11.+waterfallTime*2.)*1.1)*.5+.5;
+      float drift=sin(p.y*72.+waterfallTime*7.+p.x*9.);
+      float stripe=sin(p.x*28.+p.y*4.)*.5+.5;
+      float foam=smoothstep(.12,1.,r*stripe*.85+drift*.18)+(1.-smoothstep(.0,.28,p.y))*.38;
+      vec3 color=mix(vec3(.015,.42,.70),vec3(.78,.97,1.),clamp(foam,0.,1.));
+      float sideFade=smoothstep(.0,.14,p.x)*(1.-smoothstep(.86,1.,p.x));
+      gl_FragColor=vec4(color,sideFade*(.74+.18*stripe));
+      #include <colorspace_fragment>
+    }`
+});
+const falls = [];
+for (const [x,z,height,side] of [[-14,-27,8,-1], [15,-31,10,1], [-25,-40,14,-1], [28,-43,13,1]]) {
+  scene.add(at(part(GEO.low, rock, 5.3, height * 0.78, 4.4), x, 0, z));
+  scene.add(at(part(GEO.ball, turf, 4.3, 1.4, 3.9), x, height * 0.59, z));
+  const fx = x - side * 0.8;
+  const top=height*.585, poolY=-.76;
+  const falling=at(part(waterfallGeo,waterfallCurtain,1,top-poolY,1),fx,(top+poolY)*.5,z+4.04);
+  falling.name="Glassy valley waterfall";scene.add(falling);
+  for (let i = 0; i < 3; i++) {
+    const stripe = at(part(GEO.ball, foam, 0.07 + i * 0.04, height * 0.14, 0.08), fx + (i - 1) * 0.39, 0, z + 4.18);
+    falls.push({ stripe, h: height, phase: i / 3 });
+    scene.add(stripe);
+  }
+  for (let i = 0; i < 3; i++) scene.add(at(part(GEO.ball, foam, 0.65, 0.3, 0.54), fx + (i - 1) * 0.65, -0.75, z + 4.3));
+}
+for (const [x,y,z,scale] of [[-8,-0.6,-7,0.83],[6,-0.7,-10,0.6],[-10,1,-29,1.08],[11,2,-33,1.2],[-16,4,-42,1.35],[19,4,-44,1.1]]) {
+  scene.add(at(part(GEO.cyl, bark, 0.16 * scale, 1.3 * scale, 0.16 * scale), x, y + 0.56 * scale, z));
+  for (const [dx,dy,k] of [[0,1.9,0.8],[-0.52,1.58,0.58],[0.59,1.72,0.62]]) {
+    scene.add(at(part(GEO.ball, leaf, k * scale), x + dx * scale, y + dy * scale, z));
+  }
+}
+for (const [x,y,z,s] of [[-24,18,-54,2.4],[20,20,-59,2.1],[-13,26,-67,1.7],[29,11,-52,1.4]]) {
+  for (const [dx,dy,k] of [[0,0,1.2],[-1.2,-0.23,0.75],[1.13,-0.18,0.75],[0.45,0.56,0.82]]) {
+    scene.add(at(part(GEO.ball, cloudsFar, k * s, k * s * 0.67, k * s), x + dx * s, y + dy * s, z));
+  }
+}
+const sunBall = at(part(GEO.ball, new T.MeshBasicMaterial({ color: "#fff3c2", fog: false }), 2.1), -17, 22, -58);
 scene.add(sunBall);
 
 // Радуга: семь дуг, загораются по одной
 const arcs = [];
 for (let i = 0; i < ARCS; i++) {
-  const m = new T.MeshBasicMaterial({ color: GREY.clone(), transparent: true, opacity: 0.55 });
-  const a = new T.Mesh(new T.TorusGeometry(17 - i * 1.05, 0.5, 8, 56, Math.PI), m);
+  const m = mat(GREY.clone(), { roughness: 0.27, emissive: PAINTS[i], emissiveIntensity: 0, transparent: true, opacity: 0.18, depthWrite: false });
+  const a = new T.Mesh(new T.TorusGeometry(16.2 - i * 0.95, 0.43, 12, 72, Math.PI), m);
   a.position.set(0, -2.5, -33);
   scene.add(a);
   arcs.push({ mesh: a, mat: m, color: new T.Color(PAINTS[i]), lit: 0 });
@@ -136,24 +260,77 @@ for (let i = 0; i < ARCS; i++) {
 
 // ---------- Пушка ----------
 const cannon = new T.Group();
-cannon.position.set(0, -0.1, 4);
+cannon.position.set(0, 0.45, 2.45);
+cannon.rotation.y = -0.31;
 cannon.scale.setScalar(0.92);
 const barrelPivot = new T.Group();
-barrelPivot.position.y = 0.9;
+barrelPivot.position.y = 0.64;
 const barrel = new T.Group();
-const tankMat = mat(PAINTS[0], { roughness: 0.25, emissive: PAINTS[0], emissiveIntensity: 0.25 });
-barrel.add(at(part(GEO.cyl, mat("#ffffff", { roughness: 0.35 }), 0.42, 2.2, 0.42), 0, 0, 1.1));
-barrel.children[0].rotation.x = Math.PI / 2;
-barrel.add(at(part(GEO.cyl, mat("#ff7fb0", { roughness: 0.35 }), 0.52, 0.35, 0.52), 0, 0, 2.1));
-barrel.children[1].rotation.x = Math.PI / 2;
-barrel.add(at(part(GEO.ball, tankMat, 0.62), 0, 0.55, -0.1));
-barrelPivot.add(barrel);
-cannon.add(barrelPivot, at(part(GEO.ball, mat("#6f6bff", { roughness: 0.4 }), 0.95, 0.8, 0.95), 0, 0.35, 0));
-for (const s of [-1, 1]) {
-  const w = at(part(GEO.cyl, mat("#3a2a6b"), 0.6, 0.3, 0.6), s * 1.0, 0.1, 0);
-  w.rotation.z = Math.PI / 2;
-  cannon.add(w);
+const tankMat = mat(PAINTS[0], { roughness: 0.20, emissive: PAINTS[0], emissiveIntensity: 0.2 });
+const red = mat("#ff3154", { roughness: 0.22 });
+const blue = mat("#168edc", { roughness: 0.28 });
+const yellow = mat("#ffbe18", { roughness: 0.25 });
+const brass = mat("#ffdc7f", { roughness: 0.24, metalness: 0.22 });
+const rubber = mat("#382749", { roughness: 0.76 });
+const bore = mat("#411733", { roughness: 0.9 });
+const darkFace = new T.MeshBasicMaterial({ color: "#231b39" });
+const cream = mat("#fff8f1", { roughness: 0.28 });
+const iris = mat("#2c5c95", { roughness: 0.17 });
+const glint = new T.MeshBasicMaterial({ color: "#fffafa" });
+function axle(material, radius, length, x, y, z) {
+  const shape = at(part(GEO.wheel, material, radius, length, radius), x, y, z);
+  shape.rotation.z = Math.PI / 2;
+  return shape;
 }
+function tube(material, radius, length, z) {
+  const shape = at(part(GEO.wheel, material, radius, length, radius), 0, 0, z);
+  shape.rotation.x = Math.PI / 2;
+  return shape;
+}
+barrel.add(tube(yellow, 0.50, 1.43, 0.83), tube(blue, 0.53, 0.57, 0.36),
+  tube(bore, 0.52, 0.07, 1.61), at(part(GEO.mouthRing, red, 1), 0, 0, 1.66),
+  at(part(GEO.ball, tankMat, 0.42, 0.33, 0.43), 0, 0.43, 0.37));
+for (let i = 0; i < 8; i++) {
+  const k = i * TAU / 8;
+  barrel.add(at(part(GEO.ball, brass, 0.045), Math.cos(k) * 0.53, Math.sin(k) * 0.53, 1.755));
+}
+const wheelMark = new T.Shape();
+for (let i = 0; i < 10; i++) {
+  const a = i * TAU / 10 + Math.PI * .5, r = i%2 ? .11 : .225;
+  if (i) wheelMark.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+  else wheelMark.moveTo(Math.cos(a)*r,Math.sin(a)*r);
+}
+wheelMark.closePath();
+const badgeGeo = new T.ExtrudeGeometry(wheelMark,{depth:.032,bevelEnabled:true,bevelSegments:1,bevelSize:.014,bevelThickness:.014,steps:1});
+const wheelBadges = [];
+const muzzle = at(new T.Object3D(), 0, 0, 1.78);
+barrel.add(muzzle);
+barrelPivot.add(barrel);
+cannon.add(barrelPivot, at(part(GEO.ball, yellow, 1.08, 0.58, 0.76), 0, 0.09, 0),
+  at(part(GEO.ball, blue, 0.76, 0.30, 0.49), 0, -0.14, 0.48));
+for (const side of [-1, 1]) {
+  const x = side * 0.92;
+  cannon.add(axle(rubber, 0.58, 0.36, x, -0.08, 0), axle(red, 0.48, 0.38, x, -0.08, 0),
+    axle(blue, 0.33, 0.42, x, -0.08, 0), axle(brass, 0.13, 0.46, x, -0.08, 0));
+  for (let i = 0; i < 6; i++) {
+    const a = i * TAU / 6;
+    cannon.add(at(part(GEO.ball, red, 0.075), x + side * 0.18, Math.cos(a) * 0.40 - 0.08, Math.sin(a) * 0.40));
+  }
+  const cap = new T.Group();
+  cap.position.set(x + side * .222,-.08,0);
+  cap.rotation.y = side * Math.PI / 2;
+  const badge = new T.Mesh(badgeGeo,brass);
+  badge.position.z = .015;
+  cap.add(badge);
+  cannon.add(cap);
+  wheelBadges.push(badge);
+  cannon.add(at(part(GEO.ball, cream, 0.19, 0.22, 0.085), side * 0.23, 0.29, 0.71),
+    at(part(GEO.ball, iris, 0.105, 0.142, 0.05), side * 0.23, 0.31, 0.775),
+    at(part(GEO.ball, glint, 0.035), side * 0.23 - 0.03, 0.36, 0.813));
+}
+const cannonSmile = at(new T.Mesh(GEO.frown, darkFace), 0, 0.08, 0.84);
+cannonSmile.rotation.z = Math.PI;
+cannon.add(cannonSmile, at(part(GEO.ball, red, 0.16), -0.80, 0.69, 0.27));
 scene.add(cannon);
 const aim = V(0, 6, -14);
 let recoil = 0;
@@ -163,33 +340,51 @@ let paint = 0;
 const glooms = [];
 function makeGloom(scale = 1) {
   const g = new T.Group(),
-    body = mat(GREY.clone(), { roughness: 0.9 });
-  for (const [x, y, z, s] of [[0, 0, 0, 0.85], [0.75, -0.1, 0, 0.6], [-0.75, -0.12, 0, 0.62], [0.3, 0.45, -0.05, 0.6], [-0.35, 0.4, 0, 0.55]]) g.add(at(part(GEO.ball, body, s, s * 0.85, s * 0.8), x, y, z));
+    body = mat(GREY.clone(), { roughness: 0.55 });
+  for (const [x, y, z, sx, sy, sz] of [
+    [0,0,0,1.06,0.68,0.73], [0.83,-0.10,0.02,0.62,0.49,0.51], [-0.83,-0.09,0,0.64,0.5,0.51],
+    [0.48,0.45,-0.04,0.58,0.6,0.52], [-0.44,0.43,-0.02,0.63,0.53,0.53], [0.02,0.55,0.01,0.6,0.65,0.55],
+  ]) g.add(at(part(GEO.ball, body, sx, sy, sz), x, y, z));
   const face = new T.Group();
-  face.position.z = 0.72;
-  const dark = new T.MeshBasicMaterial({ color: "#2a2438" });
-  face.add(at(part(GEO.ball, dark, 0.07), -0.26, 0.08, 0), at(part(GEO.ball, dark, 0.07), 0.26, 0.08, 0));
-  const mouth = new T.Mesh(GEO.frown, dark);
-  mouth.position.set(0, -0.3, 0);
-  face.add(mouth);
-  const cheeks = [-1, 1].map((s) => {
-    const c = at(part(GEO.ball, new T.MeshBasicMaterial({ color: "#ff9fb8", transparent: true, opacity: 0 }), 0.11, 0.07, 0.03), s * 0.45, -0.12, 0);
-    face.add(c);
-    return c;
-  });
+  face.position.z = 0.73;
+  const eyes = new T.Group(), happyEyes = new T.Group(), brows = new T.Group();
+  for (const side of [-1, 1]) {
+    const x = side * 0.27;
+    eyes.add(at(part(GEO.ball, cream, 0.17, 0.21, 0.062), x, 0.12, 0),
+      at(part(GEO.ball, iris, 0.095, 0.13, 0.042), x - side * 0.01, 0.11, 0.049),
+      at(part(GEO.ball, glint, 0.035), x - 0.032, 0.16, 0.081));
+    const brow = at(part(GEO.ball, darkFace, 0.175, 0.048, 0.048), x, 0.35, -0.01);
+    brow.rotation.z = side * 0.32;
+    brows.add(brow);
+    happyEyes.add(at(new T.Mesh(GEO.frown, darkFace), x, 0.13, 0.042));
+  }
+  happyEyes.visible = false;
+  const mouth = at(new T.Mesh(GEO.frown, darkFace), 0, -0.33, 0);
+  const happyMouth = new T.Group();
+  happyMouth.add(at(part(GEO.ball, darkFace, 0.23, 0.145, 0.034), 0, -0.18, 0.05),
+    at(part(GEO.ball, red, 0.126, 0.05, 0.025), 0, -0.237, 0.081));
+  happyMouth.visible = false;
+  const cheeks = [-1, 1].map((side) =>
+    at(part(GEO.ball, new T.MeshBasicMaterial({ color: "#ff7797", transparent: true, opacity: 0, depthWrite: false }), 0.15, 0.09, 0.036), side * 0.49, -0.13, -0.012));
+  face.add(eyes, happyEyes, brows, mouth, happyMouth, ...cheeks);
   g.add(face);
   g.scale.setScalar(scale);
-  return { g, body, mouth, cheeks, scale };
+  return { g, body, mouth, cheeks, eyes, brows, happyEyes, happyMouth, scale };
+}
+function removeGloom(g) {
+  scene.remove(g.g);
+  g.body.dispose();
+  g.cheeks.forEach((c) => c.material.dispose());
 }
 let W = 14; // полуширина неба на глубине, где летают тучки
-function spawnGloom() {
+function spawnGloom(intro = false) {
   const side = Math.random() < 0.5 ? -1 : 1,
     z = rand(-16, -5),
     k = (12 - z) / 26; // дальше — шире обзор
   const m = makeGloom(rand(1.2, 1.6));
   const o = {
     ...m,
-    pos: V(side * (W * k + 3), rand(3.5, 10.5), z),
+    pos: V(intro ? side * W * k * 0.35 : side * (W * k + 3), intro ? 6.8 : rand(3.5, 10.5), z),
     vx: -side * (rand(1.6, 2.8) + day * 0.22),
     phase: rand(0, TAU),
     state: "sad",
@@ -227,8 +422,48 @@ let starNext = 9,
 
 // ---------- Шарики краски и брызги ----------
 const shots = [];
+// Cosmetic paint ribbons follow the already-simulated projectile; collision and
+// the colour applied to the cloud continue to use only the shot's original tint.
+const WASH=112;
+const paintRibbon=new T.InstancedMesh(new T.CapsuleGeometry(.51,.68,4,8),
+  mat("#fff",{roughness:.27,metalness:.06}),WASH);
+paintRibbon.frustumCulled=false; paintRibbon.count=0; scene.add(paintRibbon);
+const droplets=Array.from({length:WASH},()=>({p:V(),dir:V(0,1,0),age:0,band:0,arc:0}));
+const washMatrix=new T.Object3D(), washY=V(0,1,0),washZ=V(0,0,1),washS=V(),washC=new T.Color(),washCream=new T.Color("#ffeadf");
+let paintCursor=0;
+function trailPaint(s, goalDir){
+  const sideways=washS.crossVectors(goalDir,washZ).normalize();
+  if(sideways.lengthSq()<.001)sideways.set(1,0,0);
+  const stack=[1,-1,0];
+  const main=PAINTS.indexOf(s.color);
+  for(let j=0;j<stack.length;j++){
+    const d=droplets[paintCursor];paintCursor=(paintCursor+1)%WASH;
+    const edge=stack[j];
+    d.p.copy(s.mesh.position).addScaledVector(sideways,edge*.22+Math.sin(s.life*20+j)*.10);
+    d.dir.copy(goalDir);d.age=.38+(.02*j);d.arc=edge;
+    d.band=j===2?main:(main+j+2)%PAINTS.length;
+  }
+}
+function drawPaint(dt){
+  let k=0;
+  for(const a of droplets){
+    if(a.age<=0)continue;
+    a.age-=dt;if(a.age<=0)continue;
+    const f=Math.min(1,a.age/.38);
+    washMatrix.position.copy(a.p);
+    washMatrix.position.y+=.018+a.arc*(1-f)*.30;
+    washMatrix.quaternion.setFromUnitVectors(washY,a.dir);
+    washMatrix.scale.set(.18*f,.82*f,.17*f);
+    washMatrix.updateMatrix();paintRibbon.setMatrixAt(k,washMatrix.matrix);
+    paintRibbon.setColorAt(k,washC.set(PAINTS[Math.max(0,a.band)]).lerp(washCream,.18*(1-f)));
+    k++;
+  }
+  paintRibbon.count=k;
+  paintRibbon.instanceMatrix.needsUpdate=true;
+  if(paintRibbon.instanceColor)paintRibbon.instanceColor.needsUpdate=true;
+}
 const SPARKS = 220;
-const sparkMesh = new T.InstancedMesh(GEO.low, new T.MeshBasicMaterial(), SPARKS);
+const sparkMesh = new T.InstancedMesh(GEO.droplet, mat("#fff", { roughness: 0.27, emissive: "#634874", emissiveIntensity: 0.16 }), SPARKS);
 sparkMesh.frustumCulled = false;
 scene.add(sparkMesh);
 const sparks = Array.from({ length: SPARKS }, () => ({ p: V(), v: V(), life: 0, max: 1, s: 0.1 }));
@@ -269,12 +504,13 @@ function fireAt(x, y) {
   for (let i = 0; i < n; i++) {
     const color = PAINTS[paint];
     const mesh = part(GEO.ball, new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.3 }), 0.3);
-    mesh.position.copy(cannon.position).add(V(0, 0.9, 0)).add(tmp.copy(point).sub(cannon.position).normalize().multiplyScalar(2.4));
+    muzzle.getWorldPosition(mesh.position);
+    if (!calm) burst(mesh.position, [color, "#fff5ca"], 5, 2.8, 0.12);
     scene.add(mesh);
     // лишние шарики тройного выстрела летят в соседние тучки
     let t = target;
     if (i > 0) t = glooms.filter((g) => g.state === "sad" && g !== target && !shots.some((s) => s.target === g))[i - 1] || null;
-    shots.push({ mesh, target: t, point: i === 0 ? point : point.clone().add(V((i === 1 ? -1 : 1) * 4, rand(-1, 2), 0)), color, life: 0 });
+    shots.push({ mesh, target: t, point: i === 0 ? point : point.clone().add(V((i === 1 ? -1 : 1) * 4, rand(-1, 2), 0)), color, life: 0, nextTrail: 0 });
     paint = (paint + 1) % PAINTS.length;
   }
   tankMat.color.set(PAINTS[paint]);
@@ -318,8 +554,8 @@ function onPainted(g, color) {
   g.state = "happy";
   g.t = 0;
   g.color = new T.Color(color);
-  g.mouth.rotation.z = Math.PI;
-  g.mouth.position.y = -0.14;
+  g.eyes.visible = g.brows.visible = g.mouth.visible = false;
+  g.happyEyes.visible = g.happyMouth.visible = true;
   Sound.hit();
   burst(g.pos, [color, "#ffffff", "#fff3a0"], g.boss ? 60 : 16, g.boss ? 10 : 5, g.boss ? 0.35 : 0.18);
   if (g.boss) {
@@ -372,21 +608,31 @@ addEventListener("resize", resize);
 
 // ---------- Кадр ----------
 let last = 0;
-const look = V();
+const look = V(), handAt = V();
+const hand = el("hand");
 function frame(ms) {
   const dt = Math.min(0.05, (ms - last) / 1000 || 0);
   last = ms;
   const t = ms / 1000;
+  waterfallTime.value=calm?0:t;
+  for (const { stripe, h, phase } of falls) stripe.position.y = h * (0.53 - ((phase + (calm ? 0 : t * 0.72)) % 1) * 0.54);
 
   // мир расцветает вместе с радугой
   const want = party > 0 ? 1 : (arc + (arc < ARCS - 1 ? painted / need() : 0)) / ARCS;
   colorness += (want - colorness) * Math.min(1, dt * 2);
   applyColorness();
+  meadowPaint.forEach((p,i)=>{
+    const goal=i<arc?1:0;
+    p.k=calm?goal:p.k+(goal-p.k)*Math.min(1,dt*4.4);
+    p.g.visible=p.k>.035;
+    p.g.scale.set(.32+p.k*.68,1,.32+p.k*.68);
+  });
   arcs.forEach((a, i) => {
     const k = i < arc ? 1 : i === arc && arc < ARCS - 1 ? (painted / need()) * 0.6 : 0;
     a.lit += (k - a.lit) * Math.min(1, dt * 4);
     a.mat.color.copy(GREY).lerp(a.color, a.lit);
-    a.mat.opacity = 0.5 + a.lit * 0.5;
+    a.mat.opacity = 0.19 + a.lit * 0.79;
+    a.mat.emissiveIntensity = a.lit * 0.58;
     a.pop = (a.pop || 0) * Math.pow(0.03, dt);
     a.mesh.scale.setScalar(1 + a.pop * 0.06 + (party > 0 && !calm ? Math.sin(t * 6 + i) * 0.012 : 0));
   });
@@ -425,7 +671,7 @@ function frame(ms) {
       } else {
         g.pos.x += g.vx * dt;
         if (Math.abs(g.pos.x) > g.reach && Math.sign(g.pos.x) === Math.sign(g.vx)) {
-          scene.remove(g.g);
+          removeGloom(g);
           glooms.splice(i, 1);
           continue;
         }
@@ -433,11 +679,14 @@ function frame(ms) {
       g.g.position.copy(g.pos);
       g.g.position.y += calm ? 0 : Math.sin(t * 1.6 + g.phase) * 0.35;
       g.g.position.x += Math.sin(t * 40) * 0.25 * g.shake;
-      g.g.rotation.z = Math.sin(t * 1.1 + g.phase) * 0.06;
+      g.g.rotation.z = calm ? 0 : Math.sin(t * 1.1 + g.phase) * 0.06;
+      g.eyes.scale.y = calm ? 1 : 1 - 0.85 * Math.max(0, Math.sin(t * 1.4 + g.phase)) ** 44;
     } else {
       // раскрашенная: вспыхивает цветом, улыбается и весело улетает вверх
       const k = Math.min(1, g.t / 0.25);
       g.body.color.lerp(g.color, k);
+      g.body.emissive.copy(g.color);
+      g.body.emissiveIntensity = 0.18 + (calm ? 0 : 0.26 * (1 - k));
       g.cheeks.forEach((c) => (c.material.opacity = k));
       const pop = 1 + Math.sin(Math.min(1, g.t / 0.35) * Math.PI) * 0.35;
       g.pos.y += dt * (1.5 + g.t * 3);
@@ -447,7 +696,7 @@ function frame(ms) {
       g.g.scale.setScalar(Math.max(0.001, g.scale * pop * fade));
       if (Math.random() < dt * 10) burst(g.pos, [g.color.getStyle(), "#ffffff"], 1, 2, 0.12);
       if (fade <= 0) {
-        scene.remove(g.g);
+        removeGloom(g);
         glooms.splice(i, 1);
       }
     }
@@ -491,11 +740,17 @@ function frame(ms) {
         Sound.miss();
       }
       scene.remove(s.mesh);
+      s.mesh.material.dispose();
       shots.splice(i, 1);
       continue;
     }
     s.mesh.position.addScaledVector(tmp.normalize(), step);
-    s.mesh.scale.setScalar(0.3 * (1 + Math.sin(s.life * 40) * 0.12));
+    s.mesh.scale.setScalar(0.3 * (1 + (calm ? 0 : Math.sin(s.life * 40) * 0.12)));
+    if (!calm && ms >= s.nextTrail) {
+      burst(s.mesh.position, [s.color, "#fff8d5"], 3, 1.9, 0.135);
+      trailPaint(s,tmp);
+      s.nextTrail = ms + 23;
+    }
   }
 
   // держишь палец — очередь
@@ -511,7 +766,11 @@ function frame(ms) {
   look.lerp(aim, Math.min(1, dt * 14));
   barrelPivot.lookAt(look);
   recoil *= Math.pow(0.002, dt);
-  barrel.position.z = -recoil * 0.45;
+  barrel.position.z = calm ? 0 : -recoil * 0.45;
+  for (let i = 0; i < wheelBadges.length; i++) {
+    wheelBadges[i].rotation.z = calm ? 0 : recoil * .38 * (i ? 1 : -1);
+  }
+  cannon.rotation.z = calm ? 0 : -.052 * recoil;
   cannon.scale.setScalar(0.92 + (ms < tripleUntil && !calm ? Math.sin(t * 14) * 0.03 : 0));
 
   sparks.forEach((s, i) => {
@@ -522,11 +781,18 @@ function frame(ms) {
     }
     dummy.position.copy(s.p);
     dummy.rotation.set(s.life * 6, s.life * 4, 0);
-    dummy.scale.setScalar(s.life > 0 ? (s.life / s.max) * s.s : 0);
+    const radius = s.life > 0 ? (s.life / s.max) * s.s : 0;
+    dummy.scale.set(radius, radius * 1.7, radius);
     dummy.updateMatrix();
     sparkMesh.setMatrixAt(i, dummy.matrix);
   });
   sparkMesh.instanceMatrix.needsUpdate = true;
+  drawPaint(dt);
+  if (!hand.hidden && glooms[0]) {
+    handAt.copy(glooms[0].g.position).project(camera);
+    hand.style.left = `${clamp((handAt.x + 1) * 50, 5, 85)}%`;
+    hand.style.top = `${clamp((1 - handAt.y) * 50 + 4, 12, 85)}%`;
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -539,11 +805,12 @@ try {
 el("stars-n").textContent = rainbows;
 look.copy(aim);
 resize();
+spawnGloom(true);
 applyColorness();
 requestAnimationFrame(frame);
 // для проверок из консоли и тестов
 window.raduga = {
-  state: () => ({ day, rainbows, arc, painted, need: need(), glooms: glooms.length, sad: glooms.filter((g) => g.state === "sad").length, boss: glooms.some((g) => g.boss), party, triple: performance.now() < tripleUntil }),
+  state: () => ({ day, rainbows, arc, painted, terrainFlow:waterfallTime.value, puddles:meadowPaint.filter(p=>p.g.visible).length, need: need(), glooms: glooms.length, sad: glooms.filter((g) => g.state === "sad").length, boss: glooms.some((g) => g.boss), party, triple: performance.now() < tripleUntil }),
   // где на экране сейчас хмурые тучки (и звезда) — чтобы робот мог в них попасть
   targets: () =>
     glooms

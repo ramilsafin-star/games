@@ -4,11 +4,11 @@
 import * as T from "../vendor/three/three.module.min.js?v=4b295c04";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js?v=4b295c04";
 import { Post } from "./post.js?v=4b295c04";
-import { Floors, MODULES, FLOOR_IDS, ROOF_IDS, FLOOR_W, FLOOR_H } from "./floors.js?v=4b295c04";
+import { Floors, MODULES, FLOOR_IDS, ROOF_IDS, FLOOR_W, FLOOR_H } from "./floors.js?v=sunset-copper-1";
 import { Crane } from "./crane.js?v=4b295c04";
-import { City, PLOTS, PLOT_STEP, DISTRICT, plotX as plotAt } from "./city.js?v=4b295c04";
+import { City, PLOTS, PLOT_STEP, DISTRICT, plotX as plotAt } from "./city.js?v=sunset-copper-1";
 import { Fx } from "./fx.js?v=4b295c04";
-import { Life } from "./life.js?v=4b295c04";
+import { Life } from "./life.js?v=sunset-copper-1";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game");
@@ -89,6 +89,16 @@ const floors = new Floors(scene);
 const city = new City(renderer, scene, floors.shared, save.opened);
 const crane = new Crane(scene);
 const fx = new Fx(scene);
+// A brief construction-light sweep above the newly joined façade, not a hitbox.
+const joinGlow = new T.Mesh(
+  new T.RingGeometry(7.7, 8.0, 4, 1, Math.PI / 4),
+  new T.MeshBasicMaterial({ color: "#ffe0a2", side: T.DoubleSide, transparent: true, depthWrite: false })
+);
+joinGlow.rotation.x = -Math.PI / 2;
+joinGlow.visible = false;
+scene.add(joinGlow);
+const calmJoin = matchMedia("(prefers-reduced-motion: reduce)");
+let joinAge = 1;
 const life = new Life(scene, fx);
 const post = new Post(renderer);
 post.extract.uniforms.uThreshold.value = 1.05;
@@ -741,12 +751,17 @@ function landed() {
   storeTower(t);
   const at = new T.Vector3(c.x + (exact ? 0 : dx), f.y, c.z + (exact ? 0 : dz));
   fx.landing(at.x, at.y, at.z, FLOOR_W / 2, exact ? 1 : 1.3);
+  joinGlow.position.set(at.x, f.y + f.h + 0.18, at.z);
+  joinGlow.material.color.set(exact ? "#fff0bb" : "#f6a66f");
+  joinAge = 0;
+  floors.shared.uJoin.value.set(at.x, f.y, at.z, 1);
   S.sway.vx += (exact ? 0.1 : dx * 0.1) * (Math.random() < 0.5 ? -1 : 1);
   S.sway.vz += (exact ? 0.06 : dz * 0.1);
   S.shake = Math.max(S.shake, exact ? 0.4 : 0.8);
   Sound.thud(exact ? 0.9 : 1);
   if (exact) {
     S.streak++;
+    city.applaud();
     fx.sparkle(at.x, f.y, at.z, FLOOR_W * 0.55, S.streak);
     Sound.chime(S.streak - 1);
     award(S.streak % 5 === 0 ? 3 : 1, at.clone().setY(f.y + f.h));
@@ -770,6 +785,7 @@ function landed() {
 }
 
 function missed(dx, dz, off) {
+  joinAge = 1;
   const L = S.load;
   S.streak = 0;
   syncStreak();
@@ -948,6 +964,7 @@ function buildNext() {
 }
 
 function startPlot(plot) {
+  joinAge = 1;
   if (life.trip) life.endTrip();
   if (S.finale) life.park(S.tower);
   const old = S.tower;
@@ -1714,6 +1731,15 @@ function tick(dt) {
   placeTower();
   updateCamera(dt);
   fx.update(dt);
+  joinAge += dt;
+  joinGlow.visible = !calmJoin.matches && joinAge < 0.7 && S.mode !== "map";
+  floors.shared.uJoin.value.w = joinAge < 0.7 && S.mode !== "map"
+    ? (1 - joinAge / 0.7) * (calmJoin.matches ? 0.45 : 1) : 0;
+  if (joinGlow.visible) {
+    const p = joinAge / 0.7;
+    joinGlow.material.opacity = 0.86 * (1 - p);
+    joinGlow.scale.setScalar(1.24 + 0.37 * p);
+  }
   updateGuides();
   updateMarks();
   updatePins();
@@ -1721,6 +1747,7 @@ function tick(dt) {
   const anchors = S.load && S.mode !== "settle" ? loadAnchors() : null;
   crane.draw(anchors);
   city.quiet = S.mode === "map";
+  city.watchPlot(plotX());
   city.update(dt, cityFocus(), camera);
   Sound.motor(building() ? crane.speed / 16 : 0);
   Sound.ambience(S.mode === "map" ? 60 : S.tower.top);

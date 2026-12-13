@@ -15,22 +15,23 @@ import {
   glow,
   product,
   animal,
+  woodlandGuest,
   pals,
   spots,
   beltTexture,
   heart,
   group,
   orb,
-} from "./models.js?v=2bf19ea2";
+} from "./models.js?v=woodland-rays-1";
 
 const clamp = T.MathUtils.clamp,
   mix = T.MathUtils.lerp,
   pie = Math.PI;
 // Камера у кассира, чуть сверху. Лёжа видна вся столешница от ленты до кассы;
 // стоя камера ближе, смотрит круче вниз и переезжает к тому месту, где сейчас дело
-const center = new T.Vector3(0.25, 1.5, 0.45),
-  wideView = new T.Vector3(0, 3.5, 6.5),
-  tallView = new T.Vector3(0, 4.4, 5.4);
+const center = new T.Vector3(0.12, 1.77, 0.43),
+  wideView = new T.Vector3(0, 3.12, 6.72),
+  tallView = new T.Vector3(0, 4.37, 5.53);
 const door = new T.Vector3(-7.5, 0, -1.6),
   exit = new T.Vector3(7.8, 0, -1.6);
 const confettiColors = ["#ff4f7b", "#ffcc33", "#2fd0a6", "#4aa3ff", "#b06cff", "#ff8a3d"];
@@ -44,37 +45,79 @@ export class Store {
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
     this.renderer.toneMapping = T.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.scene = new T.Scene();
     const pmrem = new T.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.31;
     pmrem.dispose();
-    this.scene.fog = new T.Fog(0xfff1dc, 16, 40);
+    this.scene.background = new T.Color(0x45633d);
+    this.scene.fog = new T.Fog(0xdac68d, 15, 36);
     this.camera = new T.PerspectiveCamera();
-    this.scene.add(new T.HemisphereLight(0xfff8ec, 0xffd9b8, 1.0));
-    const sun = new T.DirectionalLight(0xfff1dc, 2.2);
-    sun.position.set(-3, 9, 7);
+    this.scene.add(new T.HemisphereLight(0xffecd0, 0xa07856, 1.34));
+    const sun = new T.DirectionalLight(0xffdfaa, 2.55);
+    sun.position.set(-3.4, 8.6, 3.6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 5, bottom: -4, near: 0.1, far: 26 });
     sun.shadow.normalBias = 0.025;
     sun.shadow.bias = -0.0003;
     this.scene.add(sun);
-    const rim = new T.DirectionalLight(0xc8fff0, 0.9);
-    rim.position.set(5, 5, -4);
+    const rim = new T.DirectionalLight(0xffd883, 1.54);
+    rim.position.set(-4.3, 4.7, -4.7);
     this.scene.add(rim);
 
     const room = group(this.scene);
     shop(room);
+    // Two soft translucent planes behind the checkout sell the depth of the open arch.
+    // They never touch item meshes or the input raycast list.
+    const rayon=document.createElement("canvas");rayon.width=96;rayon.height=160;
+    const rx=rayon.getContext("2d");const light=rx.createRadialGradient(48,58,3,48,65,44);
+    light.addColorStop(0,"rgba(255,235,157,.65)");light.addColorStop(.36,"rgba(255,222,128,.27)");
+    light.addColorStop(1,"rgba(255,210,124,0)");
+    rx.scale(1,1.70);rx.fillStyle=light;rx.fillRect(0,0,96,96);
+    const radiance=new T.CanvasTexture(rayon);radiance.colorSpace=T.SRGBColorSpace;
+    this.shopRays = [[-1.11,2.77,-2.36,-.36],[.23,2.35,-2.28,-.44]].map(([x,y,z,lean],i)=>{
+      const mat=new T.MeshBasicMaterial({map:radiance, transparent:true, depthWrite:false,
+        opacity:.29-i*.075, blending:T.AdditiveBlending, toneMapped:false});
+      const ray=new T.Mesh(new T.PlaneGeometry(1.21,4.35),mat);
+      ray.name="Sunlight through wooden shop arch";ray.position.set(x,y,z);ray.rotation.z=lean;
+      this.scene.add(ray);return {ray,lean};
+    });
     room.traverse((m) => {
       if (m.isMesh) m.receiveShadow = true;
     });
     const desk = counter(this.scene);
+    // Decorative forest friends stand clear of every register, product and gesture hit area.
+    this.queue = [
+      woodlandGuest(this.scene, "rabbit", -2.05, -2.20, 0.96),
+      woodlandGuest(this.scene, "hedgehog", 2.48, -1.84, 1.14),
+    ];
     this.belt = desk.belt;
     this.laser = desk.laser;
+    this.scanSweep = new T.Mesh(new T.PlaneGeometry(0.53, 0.027),
+      new T.MeshBasicMaterial({ color: "#ffd4a6", transparent: true, depthWrite: false }));
+    this.scanSweep.visible = false;
+    const glintCanvas = document.createElement("canvas");
+    glintCanvas.width = glintCanvas.height = 64;
+    const gx = glintCanvas.getContext("2d"), radial = gx.createRadialGradient(32, 32, 2, 32, 32, 31);
+    radial.addColorStop(0, "rgba(255,244,184,.91)");
+    radial.addColorStop(0.26, "rgba(255,116,76,.47)");
+    radial.addColorStop(1, "rgba(255,41,43,0)");
+    gx.fillStyle = radial; gx.fillRect(0, 0, 64, 64);
+    this.scannerGlow = new T.Sprite(new T.SpriteMaterial({
+      map: new T.CanvasTexture(glintCanvas), transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    }));
+    this.scannerGlow.position.set(-0.45, 1.48, 0.86);
+    this.scannerGlow.visible = false;
+    // The checkout's short red glint lights the actual product and desk
+    // materials. It is local to the scanner and needs no shadow-map pass.
+    this.scanLight=new T.PointLight("#ff644c",0,1.05,2);
+    this.scanLight.name="Checkout scan light";
+    this.scanLight.position.set(spots.scanner.x,1.43,1.11);
+    this.scene.add(this.scanSweep, this.scannerGlow, this.scanLight);
     this.till = register(this.scene);
     this.pos = terminal(this.scene);
     this.sack = bag(this.scene);
@@ -89,6 +132,9 @@ export class Store {
     });
     // Стены, пол и полки только принимают тени: так дешевле
     room.traverse((m) => {
+      if (m.isMesh) m.castShadow = false;
+    });
+    for (const actor of this.queue) actor.root.traverse((m) => {
       if (m.isMesh) m.castShadow = false;
     });
     this.ring = glow(this.scene);
@@ -481,12 +527,13 @@ export class Store {
     const r = receipt(this.scene, lines, total);
     const slot = this.till.group.localToWorld(new T.Vector3(0.3, 0.5, 0.12));
     r.paper.position.copy(slot);
-    r.paper.rotation.x = -0.25;
+    r.paper.rotation.x = -0.22;
     this.paper = r;
     await this.tween(1.1, (p) => {
       r.tex.repeat.y = p;
       r.tex.offset.y = 1 - p;
       r.paper.scale.y = Math.max(0.001, p);
+      r.paper.rotation.x = -0.22 + (this.calm ? 0 : Math.sin(p * 21) * (1 - p) * 0.10);
     });
   }
   async giveReceipt() {
@@ -709,14 +756,30 @@ export class Store {
     if (this.beltRun) beltTexture.offset.x -= dt * 2.4;
     // Вспышка сканера
     const flash = clamp(1 - (t - (this.flashAt || -9)) / 0.35, 0, 1);
-    this.laser.opacity = 0.55 + 0.45 * flash + 0.1 * Math.sin(t * 9) * motion;
-    this.laser.color.set(flash > 0 ? "#ff5a6e" : "#ff2b4a");
+    this.laser.opacity = 0.21 + 0.75 * flash;
+    this.laser.color.set(flash > 0 ? "#ff5059" : "#9f3c42");
+    this.scannerGlow.visible = this.scanSweep.visible = flash > 0;
+    this.scanLight.intensity=motion ? 2.35*flash*flash : 0;
+    if (flash > 0) {
+      this.scannerGlow.material.opacity = 0.84 * flash;
+      this.scannerGlow.scale.setScalar(0.38 + (1 - flash) * (motion ? 0.49 : 0));
+      this.scanSweep.scale.x = 0.8 + (1 - flash) * 0.27;
+    }
+    if (flash > 0) {
+      this.scanSweep.position.set(spots.scanner.x, 1.15 + (motion ? 1 - flash : 0.5) * 0.38, 1.105);
+      this.scanSweep.material.opacity = flash * 0.88;
+    }
     // Ящик кассы
     this.drawerOut += (this.drawerTarget - this.drawerOut) * clamp(dt * 8, 0, 1);
     this.till.drawer.position.z = 0.2 + this.drawerOut * 0.55;
     // Пакет вздрагивает, когда в него падает покупка
     const bump = clamp(1 - (t - (this.bagBump || -9)) / 0.3, 0, 1);
-    this.sack.group.scale.set(1 + bump * 0.06, 1 - bump * 0.08, 1 + bump * 0.06);
+    this.sack.group.scale.set(1 + bump * 0.06 * motion, 1 - bump * 0.08 * motion, 1 + bump * 0.06 * motion);
+    for (const [i, actor] of this.queue.entries()) {
+      actor.head.rotation.z = motion * (0.044 * Math.sin(t * 1.15 + i) + (i ? -0.09 : 0.074));
+      actor.head.rotation.y = motion * 0.071 * Math.sin(t * 0.8 + i + 1);
+      actor.eyes.scale.y = motion && (t + i * 1.7) % 4.6 > 4.44 ? 0.17 : 1;
+    }
     // Покупатель: дыхание, моргание, походка, радость
     const who = this.who;
     if (who) {
@@ -781,7 +844,7 @@ export class Store {
       for (let i = 0; i < n; i++) pos.set([(Math.random() - 0.5) * 12, 0.6 + Math.random() * 4, -2 + Math.random() * 3.6], i * 3);
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-      this.motes = new T.Points(geo, new T.PointsMaterial({ color: "#ffe9a8", size: 0.07, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending }));
+      this.motes = new T.Points(geo, new T.PointsMaterial({ color: "#fff2bc", map: this.scannerGlow.material.map, size: 0.093, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending }));
       this.motes.userData.base = pos.slice();
       this.scene.add(this.motes);
       const fly = new T.Group();
@@ -805,6 +868,10 @@ export class Store {
       this.butterfly = { g: fly, wings };
     }
     this.motes.visible = this.butterfly.g.visible = !!motion;
+    for(const [i,{ray,lean}] of this.shopRays.entries()){
+      ray.material.opacity=.29-i*.075+motion*.025*Math.sin(t*.7+i);
+      ray.rotation.z=lean+motion*.028*Math.sin(t*.54+i*.9);
+    }
     if (motion) {
       const mp = this.motes.geometry.attributes.position,
         base = this.motes.userData.base;

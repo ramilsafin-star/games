@@ -145,6 +145,30 @@ export function createHeroSnowball(tex, isSoftwareGl) {
     pomGroup.add(tuft);
   });
 
+  // Fine yarn loops catch the rim light without drawing each strand separately.
+  const loopGeometry = new THREE.TorusGeometry(1, .132, 4, 9);
+  loopGeometry.rotateX(Math.PI / 2);
+  const yarn = new THREE.InstancedMesh(loopGeometry,
+    new THREE.MeshStandardMaterial({roughness:.92}), isSoftwareGl ? 44 : 88);
+  const stitch = new THREE.Object3D();
+  const thread = new THREE.Color();
+  const ray = new THREE.Vector3();
+  const up = new THREE.Vector3(0,1,0);
+  for (let i=0; i<yarn.count; i++) {
+    const y = 1 - 2*(i+.5)/yarn.count;
+    const spin = i*2.39996323;
+    const wide = Math.sqrt(1-y*y);
+    ray.set(Math.sin(spin)*wide,y,Math.cos(spin)*wide);
+    stitch.position.copy(ray).multiplyScalar(.264+.026*Math.sin(i*31.7));
+    stitch.quaternion.setFromUnitVectors(up,ray);
+    stitch.rotateY(spin);
+    stitch.scale.set(.034,.037,.048);
+    stitch.updateMatrix();
+    yarn.setMatrixAt(i,stitch.matrix);
+    yarn.setColorAt(i,thread.setHex([0xff3345,0xc61124,0x910817,0xff6170][i%4]));
+  }
+  pomGroup.add(yarn);
+
   // --- Rich Golden-Amber Chunky Knit Scarf + Articulated Fluttering Fringed Tails ---
   const yellowKnitMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -247,7 +271,7 @@ export function createHeroSnowball(tex, isSoftwareGl) {
   const glintSmGeo = new THREE.SphereGeometry(0.028, 8, 6);
   const browGeo = new RoundedBoxGeometry(0.36, 0.082, 0.085, 3, 0.03);
 
-  const brows = [];
+  const brows = [], eyes = [];
   [-1, 1].forEach((side) => {
     const eyeSocket = new THREE.Group();
     eyeSocket.position.set(side * 0.34, 0.03, -0.94);
@@ -273,6 +297,7 @@ export function createHeroSnowball(tex, isSoftwareGl) {
     brows.push({ mesh: brow, side });
 
     faceGroup.add(eyeSocket);
+    eyes.push(eyeSocket);
   });
 
   // Diegetic 3D Ice Shield Energy Bubble & Magnet Aura Ring on hero snowball
@@ -348,6 +373,12 @@ export function createHeroSnowball(tex, isSoftwareGl) {
       pomGroup.rotation.z = Math.sin(time * (freq * 0.7)) * 0.12 - steerVel * 0.015;
       pomGroup.rotation.x = Math.cos(time * (freq * 0.5)) * 0.08 + (airborne ? -0.25 : 0);
 
+      // A short squint on the rush and a wider-eyed airborne silhouette.
+      const blinkPhase = (time + 1.1) % 4.65;
+      const blink = showcaseMode && blinkPhase < .17 ? Math.sin(blinkPhase / .17 * Math.PI) : 0;
+      const aperture = (airborne ? 1.13 : isDashing ? .83 : 1) - .73*blink;
+      for(const eyeSocket of eyes) eyeSocket.scale.y =
+        THREE.MathUtils.lerp(eyeSocket.scale.y, aperture, Math.min(1, dt * 19));
       const browTilt = isDashing ? 0.5 : airborne ? 0.16 : 0.38;
       brows.forEach(({ mesh, side }) => {
         mesh.rotation.z = THREE.MathUtils.lerp(mesh.rotation.z, side * browTilt, Math.min(1, dt * 10));
@@ -538,18 +569,21 @@ export function buildPineInstancedForest(stageIndex, stageLength, tex, isSoftwar
     });
     const positions = new Float32Array(totalVerts * 3);
     const normals = new Float32Array(totalVerts * 3);
+    const uvs = new Float32Array(totalVerts * 2);
     let offset = 0;
     normalized.forEach((g) => {
       const p = g.attributes.position.array;
       const n = g.attributes.normal.array;
       positions.set(p, offset);
       normals.set(n, offset);
+      uvs.set(g.attributes.uv.array, offset / 3 * 2);
       offset += p.length;
       g.dispose();
     });
     const merged = new THREE.BufferGeometry();
     merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     return merged;
   }
 
@@ -585,12 +619,14 @@ export function buildPineInstancedForest(stageIndex, stageLength, tex, isSoftwar
   });
   const foliageMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, // Tinted per instance via setColorAt!
+    emissive: 0x224b37, emissiveIntensity: 0.48,
     roughness: 0.85,
   });
   const snowCapMat = new THREE.MeshPhysicalMaterial({
     color: 0xf8fcff,
     map: tex.snowMap,
-    roughness: 0.58,
+    emissive: 0x95bbe0, emissiveIntensity: 0.23,
+    roughness: 0.68,
     sheen: 0.55,
     sheenColor: new THREE.Color(0xc2e2ff),
   });
@@ -728,11 +764,13 @@ export function buildAlpineScenery(stageIndex, stageLength, tex, isSoftwareGl) {
 
   const dummy = new THREE.Object3D();
   for (let i = 0; i < rockCount; i++) {
-    const z = 4 - (i / rockCount) * (stageLength + 16);
-    const side = i % 2 === 0 ? 1 : -1;
+    const pair = Math.floor(i / 2), small = i % 2 === 1;
+    const z = 4 - (pair / (rockCount / 2)) * (stageLength + 16) - (small ? 1.7 : 0);
+    const side = pair % 2 === 0 ? 1 : -1;
     const cx = trackCenterX(z, stageIndex);
-    const x = cx + side * (TRACK_HALF_WIDTH + 1.35 + ((i * 37) % 10) * 0.44);
-    const sc = 0.85 + ((i * 19) % 10) * 0.14;
+    const x = cx + side * (TRACK_HALF_WIDTH + 2.65 + ((pair * 37) % 10) * 0.31 + (small ? 1.6 : 0));
+    const mainScale = .88 + ((pair * 19) % 10) * .115;
+    const sc = small ? mainScale*.61 : mainScale;
     // Sink boulder cleanly INTO the snow bank so it is firmly grounded, never floating!
     const y = groundHeightAt(x, z, stageIndex) - sc * 0.38;
     dummy.position.set(x, y, z);

@@ -5,11 +5,11 @@ import { blob, boxUV, fbm3, merge, paint, place, seededRandom, tube } from './sh
 // Свет, воздух и цвета каждого мира. Двумерная палитра слишком кричащая для настоящего освещения
 const LOOKS = {
   meadow: {
-    skyCols: ['#2274dc', '#5aaeef', '#cfe9f6'], sunSize: 0.56, fill: 0.32, fogFar: 8200,
-    sun: '#ffefd0', sunI: 3.05, sky: '#c4e4ff', gnd: '#8aa85c', hemi: 1.15, env: 0.46, fog: '#d3eaf6', exposure: 0.92, bloom: 0.3, sat: 1.1, floor: 'turf',
-    ground: ['#8ebc52', '#a6ce5c', '#6aa248'], hills: ['#8fbf5a', '#5d9c55'], blade: ['#b6d95e', '#6cb042', '#205a28'], tall: 19, grass: 1,
+    skyCols: ['#326aee', '#5dbdff', '#e9cffa'], sunSize: 0.33, fill: 0.32, fogFar: 8200,
+    sun: '#ffefd0', sunI: 3.05, sky: '#c4e4ff', gnd: '#8aa85c', hemi: 1.15, env: 0.46, fog: '#decff8', exposure: 0.92, bloom: 0.3, sat: 1.1, floor: 'turf',
+    ground: ['#8ebc52', '#a6ce5c', '#6aa248'], hills: ['#80b86e', '#779598'], blade: ['#b6d95e', '#6cb042', '#205a28'], tall: 19, grass: 1,
     crowns: [['#5ea33f', '#6dae42', '#529a3f'], ['#74b444', '#84bd48', '#68aa44'], ['#4a9244', '#569c44', '#428a44']], bark: ['#7a5433', '#4d3220'],
-    amp: 340, ridges: [{ z: -4700, amp: 660, seed: 2, tint: ['#7f9fbe', '#6a8ea0'], snow: '#dfe7f1' }, { z: -5900, amp: 900, seed: 7, tint: ['#93b4d4', '#7c9fc0'], snow: '#e6edf6' }]
+    amp: 340, ridges: [{ z: -4700, amp: 660, seed: 2, tint: ['#a78eb6', '#766f9c'], snow: '#dfe7f1' }, { z: -5900, amp: 900, seed: 7, tint: ['#c3add5', '#9889bd'], snow: '#e6edf6' }]
   },
   blossom: {
     skyCols: ['#d85aa8', '#f092c8', '#ffe2da'], sunSize: 0.56, fill: 0.32, fogFar: 8000,
@@ -63,13 +63,13 @@ export function makeSky(light) {
       uTop: { value: new T.Color() }, uMid: { value: new T.Color() }, uLow: { value: new T.Color() },
       uHorizon: { value: 0.5 }, uSun: { value: new T.Vector2(0.8, 0.8) }, uSunR: { value: 0.08 },
       uSunCol: { value: new T.Color() }, uGlow: { value: new T.Color() }, uAspect: { value: 1.5 },
-      uMoon: { value: 0 }, uStars: { value: 0 }, uAurora: { value: 0 }, uLava: { value: 0 }, uRays: { value: 0 }, uTime: { value: 0 }, uPar: { value: 0 }
+      uRainbow: { value: 0 }, uMoon: { value: 0 }, uStars: { value: 0 }, uAurora: { value: 0 }, uLava: { value: 0 }, uRays: { value: 0 }, uTime: { value: 0 }, uPar: { value: 0 }
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
     fragmentShader: `
       uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform vec3 uSunCol; uniform vec3 uGlow;
       uniform vec2 uSun; uniform float uHorizon; uniform float uSunR; uniform float uAspect; uniform float uMoon;
-      uniform float uStars; uniform float uAurora; uniform float uLava; uniform float uRays; uniform float uTime; uniform float uPar;
+      uniform float uRainbow; uniform float uStars; uniform float uAurora; uniform float uLava; uniform float uRays; uniform float uTime; uniform float uPar;
       varying vec2 vUv;
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -107,6 +107,14 @@ export function makeSky(light) {
           float a = exp(-y * y * 42.0) * (0.5 + 0.5 * vn(vec2(x * 9.0, uTime * 0.2)));
           c += mix(vec3(0.1, 1.5, 0.95), vec3(0.95, 0.2, 1.5), band) * a * 0.62;
         }
+        if (uRainbow > 0.0) {
+          vec2 b = vec2((vUv.x - 0.5 + 0.6 * uPar) * uAspect, vUv.y - 0.46);
+          float rad = length(b);
+          float k = clamp((rad - 0.34) / 0.105, 0.0, 1.0);
+          vec3 rainbow = 0.47 + 0.40 * cos(6.283 * (vec3(0.10, 0.40, 0.77) - k * 0.89));
+          float edge = smoothstep(0.32, 0.355, rad) * (1.0 - smoothstep(0.425, 0.455, rad));
+          c = mix(c, rainbow, edge * 0.40 * smoothstep(0.05, 0.22, b.y));
+        }
         if (uLava > 0.0) c += vec3(1.5, 0.42, 0.08) * pow(1.0 - t, 3.2) * 0.62;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
@@ -137,7 +145,8 @@ export function setSkyFor(sky, biome) {
   u.uStars.value = B.stars ? B.stars / 90 : 0;
   u.uAurora.value = B.aurora ? 1 : 0;
   u.uLava.value = B.lavaGlow ? 1 : 0;
-  u.uRays.value = B.id === 'meadow' ? 0.62 : B.id === 'glacier' ? 0.3 : B.id === 'canyon' ? 0.32 : B.id === 'blossom' ? 0.2 : 0;
+  u.uRainbow.value = B.id === 'meadow' ? 1 : 0;
+  u.uRays.value = B.id === 'meadow' ? 0.29 : B.id === 'glacier' ? 0.3 : B.id === 'canyon' ? 0.32 : B.id === 'blossom' ? 0.2 : 0;
 }
 
 // ---------- листва: тысячи пучков листьев вокруг кроны ----------
@@ -742,9 +751,107 @@ export function buildWorld(biome, tex, light, fog, shared, quality) {
       torii(solids, 1820, H(1820, -700), -700, 0.8);
       for (const [x, z] of [[-470, -270], [90, -300], [620, -280], [1230, -310], [1660, -270], [2240, -290]]) lantern(solids, x, H(x, z), z, 1);
     } else {
-      windmill(solids, spin, 520, H(520, -1680), -1680, 1.02);
-      cottage(solids, -260, H(-260, -1000), -1000, 0.9, 0.5, '#efe0c4', '#a4412d');
-      cottage(solids, 1640, H(1640, -1120), -1120, 1.05, -0.4, '#e8d8bc', '#7a4a34');
+      const water = [], beading = [];
+      const islandRand = seededRandom(2026);
+      for (const [x, y, z, k] of [[-255, 430, -1050, 0.87], [590, 567, -2220, 1.04], [1360, 455, -1820, 0.76], [2090, 640, -2500, 1.16]]) {
+        const w = 143 * k, h = 185 * k, z0 = z + 42 * k;
+        const rock = new T.CylinderGeometry(w, w * 0.29, h, 11, 3);
+        const a = rock.attributes.position;
+        for (let j = 0; j < a.count; j++) {
+          const X = a.getX(j), Y = a.getY(j), Z = a.getZ(j);
+          const n = fbm3(X * 0.022, Y * 0.024, Z * 0.022, 2);
+          a.setXYZ(j, X * (0.82 + n * 0.31) + (h * 0.5 - Y) * 0.19, Y + 10 * (n - 0.45), Z * (0.81 + n * 0.23));
+        }
+        a.needsUpdate = true;
+        const faceted = rock.toNonIndexed();
+        rock.dispose();
+        faceted.computeVertexNormals();
+        const rockLit = new T.Color('#b993c0'), rockShade = new T.Color('#635d9d');
+        solids.push(paint(faceted, (c, X, Y, Z) => {
+          const n = fbm3(X * 0.027, Y * 0.025, Z * 0.023, 3);
+          const bedding = 0.5 + 0.5 * Math.sin(Y * 0.123 + X * 0.023 + n * 2.4);
+          return c.copy(rockShade).lerp(rockLit, 0.13 + n * 0.52 + bedding * 0.27);
+        }, place(x, y - h * 0.48, z)));
+        const grassBright = new T.Color('#b6df64'), grassDark = new T.Color('#548b46');
+        solids.push(paint(blob(1, 2, 0.15, x + 1200), (c, X, Y, Z) =>
+          c.copy(grassDark).lerp(grassBright, 0.24 + Y * 0.32 + fbm3(X * 3, Z * 4, x, 2) * 0.3),
+          place(x, y + 9 * k, z, w * 1.04, 25 * k, w * 0.87)));
+        // Sun-warmed moss and trailing vines break the cliff silhouette.
+        for (let j = 0; j < 5; j++) {
+          const a = 0.12 + j * 0.55 + islandRand() * 0.3;
+          const vx = x + Math.cos(a) * w * 0.84, vz = z + Math.sin(a) * w * 0.76;
+          if (Math.abs(vx - (x + 33 * k)) < 28 * k) continue;
+          const len = h * (0.25 + 0.23 * islandRand());
+          solids.push(paint(tube([[vx, y + 8*k, vz], [vx + 8*k, y - len * .35, vz + 4*k],
+            [vx - 3*k, y - len * .78, vz + 8*k], [vx - 12*k, y - len, vz + 5*k]],
+            u => k * (5.9 - 5.2*u), 6, 5), (c,X,Y) => c.copy(grassDark).lerp(grassBright, 0.21 + 0.51 * smooth(Y, y - len, y + 9*k))));
+        }
+        tree(f, solids, x - 48 * k, y + 14 * k, z - 11 * k, 78 * k, ['#ef8ac8', '#ffbeda', '#ee93dc'], ['#9770a0', '#6d5080'], islandRand, { count: 36 });
+        const fall = new T.PlaneGeometry(33 * k, h * 1.5, 5, 11);
+        const fp = fall.attributes.position;
+        for (let j = 0; j < fp.count; j++) {
+          const t = 0.5 - fp.getY(j) / (h * 1.5);
+          fp.setXYZ(j, fp.getX(j) * (0.85 + t * 0.3) - t * t * 23 * k, fp.getY(j), t * t * 43 * k + Math.cos(fp.getX(j) / (33 * k) * Math.PI) * (4 + 8*t) * k);
+        }
+        fp.needsUpdate = true;
+        fall.translate(x + 33 * k, y - h * 0.72, z0 + 62 * k);
+        water.push(fall.toNonIndexed());
+        for (let j = 0; j < (quality > 0 ? 14 : 8); j++) {
+          const phase = ((j * .618 + x * .027) % 1 + 1) % 1;
+          beading.push(x + 24 * k + Math.sin(j * 7.1) * 11 * k, y - h * 1.53, z0 + 101 * k, k, phase);
+        }
+        fall.dispose();
+      }
+      const fallMat = new T.ShaderMaterial({
+        uniforms: { uTime: {value: 0} }, transparent: true, depthWrite: false, side: T.DoubleSide,
+        vertexShader: 'varying vec2 vUV; void main(){vUV=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+        fragmentShader: `uniform float uTime; varying vec2 vUV; void main(){
+          float t=1.0-vUV.y; float streak=0.5+0.5*sin(43.0*vUV.x + 0.9*sin(25.0*t - 6.0*uTime));
+          float ripple=0.5+0.5*sin(75.0*t - 19.0*uTime + 6.0*vUV.x);
+          float edge=sin(3.14159*vUV.x); float fade=1.0-smoothstep(0.54,1.0,t);
+          gl_FragColor=vec4(mix(vec3(0.13,0.55,0.96),vec3(0.80,0.98,1.0),0.18+0.47*streak+0.22*ripple),edge*fade*0.89);
+          #include <colorspace_fragment>
+        }`
+      });
+      group.add(new T.Mesh(merge(water), fallMat));
+      fallMat.userData.staticWhenReduced = true;
+      animated.push(fallMat);
+      water.forEach(g => g.dispose());
+      const dropSource = new T.IcosahedronGeometry(1, 0);
+      const dropsGeo = new T.InstancedBufferGeometry();
+      dropsGeo.setAttribute('position', dropSource.attributes.position);
+      dropsGeo.setAttribute('aStart', new T.InstancedBufferAttribute(new Float32Array(beading.length / 5 * 4), 4));
+      dropsGeo.setAttribute('aPhase', new T.InstancedBufferAttribute(new Float32Array(beading.length / 5), 1));
+      const points = dropsGeo.getAttribute('aStart'), phases = dropsGeo.getAttribute('aPhase');
+      for (let j = 0; j < beading.length / 5; j++) {
+        const [px,py,pz,size,phase] = beading.slice(j*5,j*5+5);
+        points.setXYZW(j,px,py,pz,size);phases.setX(j,phase);
+      }
+      dropsGeo.instanceCount = phases.count;
+      const dropsMat = new T.ShaderMaterial({
+        uniforms: { uTime: {value: 0} }, transparent: true, depthWrite: false,
+        vertexShader: `attribute vec4 aStart; attribute float aPhase;
+          uniform float uTime; varying float opacityK, detail;
+          void main(){
+            float age = fract(aPhase + uTime * (.40 + aPhase*.21));
+            float size = aStart.w * (2.1 + 2.8*aPhase) * (1.0 - age*.68);
+            opacityK = smoothstep(0.0,.13,age)*(1.0-smoothstep(.57,1.0,age));
+            detail = position.y*.5+.5;
+            vec3 p = aStart.xyz + vec3(age*(aPhase-.58)*71.0, -age*(21.0 + age*71.0), age*11.0)*aStart.w;
+            p += position*vec3(size, size*(1.34+.87*age), size);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);
+          }`,
+        fragmentShader: `varying float opacityK,detail; void main(){
+          gl_FragColor=vec4(mix(vec3(.33,.79,.96),vec3(.85,.96,1.0),detail),opacityK*.70);
+          #include <colorspace_fragment>
+        }`
+      });
+      const drops = new T.Mesh(dropsGeo,dropsMat);
+      drops.name = 'meadow-waterfall-drops';
+      drops.frustumCulled = false;
+      group.add(drops);
+      dropsMat.userData.staticWhenReduced = true;
+      animated.push(dropsMat);
       fence(solids, -900, 2700, -290, H, '#8a6844');
     }
   } else if (B.id === 'canyon') {
@@ -972,7 +1079,12 @@ export function buildWorld(biome, tex, light, fog, shared, quality) {
       clouds.push({ x: 1120 + (rng() - 0.3) * (240 + i * 90), y: 1300 + i * 200, z: -4610, w: 620 + i * 170, h: 420 + i * 100, tile: Math.floor(rng() * 4), speed: 0 });
     }
   }
-  const cloudMesh = makeClouds(tex.clouds, B, clouds, fog);
+  if (B.id === 'meadow') {
+    for (const [x,y,z,w,h] of [[-650,535,-2180,570,190],[210,420,-2750,460,160],[1110,630,-2700,610,180],[1990,500,-2300,640,215],[-120,760,-2800,470,140]]) {
+      clouds.push({x,y,z,w,h,tile: Math.floor(rng()*4),speed: 10+rng()*6});
+    }
+  }
+  const cloudMesh = makeClouds(tex.clouds, B.id === 'meadow' ? { ...B, cloud: '#ffe2f7', cloudShade: '#b983e1' } : B, clouds, fog);
   group.add(cloudMesh);
   animated.push(cloudMesh.material);
 
@@ -980,8 +1092,8 @@ export function buildWorld(biome, tex, light, fog, shared, quality) {
     group,
     look,
     grass,
-    update(time) {
-      for (const m of animated) m.uniforms.uTime.value = time;
+    update(time, lessMotion = false) {
+      for (const m of animated) m.uniforms.uTime.value = lessMotion && m.userData.staticWhenReduced ? 0 : time;
       for (const s of spin) s.mesh.rotation.z = time * s.speed;
     }
   };
@@ -1220,6 +1332,38 @@ function flowerGeometry() {
   return out;
 }
 
+// These taller daisies recreate the white/yellow tufts at the rocky rim of
+// the cover without changing the 2D play surface or adding physics objects.
+function meadowDaisies(quality) {
+  const components = [paint(new T.CylinderGeometry(.075,.12,2.5,6),'#4d7c22',place(0,1.25,0)),
+    paint(new T.SphereGeometry(1,10,6),'#ffbd39',place(0,2.68,0,.40,.21,.40))];
+  const petal = new T.SphereGeometry(1,7,5);
+  for(let k=0;k<8;k++){
+    const a=k*Math.PI/4;
+    components.push(paint(petal, k%2 ? '#fff0db' : '#fffcee',
+      place(Math.cos(a)*.59,2.56,Math.sin(a)*.59,.47,.105,.225,0,-a,.10)));
+  }
+  for(const side of [-1,1])components.push(paint(petal,'#60932e',place(side*.41,1.21+side*.26,.03,.62,.095,.23,0,.26,side*.48)));
+  petal.dispose();
+  const geo=merge(components);
+  for(const part of components)part.dispose();
+  const pockets=[[-110,91],[22,170],[165,101],[375,140],[595,154],[830,127],[1105,180],[1390,144],[1670,160],[1880,125],[2130,161],[2420,146]];
+  const rows=quality===0?4:6, rng=seededRandom(89071), o=new T.Object3D();
+  const m=new T.InstancedMesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.76}),rows*pockets.length);
+  m.name='Cover meadow daisies';
+  let n=0;
+  for(const [x,z] of pockets)for(let i=0;i<rows;i++) {
+    const a=i*Math.PI*2/rows, radius=11+rng()*23;
+    o.position.set(x+Math.cos(a)*radius,0,z+Math.sin(a)*radius*.43);
+    o.rotation.set((rng()-.5)*.25,rng()*Math.PI*2,(rng()-.5)*.36);
+    o.scale.setScalar(8+rng()*5.6);
+    o.updateMatrix();
+    m.setMatrixAt(n++,o.matrix);
+  }
+  m.computeBoundingSphere();
+  return m;
+}
+
 function nearDecor(B, look, rng, quality) {
   const n = quality > 0 ? 1 : 0.5;
   const dummy = new T.Object3D();
@@ -1244,6 +1388,7 @@ function nearDecor(B, look, rng, quality) {
   if (B.id === 'meadow' || B.id === 'blossom') {
     const flowers = scatter(flowerGeometry(), new T.MeshStandardMaterial({ roughness: 0.7 }), 170, 3.2, 5.8, B.id === 'meadow' ? ['#f4f1e4', '#f0c23a', '#e8689f', '#d84f4f', '#8f6ee0'] : ['#f6f2ec', '#f7c6dc', '#ec82b6', '#f0d264'], 0);
     g.add(flowers);
+    if (B.id === 'meadow') g.add(meadowDaisies(quality));
     g.add(scatter(rock, new T.MeshStandardMaterial({ roughness: 0.92, color: '#9fa4ab' }), 46, 3, 14, ['#ffffff', '#d5d8dc', '#b8bcc4'], 0.25));
   } else if (B.id === 'canyon') {
     g.add(scatter(rock, new T.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), 150, 3, 15, ['#d99458', '#bb7339', '#9c5628'], 0.3));

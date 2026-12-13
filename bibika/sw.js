@@ -1,4 +1,5 @@
-const CACHE = "bibika-v32-missions";
+const CACHE = "bibika-v37-world-pass";
+const ownsCache = (key) => /^bibika-v\d+(?:-|$)/.test(key);
 const FILES = [
   "./",
   "./index.html",
@@ -11,13 +12,13 @@ const FILES = [
   "./js/game.js",
   "./js/missions.js",
   "./js/powers.js",
-  "./js/3d/blasts.js",
+  "./js/3d/blasts.js?v=quality-1",
   "./js/juice.js",
-  "./js/3d/boot.js",
+  "./js/3d/boot.js?v=quality-1",
   "./js/3d/gfx.js",
-  "./js/3d/scenery.js",
-  "./js/3d/vehicles.js",
-  "./js/3d/view.js",
+  "./js/3d/scenery.js?v=quality-1",
+  "./js/3d/vehicles.js?v=quality-1",
+  "./js/3d/view.js?v=quality-1",
   "./vendor/three/BufferGeometryUtils.js",
   "./vendor/three/GLTFLoader.js",
   "./vendor/three/RoomEnvironment.js",
@@ -47,7 +48,7 @@ self.addEventListener("activate", (e) =>
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith("bibika-") && k !== CACHE)
+            .filter((k) => ownsCache(k) && k !== CACHE)
             .map((k) => caches.delete(k)),
         ),
       )

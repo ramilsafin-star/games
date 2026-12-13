@@ -3,7 +3,7 @@
 // Лиц у человечков нет: на таком расстоянии хватает головы и яркой одежды
 import * as T from "../vendor/three/three.module.min.js?v=4b295c04";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js?v=4b295c04";
-import { FLOOR_W, MODULES } from "./floors.js?v=4b295c04";
+import { FLOOR_W, MODULES } from "./floors.js?v=sunset-copper-1";
 
 const HALF = FLOOR_W / 2;
 const WALK_Z = 26.8;

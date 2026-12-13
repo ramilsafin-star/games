@@ -196,7 +196,9 @@ body:not([data-screen="boot"]) #boot {
     transform: rotate(-90deg);
   }
 }
-@media (orientation: portrait) and (pointer: coarse) {
+/* Keep compact phones in landscape; a portrait tablet can fit the
+   campaign, menus and touch controls without the blocking overlay. */
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 700px) {
   #rotate {
     display: grid;
   }

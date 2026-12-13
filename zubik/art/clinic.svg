@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 635" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="wall" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#bec2ef"/><stop offset="1" stop-color="#f3d9ee"/></linearGradient>
+ <linearGradient id="mint" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#b9f1ed"/><stop offset="1" stop-color="#589eae"/></linearGradient>
+ <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff5c3"/><stop offset="1" stop-color="#eaa766"/></linearGradient>
+ <linearGradient id="window" x2="0" y2="1"><stop stop-color="#80d7ee"/><stop offset="1" stop-color="#eafaef"/></linearGradient>
+ <linearGradient id="chair" x2="0" y2="1"><stop stop-color="#5bc9db"/><stop offset="1" stop-color="#318ea7"/></linearGradient>
+ <linearGradient id="white" x2="0" y2="1"><stop stop-color="#fff9ff"/><stop offset="1" stop-color="#dcd1e7"/></linearGradient>
+ <linearGradient id="lamp" x2="0" y2="1"><stop stop-color="#fff5b0"/><stop offset="1" stop-color="#ffc272"/></linearGradient>
+ <linearGradient id="screen" x2="0" y2="1"><stop stop-color="#527cbb"/><stop offset="1" stop-color="#284e88"/></linearGradient>
+ <radialGradient id="sun"><stop stop-color="#fff6ca" stop-opacity=".85"/><stop offset="1" stop-color="#fff6ca" stop-opacity="0"/></radialGradient>
+ <radialGradient id="glow"><stop stop-color="#fff6b8" stop-opacity=".85"/><stop offset="1" stop-color="#fff6b8" stop-opacity="0"/></radialGradient>
+ <pattern id="panel" width="72" height="84" patternUnits="userSpaceOnUse"><path d="M1 0v84" stroke="#fff" stroke-opacity=".22" stroke-width="2"/></pattern>
+ <clipPath id="window-cut"><path d="M21 221V124a109 109 0 0 1 218 0v97Z"/></clipPath>
+</defs>
+<path fill="url(#wall)" d="M0 0h1200v635H0z"/>
+<ellipse cx="198" cy="106" rx="450" ry="305" fill="url(#sun)"/>
+<path d="M0 343h1200v292H0z" fill="#c6e7e2"/>
+<path d="M0 343h1200v292H0z" fill="url(#panel)"/>
+<path d="M0 341h1200v9H0z" fill="#eef5fb"/>
+<!-- Arched window, daylight and a tiny nursery shelf. -->
+<g transform="translate(-8 4)">
+ <path d="M16 228V124a114 114 0 0 1 228 0v104Z" fill="#b594c1"/>
+ <g clip-path="url(#window-cut)">
+  <path fill="url(#window)" d="M15 10h229v212H15z"/>
+  <circle cx="186" cy="80" r="31" fill="#fff3ab"/>
+  <path d="M21 96q28-20 51 3 12-10 34 10H20zm139 24q30-27 53 4 22-12 33 4v5h-86z" fill="#fff" opacity=".8"/>
+  <path d="M5 211q49-72 104-31 50-54 143-9v57H5z" fill="#9adac0"/>
+  <path d="M0 216q75-43 119-13 57-47 129-5v31H0z" fill="#69baad"/>
+  <path d="M86 34v191m82-191v191M19 143h224" stroke="#bd8a76" stroke-width="10"/>
+  <path d="M86 34v191m82-191v191M19 143h224" stroke="#ffe0a6" stroke-width="5"/>
+ </g>
+ <path d="M20 220V124a110 110 0 0 1 220 0v96" fill="none" stroke="#ffdda6" stroke-width="9"/>
+ <rect x="4" y="214" width="248" height="17" rx="8" fill="url(#gold)"/>
+ <rect x="11" y="229" width="234" height="6" rx="3" fill="#c694b1"/>
+</g>
+<!-- Padded turquoise chair and enamel counter. -->
+<ellipse cx="128" cy="590" rx="126" ry="18" fill="#688eaa" opacity=".17"/>
+<path d="M43 508q-14-74-8-134 7-75 85-92 82-6 97 65l15 144q-33 42-108 47Z" fill="url(#chair)" stroke="#82d8dd" stroke-width="6"/>
+<path d="M57 379q7-67 65-77 49-7 65 34" fill="none" stroke="#a9e8e5" stroke-width="5" stroke-linecap="round"/>
+<path d="M20 566q-14-53 40-68h126q32 8 38 44l-9 24Z" fill="url(#chair)" stroke="#91dedf" stroke-width="5"/>
+<path d="M0 577h1200v58H0z" fill="url(#gold)"/>
+<path d="M0 579h1200" stroke="#fff1cd" stroke-width="6"/>
+<g transform="translate(935 370)">
+ <rect x="0" y="27" width="265" height="174" rx="16" fill="url(#mint)" stroke="#83afbc" stroke-width="3"/>
+ <path d="M3 83h262M3 136h262" stroke="#629fae" stroke-width="3" opacity=".62"/>
+ <path d="M75 54h57m-57 55h57m-57 53h57" stroke="#efae7e" stroke-width="9" stroke-linecap="round"/>
+ <path d="M75 52h57m-57 55h57m-57 53h57" stroke="#ffe3ac" stroke-width="3" stroke-linecap="round"/>
+ <rect x="-15" y="9" width="296" height="24" rx="12" fill="url(#white)"/>
+ <path d="M-3 15h272" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+</g>
+<!-- Wall-mounted x-ray, capped bottles and a little clinic mascot. -->
+<g transform="translate(1020 217) rotate(5)">
+ <ellipse cx="65" cy="154" rx="78" ry="12" fill="#47778d" opacity=".15"/>
+ <path d="M55 113v33h-25v9h83v-9H83v-33" fill="#ded8ee"/>
+ <rect width="143" height="119" rx="17" fill="url(#white)" stroke="#a39cd5" stroke-width="5"/>
+ <rect x="12" y="13" width="119" height="86" rx="9" fill="url(#screen)"/>
+ <path d="M48 38q10-12 23-5 16-8 26 5 8 9 2 24l-10 21q-4 9-9 2l-5-13q-4-10-9 0l-5 13q-4 7-9-3L43 62q-6-15 5-24Z" fill="#8feaff" fill-opacity=".29" stroke="#adf6ff" stroke-width="3"/>
+ <path d="M52 43q12 4 20 1t18-1" fill="none" stroke="#8feaff" stroke-width="3" stroke-linecap="round"/>
+ <circle cx="71" cy="108" r="3" fill="#53d8d1"/>
+</g>
+<g transform="translate(17 481)">
+ <ellipse cx="40" cy="63" rx="41" ry="7" fill="#698ea0" opacity=".23"/>
+ <path d="M21 13h35a12 12 0 0 1 12 12v23q0 12-11 13l-9 1q-5-1-8-10-7 0-11 10l-10-1Q7 60 7 47V27q0-12 14-14Z" fill="url(#white)"/>
+ <path d="M32 13V4h15V-6h17v6H49v13" fill="#58bfb5"/>
+ <path d="M19 35q4-8 8 0m20 0q4-8 8 0m-24 5q6 6 13 0" fill="none" stroke="#654667" stroke-width="2.9" stroke-linecap="round"/>
+ <circle cx="18" cy="43" r="4" fill="#f1a4ba"/><circle cx="57" cy="43" r="4" fill="#f1a4ba"/>
+</g>
+<!-- Jointed operating lamp; the head and six recessed emitters echo the cover. -->
+<g transform="translate(1025 82)">
+ <ellipse cx="32" cy="56" rx="124" ry="103" fill="url(#glow)"/>
+ <path d="M165 131V44Q165-19 107-32L54-43" fill="none" stroke="#a2a3d3" stroke-width="24" stroke-linecap="round"/>
+ <path d="M163 125V44Q161-15 107-27L57-37" fill="none" stroke="url(#white)" stroke-width="17" stroke-linecap="round"/>
+ <path d="M156 28q8-2 17 2l3 25-22-1Z" fill="#62c2bc"/>
+ <path d="M64-40L41-14" stroke="#e5d7ee" stroke-width="17" stroke-linecap="round"/>
+ <g transform="rotate(19)">
+  <ellipse cx="27" cy="19" rx="79" ry="44" fill="#b7a4d5"/>
+  <ellipse cx="27" cy="29" rx="80" ry="38" fill="url(#white)"/>
+  <ellipse cx="27" cy="33" rx="67" ry="30" fill="url(#lamp)" stroke="#ffc98a" stroke-width="4"/>
+  <ellipse cx="27" cy="34" rx="25" ry="15" fill="#fffbe0"/>
+  <g fill="#fff6be"><ellipse cx="-18" cy="31" rx="8" ry="6"/><ellipse cx="-1" cy="46" rx="8" ry="6"/><ellipse cx="56" cy="46" rx="8" ry="6"/><ellipse cx="72" cy="31" rx="8" ry="6"/><ellipse cx="52" cy="23" rx="7" ry="5"/><ellipse cx="3" cy="23" rx="7" ry="5"/></g>
+ </g>
+</g>
+<!-- Colourful instruments sit on the side counter, separate from the interactive tray. -->
+<g transform="translate(1040 509) rotate(-8)">
+ <rect x="-14" y="-3" width="170" height="70" rx="20" fill="#9888be" opacity=".5"/>
+ <rect x="-14" y="-8" width="170" height="66" rx="19" fill="url(#white)" stroke="#d7ccdb" stroke-width="4"/>
+ <rect x="-5" y="0" width="153" height="48" rx="13" fill="#c6b7cd" stroke="#faf2f4" stroke-width="2"/>
+ <g stroke-linecap="round" stroke-linejoin="round"><path d="m22 37 15-27m25 31 16-30 12-5m14 36 15-27" fill="none" stroke="#eef7f7" stroke-width="5"/>
+ <circle cx="39" cy="8" r="10" fill="#a5d6e5" stroke="#faf6fa" stroke-width="4"/>
+ <path d="m21 41 10-16" stroke="#539bd6" stroke-width="12"/><path d="m64 41 9-15" stroke="#9876db" stroke-width="12"/><path d="m105 41 10-17" stroke="#e970a6" stroke-width="12"/>
+ <path d="m116 17 8-11m-2 16 8-11" stroke="#fff5f6" stroke-width="5"/></g>
+</g>
+</svg>

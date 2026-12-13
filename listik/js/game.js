@@ -1,6 +1,6 @@
 // «Лавка Листик»: ход покупки, касания, голоса, наклейки. Всё, что видно в 3D, — в store.js.
-import { Store } from "./store.js?v=2bf19ea2";
-import { goods } from "./models.js?v=2bf19ea2";
+import { Store } from "./store.js?v=woodland-rays-1";
+import { goods } from "./models.js?v=woodland-rays-1";
 import { icon } from "./icons.js?v=2bf19ea2";
 
 const el = (id) => document.getElementById(id);
@@ -387,7 +387,8 @@ function party(complete, shiftEnd) {
 let press = null;
 function onDown(e) {
   if (!store || !e.isPrimary || e.button !== 0) return;
-  unlock();
+  // Touch user activation is available on pointerup; mouse can start audio here.
+  if (e.pointerType === "mouse" || Sound.ready()) unlock();
   const x = e.clientX,
     y = e.clientY;
   if (store.tapButterfly(x, y)) return Sound.blip();
@@ -434,6 +435,7 @@ function onMove(e) {
   }
 }
 function onUp(e) {
+  if (e.type === "pointerup" && e.isPrimary && e.pointerType !== "mouse" && !Sound.ready()) unlock();
   if (!press || press.pointer !== e.pointerId) return;
   const p = press;
   press = null;

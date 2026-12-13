@@ -14,7 +14,7 @@ import {
   fishGeometry,
   washRollers,
   animalModel,
-} from "./vehicles.js";
+} from "./vehicles.js?v=quality-1";
 import {
   Scenery,
   bend,
@@ -38,8 +38,8 @@ import {
   TILE,
   LOOP_RADIUS,
   UNITS_PER_METRE,
-} from "./scenery.js";
-import { Blasts } from "./blasts.js";
+} from "./scenery.js?v=quality-1";
+import { Blasts } from "./blasts.js?v=quality-1";
 
 const TOOL_CAMERA_OFFSET = { whistle: 4.5, harvest: 6, scoop: 4.8, water: 3.3 };
 const SHOT_LIMIT = 32;
@@ -805,15 +805,24 @@ export class DriveView {
     }
     pose(model, type, time, 0, "", 0, 0);
     this.orbitCamera.aspect = w / h;
-    this.orbitCamera.updateProjectionMatrix();
+    // On narrow layouts the play control occupies the lower-right corner.
+    // Reframe the starter art only, keeping the hit targets and thumbnails fixed.
+    if (type === "racer" && canvas.id === "hero-car" && w < 520) {
+      const compact = T.MathUtils.clamp((340 - w) / 52, 0, 1);
+      this.orbitCamera.setViewOffset(
+        w, h, Math.round(w * (0.125 + compact * 0.075)),
+        Math.round(h * compact * 0.09), w, h,
+      );
+    } else this.orbitCamera.clearViewOffset();
     const size = this.modelSize,
       dist =
         Math.max(size.z / (w / h), size.z * 0.45 + size.y * 0.35) *
         2.25;
-    const angle = this.yaw;
+    // Give the mascot's expression more face time on the first garage frame.
+    const angle = this.yaw - (type === "racer" ? 0.39 : 0);
     this.orbitCamera.position.set(
       Math.sin(angle) * dist,
-      size.y * 0.5 + dist * 0.34,
+      size.y * 0.5 + dist * (type === "racer" ? 0.255 : 0.34),
       -Math.cos(angle) * dist,
     );
     this.orbitCamera.lookAt(0, this.modelCenter.y * 0.82, 0);
@@ -1165,19 +1174,20 @@ export class DriveView {
     this.drawSea(game, d, dark);
     this.drawAnimals(game, d);
     this.cam.aspect = screen.width / screen.height;
+    const narrow = T.MathUtils.clamp((1.08 - this.cam.aspect) / .56, 0, 1);
     const long = Math.max(0, this.playerLength - 5.2) * 0.85;
     // Высокая машина не должна закрывать дорогу: камера отходит и поднимается
     const tall = Math.max(0, this.playerHeight - 1.25),
-      distance = (this.far ? 13.3 : 8.6) + long + tall * 1.5,
+      distance = (this.far ? 13.3 : 8.6) + long + tall * 1.5 + narrow*.56,
       height =
-        (this.far ? 5.35 : 3.4) + long * 0.6 + tall * 1.25 + lift * 0.45;
+        (this.far ? 5.35 : 3.4) + long * 0.6 + tall * 1.25 + lift * 0.45 + narrow*.42;
     const cameraLift =
       this.roadLift(distance, d) + loopK * (LOOP_RADIUS * 0.95 - height);
     const smooth = this.cameraInitialized
       ? 1 - Math.exp(-Math.max(dt, 0) * (looping ? 14 : 6))
       : 1;
     const patrolX = pullOver ? (game.city.npc.x - 300) / 30 : px;
-    const followX = pullOver ? (px + patrolX) / 2 : px * 0.76;
+    const followX = pullOver ? (px + patrolX) / 2 : px * (.76 + .23*narrow);
     this.smoothX = T.MathUtils.lerp(this.smoothX, followX, smooth);
     const shoulder = car.type === "tractor" ? 3.6 + 4.2 * bladeExtension(stroke) : TOOL_CAMERA_OFFSET[fx] || 0;
     const cameraZ = (distance + (pullOver ? 3.5 : 0)) * (1 - loopK);
@@ -1190,10 +1200,11 @@ export class DriveView {
     );
     this.point.x += loopK * 25;
     this.cam.position.lerp(this.point, smooth);
+    const previewZ=-18+3.1*narrow;
     this.look.set(
-      this.roadPosition(300, -18, d) + this.smoothX * 0.68,
-      1.2 + this.roadLift(-18, d),
-      -18,
+      this.roadPosition(300, previewZ, d) + this.smoothX * (.68+.28*narrow),
+      1.20 - narrow*.43 + this.roadLift(previewZ, d),
+      previewZ,
     );
     if (shoulder) {
       this.look.x = this.roadPosition(300, -8, d) + px * 0.8;
@@ -1208,7 +1219,7 @@ export class DriveView {
     this.cam.lookAt(this.look);
     // Чем быстрее едем, тем шире кадр, а в поворотах камера чуть заваливается
     const rush = T.MathUtils.clamp((game.speedNow - 600) / 500, 0, 1);
-    this.cam.fov = T.MathUtils.lerp(this.cam.fov, 51 + rush * 19, smooth);
+    this.cam.fov = T.MathUtils.lerp(this.cam.fov, 51 + rush * 19 + 8.4*narrow, smooth);
     this.cam.updateProjectionMatrix();
     this.cam.rotateZ(
       car.angle * 0.14 + Math.sin(game.time * 47) * game.shake * 0.022,

@@ -1,11 +1,12 @@
 import * as T from './vendor/three/three.module.min.js';
-import { steps, roadPoint, makeTrack, sampleTrack } from './puzzle.mjs?v=roads5';
+import { steps, roadPoint, makeTrack, sampleTrack } from './puzzle.mjs?v=roads8';
 import {
   U,
   WORLDS,
   stdMat,
   glowMat,
   paintMat,
+  surfaceMat,
   addMesh,
   addBox,
   addSphere,
@@ -13,7 +14,7 @@ import {
   makeSkyEnvironment,
   makeSkyBackdrop,
   buildWorldDiorama,
-} from './scenery.mjs?v=roads5';
+} from './scenery.mjs?v=roads8';
 
 export const worlds = WORLDS;
 
@@ -25,10 +26,13 @@ export const paints = [
   ['Синий пикап', '#2979ff'],
 ];
 
-const rubber = '#1a2730';
-const glass = '#25425c';
+const rubber = stdMat('#181f25', 0.92, 0.01);
+const glass = new T.MeshPhysicalMaterial({
+  color: '#304554', roughness: 0.24, metalness: 0.22,
+  clearcoat: 0.9, envMapIntensity: 1.55,
+});
+const steel = stdMat('#c7d1d2', 0.27, 0.64);
 const roadHeight = 0.36;
-const tileTop = 0.24;
 const wheelGeo = new T.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2);
 const puffGeo = new T.SphereGeometry(1, 8, 6);
 const confettiGeo = new T.BoxGeometry(0.14, 0.03, 0.09);
@@ -43,22 +47,23 @@ function setupLighting(scene, worldKey) {
   const isFestival = worldKey === 'festival';
   scene.add(
     new T.HemisphereLight(
-      isFestival ? '#dcb5ff' : '#fff9e6',
-      isFestival ? '#362654' : '#3a6152',
-      isFestival ? 0.88 : 0.72,
+      isFestival ? '#dcc6ff' : '#e5f7ff',
+      isFestival ? '#362654' : '#52624e',
+      isFestival ? 0.83 : 0.82,
     ),
   );
-  const sun = new T.DirectionalLight(isFestival ? '#ffd1a3' : '#fff3d4', isFestival ? 1.15 : 1.08);
-  sun.position.set(-12, 24, -10);
+  const sun = new T.DirectionalLight(isFestival ? '#ffd1a3' : '#fff0d3', isFestival ? 1.45 : 2.15);
+  sun.position.set(-15, 20, -9);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1536, 1536);
-  sun.shadow.normalBias = 0.035;
+  sun.shadow.normalBias = 0.018;
+  sun.shadow.radius = 3;
   sun.shadow.bias = -0.0005;
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 2, far: 72 });
+  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 2, far: 57 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun);
 
-  const fill = new T.DirectionalLight(isFestival ? '#8eb8ff' : '#bfe9ff', 0.38);
+  const fill = new T.DirectionalLight(isFestival ? '#8eb8ff' : '#bfe9ff', 0.28);
   fill.position.set(14, 10, 16);
   scene.add(fill);
 }
@@ -114,9 +119,23 @@ function makeCar(variant, isFestival) {
 
   // Cabin / greenhouse
   const cabLen = isVan ? 1.56 : isPickup ? 0.94 : 1.12;
-  const cab = addBox(body, 0, roofY - 0.27, cabZ, 1.34, 0.54, cabLen, glass, 0.2);
+  // Four tapered sides make the windscreen read as sloped glass, rather than a black cube.
+  const cabinShape = new T.BufferGeometry();
+  const baseZ = cabLen / 2;
+  const nose = isVan ? 0.12 : 0.26;
+  cabinShape.setAttribute('position', new T.Float32BufferAttribute([
+    -.67, -.27, -baseZ,  .67, -.27, -baseZ,  .67, -.27, baseZ,  -.67, -.27, baseZ,
+    -.53, .25, -baseZ + nose, .53, .25, -baseZ + nose,
+    .53, .25, baseZ - .11, -.53, .25, baseZ - .11,
+  ], 3));
+  cabinShape.setIndex([0,4,5,0,5,1,1,5,6,1,6,2,2,6,7,2,7,3,3,7,4,3,4,0,4,7,6,4,6,5]);
+  const facetedCabin = cabinShape.toNonIndexed();
+  cabinShape.dispose();
+  facetedCabin.computeVertexNormals();
+  const cab = addMesh(body, facetedCabin, glass, 0, roofY - 0.27, cabZ);
+  cab.userData.ownGeometry = true;
   cab.castShadow = true;
-  addBox(body, 0, roofY + 0.02, cabZ + 0.02, 1.12, 0.12, cabLen - 0.18, isTaxi ? '#fff7dc' : paint, 0.09);
+  addBox(body, 0, roofY + 0.005, cabZ + nose / 2 - 0.055, 1.12, 0.11, cabLen - nose - 0.08, isTaxi ? '#fff7dc' : paint, 0.09);
 
   // Hood detail
   addBox(body, 0, 0.74, -half + 0.36, 1.38, 0.22, 0.56, paint, 0.09);
@@ -127,6 +146,8 @@ function makeCar(variant, isFestival) {
   for (const s of [-1, 1]) {
     addBox(body, s * 0.54, 0.56, -half + 0.015, 0.26, 0.14, 0.08, headlightMat, 0.04);
     addBox(body, s * 0.55, 0.52, half - 0.015, 0.24, 0.12, 0.08, tailMat, 0.04);
+    const pillar = addBox(body, s * 0.60, roofY - 0.26, cabZ + 0.12, 0.06, 0.54, 0.058, dark, 0.015);
+    pillar.rotation.z = s * 0.25;
     // Side mirrors
     addBox(body, s * 0.77, 0.84, cabZ - 0.36, 0.18, 0.1, 0.18, dark, 0.04);
     // Door handles
@@ -139,8 +160,13 @@ function makeCar(variant, isFestival) {
       const tire = addMesh(wg, wheelGeo, rubber, 0, 0, 0);
       tire.scale.set(0.22, 0.29, 0.29);
       tire.castShadow = true;
-      const rim = addMesh(wg, wheelGeo, '#d7e3e8', s * 0.11, 0, 0);
-      rim.scale.set(0.04, 0.16, 0.16);
+      const rim = addMesh(wg, wheelGeo, dark, s * 0.11, 0, 0);
+      rim.scale.set(0.04, 0.172, 0.172);
+      for (let spoke = 0; spoke < 5; spoke++) {
+        const a = spoke * Math.PI * 2 / 5;
+        const m = addBox(wg, s * 0.133, Math.sin(a) * 0.102, Math.cos(a) * 0.102, 0.03, 0.043, 0.13, steel);
+        m.rotation.x = -a;
+      }
       const hub = addMesh(wg, wheelGeo, dark, s * 0.132, 0, 0);
       hub.scale.set(0.02, 0.07, 0.07);
       root.add(wg);
@@ -151,6 +177,8 @@ function makeCar(variant, isFestival) {
   // Bumpers / grille
   addBox(body, 0, 0.35, -half + 0.01, 0.62, 0.12, 0.05, dark, 0.025);
   addBox(body, 0, 0.34, half - 0.01, 0.48, 0.12, 0.05, '#f9edc9', 0.02);
+  addBox(body, 0, 0.34, half + 0.018, 0.28, 0.045, 0.01, dark, 0.005);
+  for (const y of [0.32, 0.36, 0.40]) addBox(body, 0, y, -half - 0.017, 0.54, 0.012, 0.012, steel);
 
   // Per-variant personality
   if (isTaxi) {
@@ -193,8 +221,10 @@ function strip(sides, halfWidth, offset = 0, start = 0, end = 1) {
   if (strips.has(key)) return strips.get(key);
   const pts = [];
   const idx = [];
-  for (let i = 0; i <= 20; i++) {
-    const t = start + ((end - start) * i) / 20;
+  const uvs = [];
+  const slices = 28;
+  for (let i = 0; i <= slices; i++) {
+    const t = start + ((end - start) * i) / slices;
     const [x, z] = roadPoint(sides, t);
     const a = roadPoint(sides, Math.max(0, t - 0.004));
     const b = roadPoint(sides, Math.min(1, t + 0.004));
@@ -202,7 +232,10 @@ function strip(sides, halfWidth, offset = 0, start = 0, end = 1) {
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1;
     for (const edge of [offset - halfWidth, offset + halfWidth]) {
-      pts.push(x * U - (dz / len) * edge, 0, z * U + (dx / len) * edge);
+      const px = x * U - (dz / len) * edge;
+      const pz = z * U + (dx / len) * edge;
+      pts.push(px, 0, pz);
+      uvs.push(px / U + 0.5, pz / U + 0.5);
     }
     if (i > 0) {
       const j = i * 2;
@@ -211,6 +244,7 @@ function strip(sides, halfWidth, offset = 0, start = 0, end = 1) {
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   strips.set(key, geo);
@@ -218,16 +252,17 @@ function strip(sides, halfWidth, offset = 0, start = 0, end = 1) {
 }
 
 function buildRoadSurface(g, sides, theme) {
-  const curb = addMesh(g, strip(sides, 1.0), theme.curb, 0, 0.305, 0);
+  addMesh(g, strip(sides, 1.015), stdMat(theme.tileSkirt), 0, 0.285, 0).receiveShadow = true;
+  const curb = addMesh(g, strip(sides, 0.97), surfaceMat('stone', theme.curb), 0, 0.306, 0);
   curb.receiveShadow = true;
-  const asphalt = addMesh(g, strip(sides, 0.85), theme.street, 0, 0.322, 0);
+  const asphalt = addMesh(g, strip(sides, 0.88), surfaceMat('asphalt', theme.street), 0, 0.322, 0);
   asphalt.receiveShadow = true;
 
-  for (const edge of [-0.73, 0.73]) {
-    addMesh(g, strip(sides, 0.024, edge), '#f4e3be', 0, 0.328, 0);
+  for (const edge of [-0.80, 0.80]) {
+    addMesh(g, strip(sides, 0.017, edge), '#f4e3be', 0, 0.328, 0);
   }
-  for (const t of [0.18, 0.56]) {
-    addMesh(g, strip(sides, 0.042, 0, t, t + 0.19), theme.dash, 0, 0.332, 0);
+  for (const t of [0.09, 0.40, 0.71]) {
+    addMesh(g, strip(sides, 0.027, 0, t, t + 0.14), theme.dash, 0, 0.332, 0);
   }
 
   // Roadside route indicator studs (lit up when connected from start)
@@ -266,6 +301,62 @@ function checkerStrip(g, x, y, z, w, h, d) {
   }
 }
 
+let flagFabric;
+function clothMaterial() {
+  if (flagFabric) return flagFabric;
+  const canvas = document.createElement('canvas');
+  canvas.width = 120;
+  canvas.height = 72;
+  const ctx = canvas.getContext('2d');
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      ctx.fillStyle = (row + col) % 2 ? '#f5edd6' : '#243647';
+      ctx.fillRect(col * 24, row * 24, 24, 24);
+    }
+  }
+  ctx.fillStyle = 'rgba(255,244,218,.36)';
+  for (let x = 4; x < 118; x += 5) {
+    ctx.fillRect(x, 2, 2, 1);
+    ctx.fillRect(x, 69, 2, 1);
+  }
+  ctx.fillStyle = '#bf9c64';
+  ctx.fillRect(117, 0, 3, 72);
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 4;
+  flagFabric = new T.MeshStandardMaterial({map: texture, side: T.DoubleSide, roughness: 0.88});
+  return flagFabric;
+}
+
+function buildCheckeredCloth(parent) {
+  const geo = new T.PlaneGeometry(0.82, 0.43, 16, 5);
+  geo.translate(-0.41, 0, 0);
+  const pos = geo.getAttribute('position');
+  pos.setUsage(T.DynamicDrawUsage);
+  const base = pos.array.slice();
+  const mesh = addMesh(parent, geo, clothMaterial(), 0, 1.24, 0);
+  mesh.userData.ownGeometry = true;
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  const shape = (time, soft) => {
+    for (let i = 0; i < pos.count; i++) {
+      const x = base[3 * i], y = base[3 * i + 1], span = -x / 0.82;
+      const wind = soft ? 0 : time * 6.1;
+      const wave = span * (0.12 * Math.sin(wind - span * 9.5 + y * 3.2)
+        + 0.035 * Math.sin(wind * 1.6 - span * 15));
+      pos.setXYZ(i, x + Math.abs(wave) * 0.16, y - 0.07 * span * span + 0.24 * wave, wave);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+  shape(0, true);
+  let fixed = true;
+  return (time, soft) => {
+    if (!soft || !fixed) shape(time, soft);
+    fixed = soft;
+  };
+}
+
 function buildTerminal(g, tile, theme) {
   const side = tile.sides[0];
   const finish = tile.kind === 'finish';
@@ -275,13 +366,13 @@ function buildTerminal(g, tile, theme) {
 
   if (!finish) {
     // START PLAZA & EXIT ARCHWAY: placed near the exit edge (z = -1.24) so all 5 cars park cleanly behind!
-    addBox(gate, 0, 0.295, 0.22, 1.9, 0.06, 2.35, theme.street, 0.08).receiveShadow = true;
+    addBox(gate, 0, 0.295, 0.22, 1.9, 0.06, 2.35, surfaceMat('asphalt', theme.street), 0.08).receiveShadow = true;
     addBox(gate, 0, 0.33, -1.04, 1.66, 0.02, 0.08, '#fff2ca');
     for (const s of [-1.14, 1.14]) {
       addBox(gate, s, 0.85, -1.22, 0.18, 1.14, 0.2, '#2ca89e', 0.05).castShadow = true;
       addBox(gate, s, 0.36, -1.22, 0.32, 0.22, 0.34, theme.curb, 0.05);
     }
-    const header = addBox(gate, 0, 1.48, -1.22, 2.48, 0.34, 0.28, '#1fb2a6', 0.09);
+    const header = addBox(gate, 0, 1.48, -1.22, 2.48, 0.34, 0.28, paintMat('#178f89'), 0.09);
     header.castShadow = true;
     addBox(gate, 0, 1.67, -1.22, 2.34, 0.08, 0.22, '#ffd147', 0.03);
     // Traffic lights on start arch (turns green when complete!)
@@ -313,7 +404,7 @@ function buildTerminal(g, tile, theme) {
   }
 
   // FINISH ARCHWAY & VICTORY PAD
-  addBox(gate, 0, 0.295, 0.15, 1.9, 0.06, 2.2, theme.street, 0.08).receiveShadow = true;
+  addBox(gate, 0, 0.295, 0.15, 1.9, 0.06, 2.2, surfaceMat('asphalt', theme.street), 0.08).receiveShadow = true;
   // Checkered road line at center entrance
   for (let i = 0; i < 6; i++) {
     for (let j = 0; j < 2; j++) {
@@ -334,7 +425,7 @@ function buildTerminal(g, tile, theme) {
     addBox(gate, s, 0.88, -0.45, 0.18, 1.2, 0.22, '#f5a63d', 0.05).castShadow = true;
     addBox(gate, s, 0.36, -0.45, 0.32, 0.22, 0.34, theme.curb, 0.05);
   }
-  const arch = addBox(gate, 0, 1.54, -0.45, 2.48, 0.36, 0.26, '#ff8c24', 0.09);
+  const arch = addBox(gate, 0, 1.54, -0.45, 2.48, 0.36, 0.26, paintMat('#f5a531'), 0.09);
   arch.castShadow = true;
   checkerStrip(gate, 0, 1.54, -0.31, 2.1, 0.26, 0.025);
   checkerStrip(gate, 0, 1.54, -0.59, 2.1, 0.26, 0.025);
@@ -348,10 +439,8 @@ function buildTerminal(g, tile, theme) {
   flag.position.set(1.12, 0.28, 0.42);
   flag.rotation.y = (side * Math.PI) / 2;
   addCyl(flag, 0, 0.72, 0, 0.04, 0.045, 1.44, '#7d5b42').castShadow = true;
-  const pennant = new T.Group();
-  pennant.position.set(0, 1.24, 0);
-  checkerStrip(pennant, -0.34, 0, 0, 0.64, 0.38, 0.045);
-  flag.add(pennant);
+  const animateFlag = buildCheckeredCloth(flag);
+  addSphere(flag, 0, 1.46, 0, 0.062, 0.062, 0.062, stdMat('#e6ad58', 0.32, 0.34));
   gate.add(flag);
 
   // Barrier arm that lifts when route is ready!
@@ -372,7 +461,7 @@ function buildTerminal(g, tile, theme) {
   }
   gate.add(barrierPivot);
 
-  return { kind: 'finish', gate, flag: pennant, barrierPivot, trophy };
+  return { kind: 'finish', gate, animateFlag, barrierPivot, trophy };
 }
 
 export class TrafficScene {
@@ -419,6 +508,8 @@ export class TrafficScene {
     this.ride = null;
     this.tiles = new Map();
     this.terminals = [];
+    for (const r of this.ripples) r.mesh.material.dispose();
+    for (const p of this.particles) if (p.puff) p.mesh.material.dispose();
     this.particles = [];
     this.ripples = [];
     this.fxGroup.clear();
@@ -426,6 +517,8 @@ export class TrafficScene {
     this.routeOrb.visible = false;
     this.root.traverse((m) => {
       if (m.isInstancedMesh) m.dispose();
+      if (m.userData.ownGeometry) m.geometry.dispose();
+      if (m.userData.ownMaterial) m.material.dispose();
     });
     this.root.clear();
 
@@ -455,8 +548,10 @@ export class TrafficScene {
       base.add(turn);
       this.root.add(base);
 
-      // Chunky diorama block base
-      const skirt = addBox(turn, 0, 0.06, 0, U - 0.08, 0.18, U - 0.08, theme.tileSkirt, 0.09);
+      // Fixed dark foot below the moving cast slab keeps a contact shadow
+      // and makes the tiles read as separate physical pieces when they turn.
+      addBox(base, 0, -0.084, 0, U - 0.23, 0.14, U - 0.23, theme.tileSkirt, 0.045).receiveShadow = true;
+      const skirt = addBox(turn, 0, 0.04, 0, U - 0.065, 0.22, U - 0.065, surfaceMat('stone', theme.tileSkirt), 0.055);
       skirt.receiveShadow = true;
       skirt.castShadow = true;
 
@@ -465,7 +560,7 @@ export class TrafficScene {
         const rim = addBox(turn, 0, 0.145, 0, U - 0.14, 0.16, U - 0.14, theme.turntableRim, 0.12);
         rim.receiveShadow = true;
         rim.castShadow = true;
-        const pad = addBox(turn, 0, 0.185, 0, U - 0.3, 0.14, U - 0.3, theme.tileMovable, 0.1);
+        const pad = addBox(turn, 0, 0.185, 0, U - 0.17, 0.14, U - 0.17, surfaceMat('stone', theme.tileMovable), 0.05);
         pad.receiveShadow = true;
         // Tactile corner pegs on movable tiles
         for (const sx of [-1.18, 1.18]) {
@@ -474,7 +569,7 @@ export class TrafficScene {
           }
         }
       } else {
-        const pad = addBox(turn, 0, 0.165, 0, U - 0.1, 0.16, U - 0.1, theme.tileFixed, 0.1);
+        const pad = addBox(turn, 0, 0.165, 0, U - 0.085, 0.17, U - 0.085, surfaceMat('stone', theme.tileFixed), 0.055);
         pad.receiveShadow = true;
       }
 
@@ -492,6 +587,7 @@ export class TrafficScene {
         ringGeo,
         new T.MeshBasicMaterial({ color: '#ffe55c', transparent: true, opacity: 0 }),
       );
+      hintRing.userData.ownMaterial = true;
       hintRing.position.set(0, 0.355, 0);
       hintRing.scale.setScalar(1.08);
       base.add(hintRing);
@@ -508,7 +604,7 @@ export class TrafficScene {
       });
     }
 
-    const carScale = level.cars >= 4 ? 0.37 : 0.4;
+    const carScale = level.cars >= 4 ? 0.37 : 0.42;
     this.cars = Array.from({ length: level.cars }, (_, i) => {
       const car = makeCar(i, isFestival);
       car.scale.setScalar(carScale);
@@ -614,7 +710,7 @@ export class TrafficScene {
     t.from = t.turn.rotation.y;
     t.target = (-count * Math.PI) / 2;
     t.start = performance.now();
-    this.tapPulse(id, snapConnected);
+    if (!this.reduced.matches) this.tapPulse(id, snapConnected);
   }
 
   spawnConfetti(x, y, z, count = 26) {
@@ -859,9 +955,7 @@ export class TrafficScene {
 
     for (const term of this.terminals || []) {
       if (term.kind === 'finish') {
-        if (term.flag && !reduced) {
-          term.flag.rotation.y = Math.sin(tSec * 4.2) * 0.16;
-        }
+        term.animateFlag(tSec, reduced);
         if (term.trophy && !reduced) {
           term.trophy.rotation.y = tSec * 2.2;
         }
@@ -936,9 +1030,17 @@ export class TrafficScene {
     // Convoy driving animation
     if (this.ride) {
       const { track, length, start, parked, puffTimers } = this.ride;
-      const speed = reduced ? 7 : 1.65;
+      const speed = 1.83;
+      const elapsed = Math.max(0, (now - start) / 1000);
+      const accelTime = 0.48;
+      const motion = touchdown => touchdown < accelTime
+        ? speed * touchdown * touchdown / (2 * accelTime)
+        : speed * (touchdown - accelTime / 2);
       for (const [i, car] of this.cars.entries()) {
-        const travel = (now - start) / 1000 * speed - i * 0.62;
+        if (now < start) continue;
+        const movementTime = elapsed - i * (reduced ? 0.10 : 0.36);
+        if (movementTime < 0) continue;
+        const travel = reduced ? movementTime * 7 : motion(movementTime);
         if (travel < 0 || !car.visible) continue;
         if (travel >= length) {
           car.visible = false;
@@ -946,7 +1048,7 @@ export class TrafficScene {
           if (this.ride.arrived === 1 || this.ride.arrived === this.cars.length) {
             const endTile = this.level.tiles.at(-1);
             const [fx, fz] = this.position(endTile);
-            this.spawnConfetti(fx, 0.85, fz, this.ride.arrived === this.cars.length ? 36 : 16);
+            if (!reduced) this.spawnConfetti(fx, 0.85, fz, this.ride.arrived === this.cars.length ? 36 : 16);
           }
           continue;
         }
@@ -969,7 +1071,10 @@ export class TrafficScene {
           car.userData.body.rotation.z += (targetRoll - car.userData.body.rotation.z) * Math.min(1, dt * 12);
         }
         for (const w of car.userData.wheels || []) {
-          w.rotation.x -= speed * dt * 8.5;
+          // Track distances are in grid cells; the wheel's scaled radius is in world units.
+          const prevTime = Math.max(0, movementTime - dt);
+          const roll = reduced ? (movementTime - prevTime) * 7 : travel - motion(prevTime);
+          w.rotation.x -= (roll * U) / (0.29 * car.scale.x);
         }
 
         if (!reduced && now - puffTimers[i] > 170) {

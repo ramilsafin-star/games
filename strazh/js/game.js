@@ -12,9 +12,9 @@ import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=c710c
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=c710c864";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=c710c864";
 import { ShaderPass } from "../vendor/three/postprocessing/ShaderPass.js?v=c710c864";
-import { buildSpace, SUN_DIR } from "./space.js?v=c710c864";
+import { buildSpace, SUN_DIR } from "./space.js?v=deck-sequence-1";
 import { createFx, tone, GLOW, SMOKE, RING, STAR } from "./fx.js?v=c710c864";
-import { MODEL, buildGuns, buildDrone } from "./models.js?v=c710c864";
+import { MODEL, buildGuns, buildDrone } from "./models.js?v=deck-sequence-1";
 import { Sound } from "./sound.js?v=c710c864";
 
 const el = (id) => document.getElementById(id);

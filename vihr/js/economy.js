@@ -21,7 +21,7 @@ export function upgradeEffects(up = {}) {
 
 // Облики вихря: a — низ, b — верх, c — светлые прожилки; mode: 0 обычный, 1 радуга, 2 звёзды, 3 полоски, 4 пламя
 export const SKINS = [
-  { id: 0, name: "Ветерок", price: 0, a: "#2a66d0", b: "#a9d6ff", c: "#ffffff", mode: 0 },
+  { id: 0, name: "Ветерок", price: 0, a: "#7e35c8", b: "#bc52eb", c: "#ffe3fa", mode: 0 },
   { id: 1, name: "Мята", price: 120, a: "#2fae8c", b: "#c9fff0", c: "#ffffff", mode: 0 },
   { id: 2, name: "Закат", price: 200, a: "#ff6a4a", b: "#ffd27a", c: "#fff3d6", mode: 0 },
   { id: 3, name: "Лимонад", price: 280, a: "#e0b80c", b: "#fff7a8", c: "#ffffff", mode: 0 },

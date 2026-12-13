@@ -37,7 +37,7 @@ import {
   createPowerupMesh,
   createRampMesh,
   createAvalancheWall,
-} from './models.js';
+} from './models.js?v=quality-1';
 import { createStageBoss } from './bosses.js';
 import { createParticleSystem } from './particles.js';
 import { createAudio } from './audio.js';
@@ -125,7 +125,7 @@ try {
 
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 0.89;
 renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = !isSoftwareGl;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -148,27 +148,31 @@ const camera = new THREE.PerspectiveCamera(
   520
 );
 
-// Subtle GPU-only bloom for glowing cyan arches & golden sun
+// Use direct rendering on WebKit: some drivers report a valid float target
+// yet return an all-black frame once bloom begins. Emissive gates work in both paths.
+const isWebKit = /AppleWebKit/i.test(navigator.userAgent) &&
+  !/(Chrome|Chromium|Edg|OPR)\//i.test(navigator.userAgent);
+const floatColor = renderer.extensions.has('EXT_color_buffer_float');
 let composer = null;
 let bloomPass = null;
-if (!isSoftwareGl) {
+if (!isSoftwareGl && !isWebKit && floatColor) {
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.28,
-    0.45,
-    0.9
+    0.18,
+    0.42,
+    0.99
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
 }
 
 // --- Warm/Cool 3-Point Alpine Daylight Rig (matching covers/snezhok-v2.jpg!) ---
-const hemiLight = new THREE.HemisphereLight(0x90d2ff, 0x4573b4, 1.08);
+const hemiLight = new THREE.HemisphereLight(0x90d2ff, 0x4573b4, 0.91);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff4d8, 2.25);
+const sunLight = new THREE.DirectionalLight(0xfff4d8, 1.90);
 sunLight.position.set(34, 48, 24);
 sunLight.castShadow = !isSoftwareGl;
 sunLight.shadow.mapSize.set(1024, 1024);

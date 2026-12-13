@@ -343,6 +343,133 @@ export function buildScene(world, theme, o) {
   if (!frames.empty) for (const p of frames.parts) dark.parts.push(p);
   const extra = []; // отдельные объекты (вода, знаки, конусы)
   const animated = []; // то, что движется
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // Elevated service trusses and amber landing fixtures echo the industrial cover.
+  // Built into the existing paint/glow batches; never added to the collision world.
+  if (map.id === "port") {
+    for (const z of [-25.5, 17.5]) {
+      const center = 1, y = floor + 11.2, span = 68;
+      const orange = "#bc641f";
+      for (const side of [-1, 1]) {
+        paint.add("box", orange, [center, y + side * 0.55, z], [span, 0.23, 0.45]);
+        paint.add("box", "#40474e", [center + side * span * 0.45, y + 0.15, z], [2.4, 1.5, 2.0]);
+      }
+      for (let i = 0; i < 17; i++) {
+        const x = center - span * 0.5 + 2 + i * 4;
+        const tilt = (i % 2 ? -1 : 1) * Math.atan2(1.1, 4);
+        paint.add("box", orange, [x, y, z], [4.15, 0.13, 0.26], [0, 0, tilt]);
+        if (i % 3 === 1) {
+          dark.add("box", "#30303b", [x, y - 0.74, z], [1.50, 0.22, 0.60]);
+          glow.add("box", "#ffc27b", [x, y - 0.87, z], [1.28, 0.045, 0.38]);
+          if (q.cones) {
+            const cone = lightCone("#ffba69", 9.6, 2.5, wet ? 0.102 : 0.060);
+            cone.position.set(x, y - 0.88, z);
+            extra.push(cone);
+          }
+        }
+      }
+    }
+  }
+  // Cover-inspired industrial shell above the active routes. Beams, rail and
+  // distant energy stacks are artwork only: the World collision map is unchanged.
+  if (map.id === "port") {
+    const F = floor, brass = "#a36a38", soot = "#3e454f";
+    const gable = (x,z,run,rise) => {
+      const len = Math.hypot(run,rise);
+      for (const sign of [-1,1]) {
+        paint.add("box", brass, [x+sign*run*.5,F+12.6+rise*.5,z], [len,.28,.37],[0,0,-sign*Math.atan2(rise,run)]);
+        dark.add("box", soot, [x+sign*run*.86,F+12.64+rise*.14,z], [1.50,.24,.31],[0,0,-sign*.43]);
+      }
+    };
+    for(let i=0;i<8;i++){
+      const z=-25+i*6.8;
+      gable(-2,z,19,6.1);
+      paint.add("box", i%2 ? "#86735f" : brass,[-2,F+12.42,z],[38,.19,.16]);
+      for(const side of [-1,1]){
+        const x=-2+side*19;
+        dark.add("box",soot,[x,F+12.6,z],[.47,.38,6.75]);
+        if(i%2===0){
+          dark.add("box",soot,[x+side*1.52,F+10.2,z],[2.65,.18,2.1]);
+          paint.add("box","#bc7f40",[x+side*2.7,F+10.8,z],[.09,1.3,2.17]);
+          glow.add("box","#ffc579",[x,F+12.46,z],[.85,.044,.27]);
+        }
+      }
+    }
+    for(const f of [-.60,0,.60]){
+      const x=-2+f*19;
+      dark.add("box","#59616c",[x,F+18.63-Math.abs(f)*6.1,-.8],[.14,.11,51.5]);
+    }
+    // Gridded high windows and cross braces shape the warm side light.
+    // These are scenery above the playable deck, no new collision.
+    for (let j = 0; j < 5; j++) {
+      const x = 20.25, z = -21 + j * 9.2, y = F + 9.06;
+      for (const sign of [-1,1]) {
+        dark.add("box", soot, [x, y + sign * 2.45, z], [.34,.28,5.64]);
+        paint.add("box", brass, [x,y,z+sign*2.7], [.38,5.05,.24]);
+      }
+      for (let bar = -2; bar <= 2; bar++) {
+        const zy = z + bar * .95;
+        dark.add("box","#463f40",[x,y,zy],[.19,4.78,.084]);
+        glow.add("box","#e6a25f",[x-.10,y+1.61,zy+.10],[.033,.085,.67]);
+      }
+      for (const sign of [-1,1]) dark.add("box",soot,[x-.31,y+sign*.82,z],[.12,.08,5.38]);
+      if(q.cones && j % 2 === 0) {
+        const wash = lightCone("#ffba7d", 14.5, 3.86, .034);
+        wash.position.set(x-.12,y+1.55,z-.8);
+        wash.rotation.z = -.63;
+        extra.push(wash);
+      }
+    }
+    // Peripheral loading gantry; the carriage is scenic and stays above the map.
+    const railHeight=F+9.75, portZ=-20.8;
+    for(const z of [portZ-.61,portZ+.61]) {
+      dark.add("box",soot,[-1,railHeight,z],[41,.22,.21]);
+      paint.add("box",brass,[-1,railHeight+.16,z],[41,.11,.14]);
+    }
+    const amberMat=new T.MeshStandardMaterial({color:"#d3944c",metalness:.43,roughness:.48});
+    const frameMat=new T.MeshStandardMaterial({color:"#475564",metalness:.52,roughness:.42});
+    const creamMat=new T.MeshBasicMaterial({color:"#f8c284"});
+    const ride=new T.Group(); ride.name="port-loading-gantry"; ride.position.set(-5,railHeight-.12,portZ);extra.push(ride);
+    const block=(parent,material,x,y,z,w,h,d)=>{
+      const mesh=new T.Mesh(PRIM.box,material);
+      mesh.position.set(x,y,z);mesh.scale.set(w,h,d);parent.add(mesh);
+    };
+    const load=new T.Group();load.position.y=-.58;ride.add(load);
+    block(ride,amberMat,0,-.18,0,3.8,.56,1.58);
+    block(ride,frameMat,0,.18,0,3.12,.28,1.35);
+    for(const x of [-1.34,1.34]) {
+      block(ride,frameMat,x,-.43,0,.29,.27,1.64);
+      block(ride,creamMat,x,-.16,.81,.19,.16,.035);
+      block(load,frameMat,x*.54,-.74,0,.045,1.48,.06);
+    }
+    block(load,amberMat,0,-1.62,0,2.1,.23,1.48);
+    block(load,frameMat,0,-1.9,0,1.75,.39,1.18);
+    block(load,creamMat,0,-1.88,.606,1.28,.075,.035);
+    animated.push({kind:"visualGantry",obj:ride,load});
+    const siren = new T.Group(); siren.position.set(6,F+5.0,-52); extra.push(siren);
+    const drum = new T.CylinderGeometry(3.2,4.2,7.8,24);
+    const shell = new T.Mesh(drum,new T.MeshStandardMaterial({color:"#586272",metalness:.52,roughness:.48})); siren.add(shell);
+    const glowMat=new T.MeshBasicMaterial({color:new T.Color(1.47,.12,2.22)});
+    const cap=new T.Mesh(new T.TorusGeometry(3.27,.13,7,30),glowMat);cap.rotation.x=Math.PI*.5;cap.position.y=3.96;siren.add(cap);
+    const core=new T.Group();core.position.y=2.1;siren.add(core);
+    const hub=new T.Mesh(new T.CylinderGeometry(1.54,1.68,6.8,18),new T.MeshStandardMaterial({color:"#ba77d3",emissive:"#6f1c99",emissiveIntensity:.71,roughness:.32}));hub.position.y=3.65;core.add(hub);
+    const ribs=new T.InstancedMesh(PRIM.box,glowMat,10);
+    for(let j=0;j<10;j++){
+      const a=j*TAU/10;
+      dummy.position.set(1.65*Math.cos(a),3.7,1.65*Math.sin(a));
+      dummy.rotation.set(0,-a,0);dummy.scale.set(.15,5.6,.18);dummy.updateMatrix();ribs.setMatrixAt(j,dummy.matrix);
+    }
+    core.add(ribs);
+    animated.push({kind:"visualCore",obj:core,mat:glowMat});
+    for(const [x,z] of [[-43,-46],[41,-48],[-35,-48]]){
+      const offset=x>0?1:-1;
+      paint.add("box","#826555",[x,F+8.5,z],[2.1,17,2.1]);
+      for(let j=0;j<3;j++){
+        dark.add("box",soot,[x,F+3.1+j*5.2,z],[2.75,.39,2.75]);
+        glow.add("box",offset>0?"#ffc283":"#c071ed",[x,F+4.0+j*5.2,z+1.12],[1.68,.084,.144]);
+      }
+    }
+  }
   const lightsOn = lampK > 0;
   for (const d of map.decor) addDecor(d);
   function addDecor(d) {
@@ -636,7 +763,14 @@ export function buildScene(world, theme, o) {
       }
       case "ceiling": {
         if (d.panels) for (let x = -25; x <= 25; x += 10) for (let z = -15; z <= 15; z += 10) glow.add("box", "#fff3dd", [x, d.y - 0.02, z], [1.6, 0.03, 1.6]);
-        if (d.skylights) for (let z = d.z0 + 3; z < d.z1 - 2; z += 6) glow.add("box", theme.stars || theme.indoor ? "#2a3448" : "#cfe4ff", [(d.x0 + d.x1) / 2, d.y - 0.03, z], [(d.x1 - d.x0) * 0.7, 0.03, 1.4]);
+        if (d.skylights) for (let z = d.z0 + 3; z < d.z1 - 2; z += 6) {
+          const x = (d.x0 + d.x1) / 2, w = d.x1 - d.x0;
+          paint.add("box", "#b57332", [x, d.y - 0.20, z - 1.18], [w, 0.31, 0.24]);
+          paint.add("box", "#9d5629", [x, d.y - 0.20, z + 1.18], [w, 0.31, 0.24]);
+          dark.add("box", "#333741", [x, d.y - 0.18, z], [w * 0.72, 0.17, 1.52]);
+          glow.add("box", theme.stars || theme.indoor ? "#da8148" : "#ffda9d", [x, d.y - 0.29, z], [w * 0.65, 0.035, 1.29]);
+          for (let j = -3; j <= 3; j++) dark.add("box", "#353540", [x + j * w * 0.092, d.y - 0.32, z], [0.09, 0.035, 1.45]);
+        }
         if (map.id === "range") {
           for (let z = d.z0 + 2; z < d.z1 - 2; z += 6) {
             for (const x of [-4.5, 4.5]) {
@@ -730,6 +864,17 @@ export function buildScene(world, theme, o) {
       if (weather) weather.update(dt, t, camera);
       sky.position.copy(camera.position);
       for (const a of animated) {
+        if (a.kind === "visualGantry") {
+          const motion = !reducedMotion.matches;
+          a.obj.position.x=motion ? -5+Math.sin(t*.29)*7.4 : -5;
+          a.load.rotation.z=motion ? Math.cos(t*.29)*.11 : 0;
+        }
+        if (a.kind === "visualCore") {
+          const motion = !reducedMotion.matches;
+          if(motion)a.obj.rotation.y += dt*.24;
+          const pulse=motion ? .9+.12*Math.sin(t*1.57) : 1;
+          a.mat.color.setRGB(1.47*pulse,.12,2.22*pulse);
+        }
         if (a.kind === "water") {
           a.obj.userData.tex.offset.x = (t * 0.006) % 1;
           a.obj.userData.tex.offset.y = (t * 0.004) % 1;

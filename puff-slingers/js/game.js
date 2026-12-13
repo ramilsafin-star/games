@@ -786,6 +786,10 @@ function killBlock(b) {
   } else {
     FX.chips(x, y, m.chips, b.mat === 'stone' ? 14 : 11, 340);
   }
+  if (b.mat === 'wood') {
+    // Warm splinters supplement the underlying debris without adding physics bodies.
+    FX.chips(x, y, ['#ffe2a4', '#dc8c4e', '#8e4d32'], 5, 245);
+  }
   const dust = b.mat === 'ice' ? '#e8fbff' : b.mat === 'stone' ? '#c8c2ba' : b.mat === 'steel' ? '#5d6470' : '#d9c7a4';
   FX.smoke(x, y, dust, Math.round(clamp(size / 28, 3, 7)), 90, 0.75, clamp(size * 0.34, 20, 46));
   FX.flash(x, y, size * 0.9, b.mat === 'ice' ? '#d9fbff' : '#fff0c8', 0.1);
@@ -2047,8 +2051,8 @@ function drawSlingHero() {
   }
   const breath = Math.sin(time * 3) * 0.018;
   const blink = (time * 1000) % 2600 < 110;
-  drawHero(ctx, s.type, x, y, s.r, {
-    time, lookX: look.x, lookY: look.y, blink: blink && !pull, mood: 'angry', squish: s.squish + breath + tension * 0.07
+  drawHero(ctx, s.type, x, y, s.r * (1.13 + tension * 0.06), {
+    time, lookX: look.x, lookY: look.y, blink: blink && !pull, mood: 'angry', squish: s.squish + breath + tension * 0.16
   });
 }
 

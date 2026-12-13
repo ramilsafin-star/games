@@ -6,7 +6,8 @@ const C = new T.Color();
 const N = 16; // чисел на частицу: x y z vx vy vz age life size0 size1 gravity drag rx ry spin stretch
 
 export class Pool {
-  constructor(scene, max, geometry, material) {
+  constructor(scene, max, geometry, material, billboard = null) {
+    this.billboard = billboard;
     this.max = max;
     this.count = 0;
     this.thin = 1;
@@ -63,7 +64,7 @@ export class Pool {
       d[k + 13] += d[k + 14] * dt;
       const size = (d[k + 8] + (d[k + 9] - d[k + 8]) * t) * (1 - t * t * t);
       E.set(d[k + 14] ? d[k + 13] : 0, d[k + 12], d[k + 14] ? d[k + 13] * 0.7 : 0);
-      M.compose(P.set(d[k], d[k + 1], d[k + 2]), Q.setFromEuler(E), S.set(size, size, size * d[k + 15]));
+      M.compose(P.set(d[k], d[k + 1], d[k + 2]), this.billboard || Q.setFromEuler(E), S.set(size, size, size * d[k + 15]));
       mesh.setMatrixAt(i, M);
       i++;
     }
@@ -83,23 +84,23 @@ export class Streaks {
     this.count = count;
     this.items = [];
     this.material = new T.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false });
-    this.mesh = new T.InstancedMesh(new T.BoxGeometry(0.03, 0.03, 1), this.material, count);
+    this.mesh = new T.InstancedMesh(new T.BoxGeometry(0.022, 0.022, 1), this.material, count);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
     for (let i = 0; i < count; i++) this.items.push(this.fresh({}, true));
     camera.add(this.mesh);
   }
   fresh(it, anywhere) {
-    const a = Math.random() * Math.PI * 2, r = 2.2 + Math.random() * 4.2;
+    const a = (Math.random() - .5) * 1.8 + (Math.random() < .5 ? 0 : Math.PI), r = 2.7 + Math.random() * 4.8;
     it.x = Math.cos(a) * r * 1.5;
     it.y = Math.sin(a) * r;
     it.z = anywhere ? -4 - Math.random() * 44 : -48;
-    it.len = 2 + Math.random() * 5;
+    it.len = 3 + Math.random() * 6;
     return it;
   }
   // power 0..1 — насколько видны, speed — скорость машины
   update(dt, power, speed) {
-    this.material.opacity += (power * 0.4 - this.material.opacity) * Math.min(1, dt * 6);
+    this.material.opacity += (power * 0.32 - this.material.opacity) * Math.min(1, dt * 6);
     this.mesh.visible = this.material.opacity > 0.01;
     if (!this.mesh.visible) return;
     this.items.forEach((it, i) => {

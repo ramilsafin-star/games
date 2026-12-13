@@ -325,4 +325,4 @@ const Music = {
   },
 };
 
-
+export { Sound, Music };

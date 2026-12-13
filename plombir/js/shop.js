@@ -1,6 +1,6 @@
-import { flavors } from "./models.js?v=9a8ed783";
-import { Park } from "./park.js?v=9a8ed783";
-import { icon, speaker, picto, tune } from "./icons.js?v=9a8ed783";
+import { flavors } from "./models.js?v=stitched-van-1";
+import { Park } from "./park.js?v=stitched-van-1";
+import { icon, speaker, picto, tune } from "./icons.js?v=9a8ed783-syrup";
 
 const el = (id) => document.getElementById(id);
 // Порядок гостей совпадает с pals в models.js. voice — файл в voices/ со словами из thanks.
@@ -14,7 +14,7 @@ const scene = el("park"),
     { name: "Панда Бусинка", emoji: "🐼", voice: "panda", thanks: "Какое красивое мороженое!" },
   ];
 const toppings = [
-  { id: "syrup", name: "Сироп", with: "с сиропом", tile: "#ffdde4", rim: "#cb91a0" },
+  { id: "syrup", name: "Сироп", with: "с сиропом", tile: "#f6e1d3", rim: "#bd9884" },
   { id: "stars", name: "Посыпка", with: "с посыпкой", tile: "#fff0b8", rim: "#d3ad63" },
   { id: "wafer", name: "Трубочка", with: "с трубочкой", tile: "#ffeac9", rim: "#d8a268", unlock: 8 },
   { id: "cherry", name: "Вишенка", with: "с вишенкой", tile: "#eddff7", rim: "#b199be" },

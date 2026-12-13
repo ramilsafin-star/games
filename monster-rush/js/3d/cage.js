@@ -1,11 +1,10 @@
 // Клетки с супероружием, числа прочности, столбы бонусной зоны, сундук и подбираемые предметы.
 import * as T from '../../vendor/three/three.module.min.js?v=77cf01fd';
-import { Kit, group, part, toyMaterial, metalMaterial, glowMaterial, canvasTexture, flat, place, hdr } from './kit.js?v=77cf01fd';
+import { Kit, group, part, toyMaterial, glowMaterial, canvasTexture, flat, place, hdr } from './kit.js?v=77cf01fd';
 import { makeGun } from './guns.js?v=77cf01fd';
 import { WEAPONS, BONUS_ROWS } from '../game.js?v=77cf01fd';
 
 const toy = toyMaterial({ roughness: 0.5 });
-const metal = metalMaterial();
 const glow = glowMaterial();
 
 const FONT = '900 150px "Arial Black", "Helvetica Neue", Arial, sans-serif';
@@ -150,35 +149,38 @@ function cageGeometry() {
   const frame = new Kit();
   const r = CAGE_R;
   // Основание с полосами опасности
-  frame.box(0x3a3550, 0, 0.1, 0, r * 2 + 0.34, 0.2, r * 2 + 0.34);
+  frame.box(0xdf5b17, 0, 0.115, 0, r * 2 + 0.34, 0.22, r * 2 + 0.34, 0, 0, 0, 0.065);
   for (let i = 0; i < 8; i++) {
     const t = (i + 0.5) / 8;
     const x = -r - 0.17 + t * (r * 2 + 0.34);
     for (const s of [-1, 1]) {
-      frame.box(i % 2 ? 0xffc531 : 0x1d1a2c, x, 0.1, s * (r + 0.17), (r * 2 + 0.34) / 8, 0.15, 0.022, 0, 0, 0, 0.004);
-      frame.box(i % 2 ? 0xffc531 : 0x1d1a2c, s * (r + 0.17), 0.1, x, 0.022, 0.15, (r * 2 + 0.34) / 8, 0, 0, 0, 0.004);
+      frame.box(i % 2 ? 0xffa743 : 0xe15d21, x, 0.1, s * (r + 0.17), (r * 2 + 0.34) / 8, 0.15, 0.022, 0, 0, 0, 0.004);
+      frame.box(i % 2 ? 0xffa743 : 0xe15d21, s * (r + 0.17), 0.1, x, 0.022, 0.15, (r * 2 + 0.34) / 8, 0, 0, 0, 0.004);
     }
   }
   // Стойки и нижняя рама
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      frame.box(0xffb21f, sx * r, CAGE_H / 2, sz * r, 0.24, CAGE_H, 0.24, 0, 0, 0, 0.05);
-      frame.box(0xc97a12, sx * r, 0.33, sz * r, 0.28, 0.16, 0.28, 0, 0, 0, 0.03);
-      frame.box(0xc97a12, sx * r, CAGE_H - 0.3, sz * r, 0.28, 0.14, 0.28, 0, 0, 0, 0.03);
+      frame.box(0xff851a, sx * r, CAGE_H / 2, sz * r, 0.24, CAGE_H, 0.24, 0, 0, 0, 0.05);
+      frame.box(0xf6a849, sx * r, 0.33, sz * r, 0.28, 0.16, 0.28, 0, 0, 0, 0.03);
+      frame.box(0xf6a849, sx * r, CAGE_H - 0.3, sz * r, 0.28, 0.14, 0.28, 0, 0, 0, 0.03);
+      frame.box(0xffbd61, sx * r, CAGE_H - 0.12, sz * r, 0.34, 0.24, 0.34, 0, 0, 0, 0.043);
+      frame.box(0xffd180, sx * r, CAGE_H / 2 + 0.02, sz * (r + 0.116), 0.085, 1.7, 0.023, 0, 0, 0, 0.006);
+      frame.ball(0x9d361a, sx * r, 0.32, sz * (r + 0.14), 0.065, 0.068, 0.026);
     }
   }
   for (const s of [-1, 1]) {
-    frame.box(0xd9921a, 0, 0.27, s * r, r * 2, 0.14, 0.16, 0, 0, 0, 0.03);
-    frame.box(0xd9921a, s * r, 0.27, 0, 0.16, 0.14, r * 2, 0, 0, 0, 0.03);
+    frame.box(0xf89425, 0, 0.27, s * r, r * 2, 0.14, 0.16, 0, 0, 0, 0.03);
+    frame.box(0xf89425, s * r, 0.27, 0, 0.16, 0.14, r * 2, 0, 0, 0, 0.03);
   }
   const roof = new Kit();
   for (const s of [-1, 1]) {
-    roof.box(0xffb21f, 0, 0.0, s * r, r * 2 + 0.24, 0.2, 0.22, 0, 0, 0, 0.04);
-    roof.box(0xffb21f, s * r, 0.0, 0, 0.22, 0.2, r * 2 + 0.24, 0, 0, 0, 0.04);
+    roof.box(0xff9827, 0, 0.0, s * r, r * 2 + 0.24, 0.2, 0.22, 0, 0, 0, 0.04);
+    roof.box(0xff9827, s * r, 0.0, 0, 0.22, 0.2, r * 2 + 0.24, 0, 0, 0, 0.04);
   }
-  roof.box(0x6b7388, 0, 0.1, 0, r * 2 - 0.12, 0.05, r * 2 - 0.12, 0, 0, 0, 0.012);
+  roof.box(0xb94f23, 0, 0.1, 0, r * 2 - 0.12, 0.05, r * 2 - 0.12, 0, 0, 0, 0.012);
   roof.cyl(0xffc531, 0, 0.17, 0, 0.32, 0.38, 0.1, 0, 0, 0, 16);
-  const bar = new Kit().cyl(0xc5ccdb, 0, 0, 0, 0.052, 0.052, CAGE_H - 0.42, 0, 0, 0, 8).build();
+  const bar = new Kit().box(0xec801e, 0, 0, 0, 0.105, CAGE_H - 0.42, 0.105, 0, 0, 0, 0.024).build();
   // Навесной замок на передней стороне
   const lock = new Kit();
   lock.torus(0xb9c2d6, 0, 0.17, 0, 0.11, 0.03, 0, 0, 0, Math.PI, 14);
@@ -191,6 +193,35 @@ function cageGeometry() {
   return cageGeo;
 }
 
+
+let capsuleFrames;
+function makePowerCell() {
+  if (!capsuleFrames) {
+    const alloy = new Kit(), charged = new Kit();
+    const bolt = new T.Shape();
+    [[0.10, 0.48], [-0.29, -0.02], [-0.04, -0.03], [-0.16, -0.48], [0.26, 0.10], [0.03, 0.095]].forEach(([x, y], i) => i ? bolt.lineTo(x, y) : bolt.moveTo(x, y));
+    alloy.cyl(0x264078, 0, 0, 0, 0.28, 0.28, 0.88, 0, 0, 0, 18);
+    charged.cyl(0x0cc9e9, 0, 0, 0, 0.288, 0.288, 0.71, 0, 0, 0, 18);
+    for (const [y, color] of [[-0.44, 0x1e284d], [0.44, 0x1e284d], [-0.36, 0xffbb39], [0.36, 0xffbb39]]) {
+      alloy.cyl(color, 0, y, 0, 0.33, 0.33, 0.095, 0, 0, 0, 18);
+    }
+    alloy.cyl(0x384971, 0, 0.512, 0, 0.20, 0.25, 0.065, 0, 0, 0, 16);
+    alloy.cyl(0x46c9ff, 0, 0.55, 0, 0.12, 0.15, 0.035, 0, 0, 0, 16);
+    // По символу читается назначение даже в движении; тот же знак есть у кнопки суперудара.
+    const mark = new T.ShapeGeometry(bolt).scale(0.82, 0.67, 1).translate(0, 0, 0.29);
+    // Плотный фон за знаком повторяет форму капсулы и сохраняет силуэт эмблемы на светлом эффекте.
+    alloy.box(0x12375a, 0, 0, 0.274, 0.43, 0.64, 0.032, 0, 0, 0, 0.016);
+    alloy.box(0x12375a, 0, 0, -0.274, 0.43, 0.64, 0.032, 0, 0, 0, 0.016);
+    charged.add(mark.clone().translate(0, 0, 0.007), 0xffde48, 1.4);
+    charged.add(mark.clone().translate(0, 0, 0.007).rotateY(Math.PI), 0xffde48, 1.4);
+    capsuleFrames = [alloy.build(), charged.build()];
+  }
+  const cell = new T.Group();
+  part(cell, capsuleFrames[0], toy, 0, 0, 0, false);
+  cell.add(new T.Mesh(capsuleFrames[1], glow));
+  return cell;
+}
+
 export class CageView {
   constructor(weapon) {
     const g = cageGeometry();
@@ -201,7 +232,7 @@ export class CageView {
     this.lock = part(this.root, g.lock, toy, 0, 1.22, CAGE_R + 0.09);
 
     // Прутья: каждый можно выбить отдельно
-    this.bars = new T.InstancedMesh(g.bar, metal, 16);
+    this.bars = new T.InstancedMesh(g.bar, toy, 16);
     this.bars.castShadow = true;
     this.barAt = [];
     const r = CAGE_R;
@@ -218,9 +249,13 @@ export class CageView {
     gun.root.scale.setScalar(1.42);
     this.holder.add(gun.root);
     this.gun = gun;
+    this.cell = makePowerCell();
+    this.cell.scale.setScalar(1.43);
+    this.cell.rotation.z = -0.27;
+    this.holder.add(this.cell);
 
     const color = WEAPONS[weapon].color;
-    this.inner = beamMesh(0.78, CAGE_H - 0.3, color, 0.55);
+    this.inner = beamMesh(0.78, CAGE_H - 0.3, 0xffba39, 0.44);
     this.inner.position.y = 0.16;
     this.root.add(this.inner);
     this.floor = new T.Mesh(new T.CircleGeometry(0.86, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: hdr(color, 0.72) }));
@@ -257,6 +292,8 @@ export class CageView {
     this.lock.visible = true;
     this.lock.rotation.set(0, 0, 0);
     this.lost = 0;
+    this.cell.visible = true;
+    this.gun.root.visible = false;
     this.pulse = 0;
     this.shake = 0;
     this.landed = false;
@@ -293,6 +330,8 @@ export class CageView {
       this.roof.rotation.x = -0.07;
       this.roof.position.y = CAGE_H - 0.05;
       this.lock.visible = false;
+      this.cell.visible = false;
+      this.gun.root.visible = true;
     } else {
       this.lock.rotation.z = 0.45;
     }
@@ -300,8 +339,8 @@ export class CageView {
   }
 
   update(dt, item, time, camera) {
-    this.holder.rotation.y = time * 1.5;
-    this.holder.position.y = 1.25 + Math.sin(time * 2.4) * 0.07;
+    this.holder.rotation.y = this.cell.visible ? 0.25 + Math.sin(time * 1.6) * 0.6 : time * 1.75;
+    this.holder.position.y = 1.27 + Math.sin(time * 2.4) * 0.10;
     if (this.gun.spin) this.gun.spin.rotation.z = time * 6;
     const panel = panelTexture(this.weapon, item.duration > 1);
     if (this.panel.material.map !== panel) this.panel.material.map = panel;
@@ -490,8 +529,11 @@ export class PickupView {
       gun.root.scale.setScalar(1.3);
       this.spin.add(gun.root);
       this.gun = gun;
-      this.beam = beamMesh(0.8, 6.5, color, 0.8);
+      this.beam = beamMesh(0.70, 5.2, 0x50e9ff, 0.55);
       this.root.add(this.beam);
+      this.collector = new T.Mesh(groundRing, new T.MeshBasicMaterial({ color: 0x7affff, transparent: true, opacity: 0.82, depthWrite: false, side: T.DoubleSide }));
+      this.collector.position.y = 0.075;
+      this.root.add(this.collector);
     } else {
       const m = new T.Mesh(pickGeometry(type), toy);
       m.castShadow = true;
@@ -514,6 +556,10 @@ export class PickupView {
     if (this.gun?.spin) this.gun.spin.rotation.z = time * 6;
     const s = 1 + Math.sin(time * 5 + item.id) * 0.1;
     this.ring.scale.set(s * (this.type === 'weapon' ? 1.2 : 0.8), 1, s * (this.type === 'weapon' ? 1.2 : 0.8));
+    if (this.collector) {
+      const p = 0.67 + 0.12 * Math.sin(time * 5 + item.id);
+      this.collector.scale.set(p, 1, p);
+    }
   }
 }
 

@@ -105,3 +105,20 @@ body {
     animation: none !important;
   }
 }
+
+/* The floating controls stay readable over both the storm and the sunlit valley. */
+.home-slot a,
+.round,
+.pill {
+  background: linear-gradient(150deg, #fff, #edf5ff 75%);
+  border: 1px solid #fff9;
+  box-shadow: 0 3px 0 #27306145, 0 6px 16px #28346529;
+}
+.home-slot a:focus-visible,
+.round:focus-visible {
+  outline: 3px solid #713dae;
+  outline-offset: 3px;
+}
+#hand {
+  font-size: clamp(42px, 8vmin, 64px);
+}

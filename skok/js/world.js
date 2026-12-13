@@ -1,6 +1,6 @@
 // 3D «Заводного Скока»: верстак мастерской игрушек, стена с инструментами и полками,
 // гайки, винтики, кнопки, кубики-платформы, золотые шестерёнки, флажки на карандашах,
-// коробка с деталями на финише и заводной зайчик Скок на пружинке.
+// коробка с деталями и шарнирный заводной кролик.
 // Логика (jump.js) живёт в плоскости: x — вдоль верстака, y — вверх; в 3D это (x, y, 0).
 import * as T from "../vendor/three/three.module.min.js?v=97fb4cb8";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=97fb4cb8";
@@ -11,6 +11,8 @@ import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=97fb4
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=97fb4cb8";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=97fb4cb8";
 import { HERO } from "./jump.js?v=97fb4cb8";
+import { makeRabbit, poseRabbit } from "./rabbit.js?v=workshop261211b";
+import { buildWorkshop } from "./workshop.js?v=workshop262209a";
 
 const pie = Math.PI;
 const clamp = T.MathUtils.clamp;
@@ -20,10 +22,10 @@ const metal = (color, extra = {}) => new T.MeshStandardMaterial({ color, metalne
 
 // Темы трасс: стена, дерево верстака, свет
 export const THEMES = {
-  bench: { wall: "#9fe6cc", dots: "#6fcfae", wood: ["#e8a868", "#d18e4e", "#b8763f"], light: 0xfff0d8, hemi: [0xffffff, 0xc89870, 0.75], sun: 1.7, fog: "#dff7ef", bulbs: false },
-  blocks: { wall: "#ffc2d4", dots: "#ff9fbb", wood: ["#eab47c", "#d8995e", "#c08048"], light: 0xfff0e6, hemi: [0xffffff, 0xd8a080, 0.75], sun: 1.7, fog: "#ffeaf0", bulbs: false },
-  sewing: { wall: "#cdbfff", dots: "#ad9bff", wood: ["#e6b08a", "#d0966e", "#b87e58"], light: 0xfff0f4, hemi: [0xffffff, 0xc0a0b8, 0.75], sun: 1.7, fog: "#eee8ff", bulbs: true },
-  workshop: { wall: "#33417e", dots: "#28356c", wood: ["#e0aa6a", "#c88e52", "#b07a44"], light: 0xffd9a0, hemi: [0xb8c8ff, 0x6a5040, 0.6], sun: 2.0, fog: "#28356c", bulbs: true, night: true },
+  bench: { wall: "#385f7c", dots: "#253e4f", wood: ["#e6a862", "#d18b4c", "#ad612f"], light: 0xffe6be, hemi: [0xd6e7ff, 0x9e7052, 0.91], sun: 2.34, fog: "#405b70", bulbs: false },
+  blocks: { wall: "#605c84", dots: "#443c58", wood: ["#eab276", "#d2945d", "#a16740"], light: 0xffdfc4, hemi: [0xe8e5ff, 0xa57960, 0.83], sun: 2.35, fog: "#53435f", bulbs: false },
+  sewing: { wall: "#656087", dots: "#474561", wood: ["#e0ad80", "#c48d66", "#955d43"], light: 0xffe2d5, hemi: [0xe8dcff, 0x986877, 0.84], sun: 2.32, fog: "#4b4666", bulbs: true },
+  workshop: { wall: "#283858", dots: "#26243f", wood: ["#bd8b5a", "#a87143", "#784c32"], light: 0xffcc89, hemi: [0xc1dbff, 0x895241, 0.75], sun: 2.17, fog: "#272d48", bulbs: true, night: true },
 };
 
 function canvasTexture(w, h, draw) {
@@ -50,13 +52,9 @@ const glowSprite = (color, size, opacity = 0.9) => {
   return s;
 };
 function rng(seed) {
-  let a = seed >>> 0;
   return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    seed = (Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed / 4294967296;
   };
 }
 
@@ -79,168 +77,41 @@ function gearShape(r, teeth, depth = 0.07, hole = 0.3) {
   return g;
 }
 const GEAR_GEO = gearShape(0.3, 10);
-const GEAR_MAT = new T.MeshStandardMaterial({ color: "#ffc533", metalness: 0.9, roughness: 0.22, emissive: "#ff9a1f", emissiveIntensity: 0.35 });
-
-// ---------- Пружинка ----------
-class Helix extends T.Curve {
-  constructor(r, turns, h) {
-    super();
-    Object.assign(this, { r, turns, h });
-  }
-  getPoint(t, target = new T.Vector3()) {
-    const a = t * this.turns * pie * 2;
-    return target.set(Math.cos(a) * this.r, t * this.h, Math.sin(a) * this.r);
-  }
-}
-
-// ---------- Заводной зайчик Скок ----------
-// Лицо модели смотрит в +z, спина (ключик, хвостик) — в −z. Группа turn поворачивает его вперёд по ходу,
-// чуть-чуть к зрителю, чтобы мордочку было видно.
-function bunny() {
-  const g = new T.Group();
-  const turn = new T.Group();
-  turn.rotation.y = 0.98;
-  g.add(turn);
-  const cream = matte("#fff6ea", { roughness: 0.55 }),
-    pink = matte("#ffa6c0", { roughness: 0.6 }),
-    tin = glossy("#3fb4ff"),
-    red = glossy("#ff4f6d");
-  // Ножка-подставка и пружинка
-  const foot = new T.Mesh(new T.CylinderGeometry(0.25, 0.27, 0.07, 26), red);
-  foot.position.y = 0.035;
-  turn.add(foot);
-  const spring = new T.Mesh(new T.TubeGeometry(new Helix(0.15, 4.5, 0.22), 140, 0.022, 6), metal("#dfe6ef", { roughness: 0.2 }));
-  spring.position.y = 0.065;
-  turn.add(spring);
-  const body = new T.Group();
-  turn.add(body);
-  // Туловище — жестяной комбинезон в горошек
-  const dots = canvasTexture(128, 64, (x, w, h) => {
-    x.fillStyle = "#3fb4ff";
-    x.fillRect(0, 0, w, h);
-    x.fillStyle = "#ffffff";
-    for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) {
-      x.beginPath();
-      x.arc((i + (j % 2) * 0.5) * 15, j * 18 + 6, 3.4, 0, pie * 2);
-      x.fill();
-    }
-  });
-  const torso = new T.Mesh(new T.SphereGeometry(0.24, 26, 18), new T.MeshPhysicalMaterial({ map: dots, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 }));
-  torso.scale.set(1, 1.08, 0.95);
-  torso.position.y = 0.24;
-  body.add(torso);
-  const belly = new T.Mesh(new T.SphereGeometry(0.15, 18, 12), cream);
-  belly.scale.set(1, 1.1, 0.5);
-  belly.position.set(0, 0.24, 0.17);
-  body.add(belly);
-  const bow = new T.Group();
-  for (const s of [-1, 1]) {
-    const w = new T.Mesh(new T.ConeGeometry(0.06, 0.11, 10), red);
-    w.rotation.z = (s * pie) / 2;
-    w.position.x = s * 0.05;
-    bow.add(w);
-  }
-  bow.add(new T.Mesh(new T.SphereGeometry(0.03, 10, 8), red));
-  bow.position.set(0, 0.45, 0.17);
-  body.add(bow);
-  // Голова
-  const head = new T.Group();
-  head.position.y = 0.6;
-  body.add(head);
-  const skull = new T.Mesh(new T.SphereGeometry(0.21, 24, 18), cream);
-  skull.scale.set(1.05, 0.95, 1);
-  head.add(skull);
-  const muzzle = new T.Mesh(new T.SphereGeometry(0.1, 16, 12), matte("#ffffff", { roughness: 0.5 }));
-  muzzle.scale.set(1.2, 0.8, 0.8);
-  muzzle.position.set(0, -0.06, 0.16);
-  head.add(muzzle);
-  const nose = new T.Mesh(new T.SphereGeometry(0.035, 12, 8), glossy("#ff6f9f"));
-  nose.scale.set(1.3, 0.9, 1);
-  nose.position.set(0, -0.02, 0.24);
-  head.add(nose);
-  for (const s of [-1, 1]) {
-    const white = new T.Mesh(new T.SphereGeometry(0.058, 14, 10), matte("#ffffff", { roughness: 0.3 }));
-    white.position.set(s * 0.085, 0.05, 0.165);
-    head.add(white);
-    const eye = new T.Mesh(new T.SphereGeometry(0.042, 12, 8), glossy("#20162a", { roughness: 0.1 }));
-    eye.position.set(s * 0.085, 0.045, 0.2);
-    head.add(eye);
-    (head.userData.eyes ||= []).push(white, eye);
-    const shine = new T.Mesh(new T.SphereGeometry(0.013, 8, 6), new T.MeshBasicMaterial({ color: "#ffffff" }));
-    shine.position.set(s * 0.085 + 0.013, 0.065, 0.238);
-    head.add(shine);
-    head.userData.eyes.push(shine);
-    const cheek = new T.Mesh(new T.SphereGeometry(0.04, 10, 8), pink);
-    cheek.scale.set(1, 0.6, 0.4);
-    cheek.position.set(s * 0.14, -0.04, 0.15);
-    head.add(cheek);
-  }
-  const tooth = new T.Mesh(new RoundedBoxGeometry(0.05, 0.045, 0.02, 2, 0.008), matte("#ffffff"));
-  tooth.position.set(0, -0.11, 0.2);
-  head.add(tooth);
-  // Уши
-  const ears = [];
-  for (const s of [-1, 1]) {
-    const ear = new T.Group();
-    ear.position.set(s * 0.09, 0.15, -0.02);
-    ear.rotation.z = -s * 0.18;
-    const outer = new T.Mesh(new T.CapsuleGeometry(0.055, 0.26, 6, 12), cream);
-    outer.position.y = 0.17;
-    outer.scale.z = 0.6;
-    ear.add(outer);
-    const inner = new T.Mesh(new T.CapsuleGeometry(0.03, 0.2, 4, 10), pink);
-    inner.position.set(0, 0.17, 0.025);
-    inner.scale.z = 0.4;
-    ear.add(inner);
-    head.add(ear);
-    ears.push(ear);
-  }
-  // Лапки
-  for (const s of [-1, 1]) {
-    const arm = new T.Mesh(new T.CapsuleGeometry(0.045, 0.12, 4, 8), cream);
-    arm.position.set(s * 0.23, 0.3, 0.05);
-    arm.rotation.z = s * 0.6;
-    body.add(arm);
-  }
-  // Хвостик и заводной ключик на спине
-  const tail = new T.Mesh(new T.SphereGeometry(0.075, 12, 10), matte("#ffffff", { roughness: 0.9 }));
-  tail.position.set(0, 0.12, -0.22);
-  body.add(tail);
-  const key = new T.Group();
-  key.position.set(0, 0.3, -0.24);
-  const gold = metal("#ffc533", { roughness: 0.25, emissive: "#ff9a1f", emissiveIntensity: 0.15 });
-  const shaft = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 0.14, 10), gold);
-  shaft.rotation.x = pie / 2;
-  shaft.position.z = -0.05;
-  key.add(shaft);
-  for (const s of [-1, 1]) {
-    const loop = new T.Mesh(new T.TorusGeometry(0.065, 0.022, 8, 18), gold);
-    loop.position.set(s * 0.075, 0, -0.13);
-    key.add(loop);
-  }
-  body.add(key);
-  g.traverse((o) => o.isMesh && (o.castShadow = true));
-  turn.scale.setScalar(1.15);
-  return { group: g, turn, spring, body, head, ears, key, sv: 1, svv: 0, hop: 0 };
-}
+const GEAR_MAT = new T.MeshStandardMaterial({ color: "#e5aa28", metalness: 0.78, roughness: 0.23, emissive: "#ff9a1f", emissiveIntensity: 0.17 });
+const GEAR_TRIM = new T.TorusGeometry(0.13, 0.016, 7, 23);
+const GEAR_RIVET = new T.SphereGeometry(1,9,7);
+const GEAR_EDGE = metal("#f2c168",{roughness:.37,emissive:"#b67037",emissiveIntensity:.23});
+const GEAR_KEEP = new Set([GEAR_GEO,GEAR_TRIM,GEAR_RIVET]);
 
 // ---------- Препятствия ----------
-const STEEL = metal("#a3afc2", { roughness: 0.26 });
-const STEEL_DARK = metal("#5c6678", { roughness: 0.4 });
+const STEEL = metal("#c2c9cc", { roughness: 0.32 });
+function machinedThread(radius,base,pitch,turns,wire) {
+  const count=Math.ceil(turns*15), points=[];
+  for(let i=0;i<=count;i++){
+    const u=i/count,a=u*turns*2*pie;
+    points.push(new T.Vector3(radius*Math.cos(a),base+u*pitch*turns,radius*Math.sin(a)));
+  }
+  const geo=new T.TubeGeometry(new T.CatmullRomCurve3(points),count,wire,6,false);
+  geo.name="continuous-machined-thread";
+  return new T.Mesh(geo,STEEL);
+}
+
 function nutMesh() {
-  const g = new T.Group();
-  const nut = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 0.66, 6), STEEL);
-  nut.rotation.y = pie / 6;
-  nut.position.y = 0.33;
+  const shape = new T.Shape();
+  for (let k=0;k<6;k++) {
+    const a= k * pie / 3, x= Math.cos(a) * 0.473, z= Math.sin(a) * 0.473;
+    if(k) shape.lineTo(x,z); else shape.moveTo(x,z);
+  }
+  shape.closePath();
+  const hole = new T.Path();
+  hole.absarc(0,0,0.231,0,pie*2,true);
+  shape.holes.push(hole);
+  const geo=new T.ExtrudeGeometry(shape, {depth:0.596,bevelEnabled:true,bevelSize:0.028,bevelThickness:0.032,bevelSegments:2,curveSegments:12});
+  geo.rotateX(-pie/2);
+  const g = new T.Group(), nut = new T.Mesh(geo, STEEL);
+  nut.position.y = 0.032;
   g.add(nut);
-  // Резьбовое отверстие сверху и фаска
-  const hole = new T.Mesh(new T.CylinderGeometry(0.21, 0.21, 0.665, 22), STEEL_DARK);
-  hole.position.y = 0.33;
-  g.add(hole);
-  const ring = new T.Mesh(new T.TorusGeometry(0.21, 0.025, 6, 22), STEEL);
-  ring.rotation.x = pie / 2;
-  ring.position.y = 0.665;
-  g.add(ring);
+  g.add(machinedThread(.222,.189,.083,4.35,.012));
   return g;
 }
 function boltMesh() {
@@ -252,12 +123,7 @@ function boltMesh() {
   const shaft = new T.Mesh(new T.CylinderGeometry(0.115, 0.115, 0.72, 16), STEEL);
   shaft.position.y = 0.2 + 0.36;
   g.add(shaft);
-  for (let k = 0; k < 7; k++) {
-    const t = new T.Mesh(new T.TorusGeometry(0.118, 0.022, 6, 16), STEEL);
-    t.rotation.x = pie / 2 + 0.12;
-    t.position.y = 0.3 + k * 0.095;
-    g.add(t);
-  }
+  g.add(machinedThread(.113,.265,.094,6.64,.022));
   const tip = new T.Mesh(new T.ConeGeometry(0.115, 0.13, 16), STEEL);
   tip.position.y = 0.92 + 0.065;
   g.add(tip);
@@ -314,14 +180,15 @@ export class World {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+    const touch = matchMedia("(pointer: coarse)").matches;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.3 : 1.6));
     this.renderer.toneMapping = T.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = T.PCFShadowMap;
     this.scene = new T.Scene();
     const pmrem = new T.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.35;
+    this.scene.environmentIntensity = 0.48;
     pmrem.dispose();
     this.scene.fog = new T.Fog(0xdff7ef, 30, 70);
     this.camera = new T.PerspectiveCamera(42, 1, 0.1, 200);
@@ -329,9 +196,14 @@ export class World {
     this.scene.add(this.hemi);
     this.sun = new T.DirectionalLight(0xfff2dc, 2.3);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.mapSize.set(touch ? 1024 : 1536, touch ? 1024 : 1536);
     Object.assign(this.sun.shadow.camera, { left: -14, right: 14, top: 8, bottom: -8, near: 1, far: 50 });
-    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.bias = -0.00035;
+    this.sun.shadow.normalBias = 0.021;
+    this.sun.shadow.radius = 2.5;
+    this.fill = new T.DirectionalLight(0x9ad8ff, 0.92);
+    this.fill.position.set(6,5,-4);
+    this.scene.add(this.fill);
     this.scene.add(this.sun, this.sun.target);
     this.time = 0;
     this.tweens = [];
@@ -339,17 +211,28 @@ export class World {
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // Светится только то, что ярче белого: гирлянды, искры, звёздочки (пастельная стена не «плывёт»)
-    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.5, 0.4, 1.0);
+    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.30, 0.46, 1.12);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    polish(this.composer);
-    this.glow = { on: true, slow: 0, seen: 0 };
+    polish(this.composer, {vibrance:0.24, contrast:0.16, vignette:0.17, sharpen:0.18});
+    this.glow = { on: !touch, slow: 0, seen: 0 };
     this.trackGroup = new T.Group();
     this.scene.add(this.trackGroup);
     this.makeParticles();
+    this.launchRing = new T.Mesh(new T.RingGeometry(0.78, 0.93, 30),
+      new T.MeshBasicMaterial({ color: "#ffe4a4", transparent: true, depthWrite: false,
+        side: T.DoubleSide }));
+    this.launchRing.rotation.x = -pie / 2;
+    this.launchRing.visible = false;
+    this.launchAt = -9;
+    this.scene.add(this.launchRing);
     // Зайчик живёт вне трассы — между трассами не пересоздаётся
-    this.hero = bunny();
-    this.scene.add(this.hero.group);
+    this.hero = makeRabbit();
+    this.heroShade = new T.Mesh(new T.PlaneGeometry(1.95,1.22), new T.MeshBasicMaterial({
+      color:"#422516",map:glowTex,transparent:true,opacity:.40,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,
+    }));
+    this.heroShade.rotation.x=-pie/2;
+    this.scene.add(this.heroShade,this.hero.group);
     this.stars = new T.Group();
     const starGeo = (() => {
       const s = new T.Shape();
@@ -363,7 +246,7 @@ export class World {
     for (let k = 0; k < 3; k++) this.stars.add(new T.Mesh(starGeo, new T.MeshBasicMaterial({ color: new T.Color(2, 1.7, 0.4), toneMapped: false })));
     this.stars.visible = false;
     this.scene.add(this.stars);
-    this.cam = { off: new T.Vector3(3, 4, 14), look: new T.Vector3(4.5, 1.2, 0), y: 0 };
+    this.cam = { air: 0, off: new T.Vector3(3, 4, 14), look: new T.Vector3(4.5, 1.2, 0), y: 0 };
     this.resize = () => {
       const w = canvas.clientWidth,
         h = canvas.clientHeight;
@@ -394,8 +277,8 @@ export class World {
       a = cam.aspect;
     // Узкий экран: камера поворачивается вдоль верстака (вид три четверти) и смотрит шире
     const wide = clamp((a - 0.5) / 1.0, 0, 1);
-    const yaw = T.MathUtils.lerp(1.0, 0.2, wide),
-      pitch = T.MathUtils.lerp(0.42, 0.3, wide);
+    const yaw = T.MathUtils.lerp(0.98, 0.1, wide),
+      pitch = T.MathUtils.lerp(0.33, 0.19, wide);
     cam.fov = T.MathUtils.lerp(56, 42, wide);
     cam.updateProjectionMatrix();
     const dir = new T.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -436,7 +319,7 @@ export class World {
     this.cam.look.set(best.lx, ly, 0);
     this.cam.yaw = yaw;
     // Мордочка и шестерёнки — к зрителю: при виде сзади-сбоку зайчик чуть поворачивается к камере
-    this.hero.turn.rotation.y = 0.98 - (yaw - 0.2) * 0.55;
+    this.hero.turn.rotation.y = -0.34 - (yaw - 0.1) * 0.69;
     for (const g of this.gears || []) g.g.rotation.y = -yaw * 0.85;
     this.cam.off.copy(dir).multiplyScalar(-dist);
     this.cam.dist = dist;
@@ -457,19 +340,20 @@ export class World {
   // ---------- Трасса ----------
   setTrack(def, P) {
     const G = this.trackGroup;
+    const oldGeometry = new Set();
     G.traverse((o) => {
-      if (o.geometry && o.geometry !== GEAR_GEO) o.geometry.dispose();
+      if (o.geometry && !GEAR_KEEP.has(o.geometry)) oldGeometry.add(o.geometry);
     });
+    for(const g of oldGeometry) g.dispose();
     G.clear();
-    this.toys = [];
+    this.workshop?.dispose();
+    this.launchAt = -9;
     this.def = def;
     this.P = P;
     const th = THEMES[def.theme] || THEMES.bench;
     this.theme = th;
-    const R = rng(def.end * 7 + def.things.length);
     const x0 = def.start - 16,
-      x1 = def.end + 18,
-      L = x1 - x0;
+      x1 = def.end + 18;
     this.scene.background = new T.Color(th.fog);
     this.scene.fog.color.set(th.fog);
     this.hemi.color.set(th.hemi[0]);
@@ -477,74 +361,8 @@ export class World {
     this.hemi.intensity = th.hemi[2];
     this.sun.color.set(th.light);
     this.sun.intensity = th.sun;
-    // Верстак: доски вдоль, тёплое дерево с прожилками
-    const wood = canvasTexture(1024, 256, (x, w, h) => {
-      const rows = 5;
-      for (let r = 0; r < rows; r++) {
-        x.fillStyle = th.wood[r % 2];
-        x.fillRect(0, (r * h) / rows, w, h / rows);
-        x.strokeStyle = "rgba(120,70,30,0.18)";
-        x.lineWidth = 2;
-        for (let k = 0; k < 7; k++) {
-          x.beginPath();
-          const y = (r * h) / rows + 6 + k * 7 + Math.sin(k + r) * 2;
-          x.moveTo(0, y);
-          for (let px = 0; px <= w; px += 32) x.lineTo(px, y + Math.sin(px / 90 + k * 1.7 + r) * 3);
-          x.stroke();
-        }
-        x.fillStyle = "rgba(90,50,20,0.35)";
-        x.fillRect(0, (r * h) / rows, w, 3);
-        // Сучки
-        x.fillStyle = "rgba(140,80,35,0.35)";
-        x.beginPath();
-        x.ellipse(((r * 397) % w) + 60, (r * h) / rows + 25, 14, 6, 0, 0, pie * 2);
-        x.fill();
-      }
-    });
-    wood.wrapS = wood.wrapT = T.RepeatWrapping;
-    wood.repeat.set(L / 8, 1);
-    const edge = canvasTexture(512, 64, (x, w, h) => {
-      x.fillStyle = th.wood[2];
-      x.fillRect(0, 0, w, h);
-      x.strokeStyle = "rgba(90,50,20,0.25)";
-      for (let k = 0; k < 6; k++) {
-        x.beginPath();
-        x.moveTo(0, 8 + k * 9);
-        for (let px = 0; px <= w; px += 24) x.lineTo(px, 8 + k * 9 + Math.sin(px / 60 + k) * 2);
-        x.stroke();
-      }
-    });
-    edge.wrapS = T.RepeatWrapping;
-    edge.repeat.set(L / 6, 1);
-    const topMat = new T.MeshStandardMaterial({ map: wood, roughness: 0.75 });
-    const edgeMat = new T.MeshStandardMaterial({ map: edge, roughness: 0.8 });
-    const bench = new T.Mesh(new T.BoxGeometry(L, 0.9, 6), [edgeMat, edgeMat, topMat, edgeMat, edgeMat, edgeMat]);
-    bench.position.set(x0 + L / 2, -0.45, -0.9);
-    bench.receiveShadow = true;
-    G.add(bench);
-    // Стена мастерской: перфорированная доска с крючками
-    const peg = canvasTexture(256, 256, (x, w, h) => {
-      x.fillStyle = th.wall;
-      x.fillRect(0, 0, w, h);
-      x.fillStyle = th.dots;
-      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-        x.beginPath();
-        x.arc(16 + i * 32, 16 + j * 32, 4.5, 0, pie * 2);
-        x.fill();
-      }
-    });
-    peg.wrapS = peg.wrapT = T.RepeatWrapping;
-    peg.repeat.set(L / 4, 4);
-    const wall = new T.Mesh(new T.PlaneGeometry(L, 16), new T.MeshStandardMaterial({ map: peg, roughness: 0.95 }));
-    wall.position.set(x0 + L / 2, 7, -6);
-    wall.receiveShadow = true;
-    G.add(wall);
-    // Пол под верстаком (виден в узком экране)
-    const floor = new T.Mesh(new T.PlaneGeometry(L, 30), matte(th.night ? "#3a3050" : "#e8d2b8"));
-    floor.rotation.x = -pie / 2;
-    floor.position.set(x0 + L / 2, -3.5, 5);
-    G.add(floor);
-    this.decorate(def, th, R, x0, x1);
+    this.fill.intensity = th.night ? 0.70 : 0.90;
+    this.workshop = buildWorkshop(G, {theme:th,x0,x1,start:def.start,end:def.end});
     // Препятствия
     this.obsMeshes = P.obs.map((o, k) => {
       let m;
@@ -579,8 +397,21 @@ export class World {
       const g = new T.Group();
       const m = new T.Mesh(GEAR_GEO, GEAR_MAT);
       m.castShadow = true;
+      for(const z of [-0.054,0.054]) {
+        const trim = new T.Mesh(GEAR_TRIM, GEAR_MAT);
+        trim.position.z=z; m.add(trim);
+      }
+      const rivets=new T.InstancedMesh(GEAR_RIVET,GEAR_EDGE,12);
+      const pin=new T.Object3D();
+      for(let j=0;j<12;j++){
+        const a=j*pie/3;
+        pin.position.set(Math.sin(a)*.176,Math.cos(a)*.176,j<6?.051:-.051);
+        pin.rotation.z=-a;pin.scale.set(.024,.031,.013);
+        pin.updateMatrix();rivets.setMatrixAt(j,pin.matrix);
+      }
+      rivets.computeBoundingSphere();m.add(rivets);
       g.add(m);
-      const halo = glowSprite("#ffd84a", 0.95, 0.55);
+      const halo = glowSprite("#ffd84a", 0.85, 0.33);
       g.add(halo);
       g.position.set(x, y, 0);
       g.rotation.y = -(this.cam.yaw || 0) * 0.85;
@@ -680,6 +511,8 @@ export class World {
     h.group.visible = true;
     h.group.scale.setScalar(1);
     this.cam.y = this.supportAt(def.start);
+    this.cam.air = 0;
+    h.kick = h.land = h.stride = 0;
     this.hitT = -9;
     this.finishT = null;
   }
@@ -690,8 +523,8 @@ export class World {
   }
   startStand(x) {
     const g = new T.Group();
-    const disk = new T.Mesh(new T.CylinderGeometry(0.75, 0.85, 0.12, 30), glossy("#ff6f8f"));
-    disk.position.set(x, 0.06 - 0.12, 0);
+    const disk = new T.Mesh(new T.CylinderGeometry(0.75, 0.85, 0.10, 30), glossy("#146494"));
+    disk.position.set(x,-0.043,0);
     disk.receiveShadow = true;
     g.add(disk);
     const sign = new T.Mesh(
@@ -787,373 +620,21 @@ export class World {
     g.position.set(x, 0, 0);
     return { g, flaps, shine };
   }
-  // Убранство: на стене полки с игрушками, инструменты, окна, гирлянды; на верстаке банки, катушки, карандаши
-  decorate(def, th, R, x0, x1) {
-    const G = this.trackGroup;
-    const add = (m, x, y, z, ry = 0) => {
-      m.position.set(x, y, z);
-      m.rotation.y = ry;
-      G.add(m);
-      return m;
-    };
-    const bright = ["#ff6f8f", "#ffc533", "#3fb4ff", "#3fdc7a", "#b47cff", "#ff8f3f"];
-    const pick = (a) => a[Math.floor(R() * a.length)];
-    // Окна с небом
-    for (let x = x0 + 10; x < x1; x += 34 + R() * 10) {
-      const win = new T.Group();
-      const sky = new T.Mesh(
-        new T.PlaneGeometry(4.2, 3.2),
-        new T.MeshBasicMaterial({
-          map: canvasTexture(256, 196, (c, w, h) => {
-            const g = c.createLinearGradient(0, 0, 0, h);
-            g.addColorStop(0, th.bulbs && def.theme === "workshop" ? "#1b2458" : "#6fc8ff");
-            g.addColorStop(1, th.bulbs && def.theme === "workshop" ? "#5a4aa0" : "#d8f2ff");
-            c.fillStyle = g;
-            c.fillRect(0, 0, w, h);
-            if (def.theme === "workshop") {
-              c.fillStyle = "#fff6c8";
-              c.beginPath();
-              c.arc(190, 50, 22, 0, pie * 2);
-              c.fill();
-              c.fillStyle = "#1b2458";
-              c.beginPath();
-              c.arc(200, 44, 20, 0, pie * 2);
-              c.fill();
-              c.fillStyle = "#ffffff";
-              for (let k = 0; k < 30; k++) c.fillRect((k * 53) % w, (k * 37) % (h * 0.7), 2, 2);
-            } else {
-              c.fillStyle = "#fff3a0";
-              c.beginPath();
-              c.arc(60, 50, 26, 0, pie * 2);
-              c.fill();
-              c.fillStyle = "#ffffff";
-              for (const [cx, cy] of [[160, 60], [200, 110], [90, 130]]) {
-                c.beginPath();
-                c.arc(cx, cy, 18, 0, pie * 2);
-                c.arc(cx + 20, cy - 6, 22, 0, pie * 2);
-                c.arc(cx + 42, cy, 16, 0, pie * 2);
-                c.fill();
-              }
-              c.fillStyle = "#8fe07a";
-              c.beginPath();
-              c.ellipse(128, h + 30, 200, 60, 0, 0, pie * 2);
-              c.fill();
-            }
-          }),
-          toneMapped: false,
-          color: new T.Color(1.15, 1.15, 1.15),
-        }),
-      );
-      win.add(sky);
-      const frameMat = glossy("#ffffff");
-      for (const [w, h, px, py] of [[4.5, 0.2, 0, 1.7], [4.5, 0.2, 0, -1.7], [0.2, 3.6, -2.2, 0], [0.2, 3.6, 2.2, 0], [0.12, 3.4, 0, 0], [4.3, 0.12, 0, 0]]) {
-        const f = new T.Mesh(new T.BoxGeometry(w, h, 0.16), frameMat);
-        f.position.set(px, py, 0.08);
-        win.add(f);
-      }
-      add(win, x, 5.2, -5.9);
-    }
-    // Полки с игрушками
-    for (let x = x0 + 26; x < x1; x += 34 + R() * 10) {
-      const shelf = new T.Mesh(new RoundedBoxGeometry(6, 0.18, 1.1, 2, 0.05), glossy(th.wood[1], { roughness: 0.6, clearcoat: 0.2 }));
-      add(shelf, x, 3.3, -5.4);
-      for (let k = 0; k < 4; k++) {
-        const ty = this.toy(k + Math.floor(R() * 6), x - 2.2 + k * 1.45, 3.4, -5.4, pick(bright));
-        ty.userData.baseY = ty.position.y;
-        this.toys.push(ty);
-        G.add(ty);
-      }
-    }
-    // Инструменты на перфорированной доске
-    for (let x = x0 + 4; x < x1; x += 9 + R() * 7) {
-      const t = this.tool(Math.floor(R() * 4), pick(bright));
-      t.rotation.z = (R() - 0.5) * 0.4;
-      add(t, x, 2.3 + R() * 1.4, -5.85);
-    }
-    // Гирлянда
-    if (th.bulbs) {
-      const n = Math.floor((x1 - x0) / 0.9);
-      const bulbs = new T.InstancedMesh(new T.SphereGeometry(0.11, 10, 8), new T.MeshBasicMaterial({ toneMapped: false }), n);
-      const d = new T.Object3D();
-      for (let i = 0; i < n; i++) {
-        const x = x0 + i * 0.9,
-          sag = Math.abs(Math.sin((x * pie) / 9));
-        d.position.set(x, 6.9 - sag * 0.9, -5.5);
-        d.updateMatrix();
-        bulbs.setMatrixAt(i, d.matrix);
-        bulbs.setColorAt(i, new T.Color(bright[i % bright.length]).multiplyScalar(2.2));
-      }
-      G.add(bulbs);
-      this.bulbs = bulbs;
-    } else this.bulbs = null;
-    // На верстаке позади дорожки
-    const free = (x, r) => !this.P.obs.some((o) => o.solid && x + r > o.x0 - 0.5 && x - r < o.x1 + 0.5) && !def.checks.some((c) => Math.abs(c - x) < r + 0.6);
-    for (let x = x0 + 2; x < x1 - 2; x += 1.6 + R() * 2.4) {
-      const z = -2.5 - R() * 1.1;
-      const kind = [0, 1, 2, 3, 5][Math.floor(R() * 5)];
-      if (!free(x, 0.8)) continue;
-      // Фон спокойнее препятствий: цвета приглушены к цвету дерева
-      G.add(this.prop(kind, x, z, R, "#" + new T.Color(pick(bright)).lerp(new T.Color(th.wood[0]), 0.35).getHexString(), def));
-    }
-    // Спереди — низкие мелочи: пуговицы, мелки, скрепки
-    for (let x = x0 + 1; x < x1; x += 1.2 + R() * 2) {
-      const z = 1.2 + R() * 0.8;
-      const c = pick(bright);
-      const k = Math.floor(R() * 3);
-      let m;
-      if (k === 0) {
-        m = new T.Mesh(new T.CylinderGeometry(0.18, 0.18, 0.06, 18), glossy(c));
-        m.position.y = 0.03;
-      } else if (k === 1) {
-        m = new T.Group();
-        const body = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.7, 8), glossy(c));
-        body.rotation.z = pie / 2;
-        m.add(body);
-        const tip = new T.Mesh(new T.ConeGeometry(0.06, 0.14, 8), glossy(c));
-        tip.rotation.z = -pie / 2;
-        tip.position.x = 0.42;
-        m.add(tip);
-        m.position.y = 0.06;
-        m.rotation.y = R() * pie;
-      } else {
-        m = new T.Mesh(new T.TorusGeometry(0.14, 0.02, 6, 16), metal("#d0d8e4"));
-        m.rotation.x = pie / 2;
-        m.scale.set(1, 1.8, 1);
-        m.position.y = 0.02;
-      }
-      m.position.x = x;
-      m.position.z = z;
-      m.traverse((o) => o.isMesh && (o.castShadow = true));
-      G.add(m);
-    }
-  }
-  toy(kind, x, y, z, color) {
-    const g = new T.Group();
-    const c = glossy(color);
-    const k = kind % 6;
-    if (k === 0) {
-      // Мячик
-      const b = new T.Mesh(new T.SphereGeometry(0.4, 20, 14), c);
-      b.position.y = 0.4;
-      g.add(b);
-      const s = new T.Mesh(new T.TorusGeometry(0.4, 0.06, 8, 24), glossy("#ffffff"));
-      s.position.y = 0.4;
-      g.add(s);
-    } else if (k === 1) {
-      // Ракета
-      const b = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 0.7, 16), glossy("#ffffff"));
-      b.position.y = 0.45;
-      g.add(b);
-      const n = new T.Mesh(new T.ConeGeometry(0.22, 0.35, 16), c);
-      n.position.y = 0.97;
-      g.add(n);
-      for (let i = 0; i < 3; i++) {
-        const f = new T.Mesh(new T.BoxGeometry(0.04, 0.3, 0.25), c);
-        f.position.set(Math.cos((i * pie * 2) / 3) * 0.22, 0.2, Math.sin((i * pie * 2) / 3) * 0.22);
-        f.rotation.y = (-i * pie * 2) / 3;
-        g.add(f);
-      }
-    } else if (k === 2) {
-      // Мишка
-      const fur = matte(color === "#3fb4ff" ? "#c8946e" : "#d8a070");
-      const b = new T.Mesh(new T.SphereGeometry(0.3, 16, 12), fur);
-      b.position.y = 0.3;
-      g.add(b);
-      const h = new T.Mesh(new T.SphereGeometry(0.22, 16, 12), fur);
-      h.position.y = 0.72;
-      g.add(h);
-      for (const s of [-1, 1]) {
-        const e = new T.Mesh(new T.SphereGeometry(0.08, 10, 8), fur);
-        e.position.set(s * 0.16, 0.9, 0);
-        g.add(e);
-      }
-      const bow = new T.Mesh(new T.SphereGeometry(0.07, 10, 8), c);
-      bow.position.set(0, 0.52, 0.22);
-      g.add(bow);
-    } else if (k === 3) {
-      // Пирамидка
-      for (let i = 0; i < 4; i++) {
-        const r = new T.Mesh(new T.TorusGeometry(0.3 - i * 0.06, 0.08, 10, 20), glossy(["#ff4f6d", "#ffc533", "#3fdc7a", "#3fb4ff"][i]));
-        r.rotation.x = pie / 2;
-        r.position.y = 0.09 + i * 0.16;
-        g.add(r);
-      }
-      const top = new T.Mesh(new T.SphereGeometry(0.09, 10, 8), glossy("#b47cff"));
-      top.position.y = 0.72;
-      g.add(top);
-    } else if (k === 4) {
-      // Машинка
-      const b = new T.Mesh(new RoundedBoxGeometry(0.8, 0.28, 0.45, 2, 0.08), c);
-      b.position.y = 0.28;
-      g.add(b);
-      const cab = new T.Mesh(new RoundedBoxGeometry(0.42, 0.22, 0.4, 2, 0.06), glossy("#ffffff"));
-      cab.position.set(-0.05, 0.5, 0);
-      g.add(cab);
-      for (const [px, pz] of [[-0.25, 0.22], [0.25, 0.22], [-0.25, -0.22], [0.25, -0.22]]) {
-        const w = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.08, 14), matte("#333"));
-        w.rotation.x = pie / 2;
-        w.position.set(px, 0.13, pz);
-        g.add(w);
-      }
-    } else {
-      // Кубики стопкой
-      for (let i = 0; i < 3; i++) {
-        const b = new T.Mesh(new RoundedBoxGeometry(0.34, 0.34, 0.34, 2, 0.05), glossy(["#ff6f8f", "#ffc533", "#3fb4ff"][i]));
-        b.position.set((i - 1) * 0.12, 0.17 + i * 0.34, 0);
-        b.rotation.y = i * 0.4;
-        g.add(b);
-      }
-    }
-    g.position.set(x, y, z);
-    return g;
-  }
-  tool(kind, color) {
-    const g = new T.Group();
-    const handle = glossy(color);
-    if (kind === 0) {
-      // Молоток
-      const h = new T.Mesh(new T.CylinderGeometry(0.07, 0.08, 1.3, 10), handle);
-      g.add(h);
-      const head = new T.Mesh(new RoundedBoxGeometry(0.75, 0.25, 0.22, 2, 0.04), STEEL);
-      head.position.y = 0.7;
-      g.add(head);
-    } else if (kind === 1) {
-      // Отвёртка
-      const h = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.5, 12), handle);
-      h.position.y = -0.3;
-      g.add(h);
-      const s = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.8, 8), STEEL);
-      s.position.y = 0.35;
-      g.add(s);
-    } else if (kind === 2) {
-      // Гаечный ключ
-      const s = new T.Mesh(new RoundedBoxGeometry(0.16, 1.2, 0.06, 2, 0.03), STEEL);
-      g.add(s);
-      for (const y of [-0.62, 0.62]) {
-        const r = new T.Mesh(new T.TorusGeometry(0.15, 0.06, 6, 14, pie * 1.5), STEEL);
-        r.position.y = y;
-        r.rotation.z = y > 0 ? -pie * 0.25 : pie * 0.75;
-        g.add(r);
-      }
-      const grip = new T.Mesh(new RoundedBoxGeometry(0.2, 0.5, 0.08, 2, 0.04), handle);
-      g.add(grip);
-    } else {
-      // Ножницы
-      for (const s of [-1, 1]) {
-        const blade = new T.Mesh(new RoundedBoxGeometry(0.1, 0.8, 0.04, 2, 0.02), STEEL);
-        blade.position.set(s * 0.06, 0.35, 0);
-        blade.rotation.z = s * 0.15;
-        g.add(blade);
-        const ring = new T.Mesh(new T.TorusGeometry(0.14, 0.045, 8, 18), handle);
-        ring.position.set(s * 0.16, -0.2, 0);
-        g.add(ring);
-      }
-    }
-    return g;
-  }
-  prop(kind, x, z, R, color, def) {
-    const g = new T.Group();
-    if (kind === 0) {
-      // Банка с краской
-      const can = new T.Mesh(new T.CylinderGeometry(0.32, 0.32, 0.6, 20), metal("#e8eef4", { roughness: 0.35 }));
-      can.position.y = 0.3;
-      g.add(can);
-      const paint = new T.Mesh(new T.CylinderGeometry(0.33, 0.33, 0.24, 20), glossy(color));
-      paint.position.y = 0.45;
-      g.add(paint);
-      const lid = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 0.05, 20), glossy(color));
-      lid.position.set(0.15, 0.03, 0.4);
-      lid.rotation.x = 0.1;
-      g.add(lid);
-    } else if (kind === 1) {
-      // Катушка ниток
-      const s = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 0.5, 18), matte(color, { roughness: 0.95 }));
-      s.position.y = 0.3;
-      g.add(s);
-      for (const y of [0.04, 0.56]) {
-        const r = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 0.08, 18), glossy("#e8c090"));
-        r.position.y = y;
-        g.add(r);
-      }
-    } else if (kind === 2) {
-      // Стакан с карандашами
-      const cup = new T.Mesh(new T.CylinderGeometry(0.3, 0.26, 0.7, 18), glossy(color));
-      cup.position.y = 0.35;
-      g.add(cup);
-      for (let k = 0; k < 5; k++) {
-        const p = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 1.1, 6), glossy(["#ff4f6d", "#ffc533", "#3fb4ff", "#3fdc7a", "#b47cff"][k]));
-        p.position.set((k - 2) * 0.08, 0.85, (k % 2) * 0.08 - 0.04);
-        p.rotation.z = (k - 2) * 0.12;
-        g.add(p);
-      }
-    } else if (kind === 3) {
-      // Коробочка с винтиками
-      const b = new T.Mesh(new RoundedBoxGeometry(0.9, 0.35, 0.6, 2, 0.06), glossy(color));
-      b.position.y = 0.175;
-      g.add(b);
-      for (let k = 0; k < 6; k++) {
-        const s = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.05, 6), STEEL);
-        s.position.set(-0.3 + (k % 3) * 0.3, 0.37, -0.12 + Math.floor(k / 3) * 0.24);
-        g.add(s);
-      }
-    } else if (kind === 4) {
-      // Тюбик клея / игрушечный кораблик — для швейной темы игольница
-      if (def.theme === "sewing") {
-        const cushion = new T.Mesh(new T.SphereGeometry(0.4, 18, 12), matte("#ff6f8f", { roughness: 0.95 }));
-        cushion.scale.y = 0.7;
-        cushion.position.y = 0.25;
-        g.add(cushion);
-        for (let k = 0; k < 6; k++) {
-          const pin = new T.Mesh(new T.SphereGeometry(0.05, 8, 6), glossy(["#ffc533", "#3fb4ff", "#3fdc7a"][k % 3]));
-          const a = k * 1.1;
-          pin.position.set(Math.cos(a) * 0.25, 0.55, Math.sin(a) * 0.2);
-          g.add(pin);
-        }
-      } else {
-        const hull = new T.Mesh(new RoundedBoxGeometry(0.9, 0.3, 0.4, 2, 0.1), glossy(color));
-        hull.position.y = 0.15;
-        g.add(hull);
-        const mast = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.8, 6), glossy("#ffffff"));
-        mast.position.y = 0.6;
-        g.add(mast);
-        const sail = new T.Mesh(new T.ConeGeometry(0.3, 0.6, 3), matte("#ffffff"));
-        sail.position.set(0.12, 0.62, 0);
-        sail.scale.z = 0.1;
-        g.add(sail);
-      }
-    } else {
-      // Линейка
-      const r = new T.Mesh(
-        new T.BoxGeometry(2.2, 0.04, 0.32),
-        new T.MeshStandardMaterial({
-          map: canvasTexture(256, 32, (c, w, h) => {
-            c.fillStyle = "#ffd84a";
-            c.fillRect(0, 0, w, h);
-            c.fillStyle = "#6a4a20";
-            for (let i = 0; i < 44; i++) c.fillRect(i * 6, 0, 1.5, i % 5 ? 8 : 16);
-          }),
-        }),
-      );
-      r.position.y = 0.02;
-      r.rotation.y = 0.15;
-      g.add(r);
-    }
-    g.traverse((o) => o.isMesh && (o.castShadow = true));
-    g.position.set(x, 0, z);
-    g.rotation.y = (R() - 0.5) * 0.8;
-    return g;
-  }
   // ---------- События ----------
   event(e, run) {
     const h = this.hero,
       hx = run.hero.x,
       hy = run.hero.y;
     if (e.type === "jump") {
-      h.svv += 5;
+      h.kick = 1;
+      if (!this.motion.matches) {
+        this.launchRing.position.set(hx, hy + 0.045, 0);
+        this.launchAt = this.time;
+      }
       this.puff(new T.Vector3(hx, hy + 0.05, 0), 4, "#ffffff");
       this.path = [];
     } else if (e.type === "land") {
-      h.svv -= 7;
+      h.land = 1;
       this.puff(new T.Vector3(hx, hy + 0.05, 0), 5, "#f6e2c8");
     } else if (e.type === "gear") {
       this.joyAt = this.time;
@@ -1162,9 +643,16 @@ export class World {
         g.taken = true;
         const at = g.g.position.clone();
         this.burst(at, 14, ["#ffd84a", "#ffffff", "#ffb02e"], 3);
+        const cool=this.motion.matches;
+        const rz=g.m.rotation.z;
         this.tween(0.25, (p) => {
-          g.g.scale.setScalar(Math.max(0.001, 1 + p * 0.6 - p * p * 1.6));
-          g.g.visible = p < 1;
+          if (!cool) {
+            g.g.position.y=at.y+Math.sin(p*pie*.75)*.39;
+            g.m.rotation.z=rz+p*pie*1.35;
+            g.m.rotation.y=p*pie*.63;
+            g.g.scale.setScalar(Math.max(0.001, 1 + p * .7 - p * p * 1.7));
+          }
+          g.g.visible = p < 1 && !cool;
         });
       }
     } else if (e.type === "check") {
@@ -1200,6 +688,7 @@ export class World {
       if (this.flashBand !== undefined && !this.def.training && !this.keepBand?.has(this.flashBand)) this.bands[this.flashBand].visible = false;
       this.flashBand = undefined;
       this.path = [];
+      h.kick = h.land = 0;
       h.group.position.set(run.hero.x, run.hero.y, 0);
       this.burst(new T.Vector3(run.hero.x, run.hero.y + 0.6, 0), 18, ["#ffffff", "#7fe8ff", "#ffd84a"], 2.5);
     } else if (e.type === "finish") {
@@ -1241,41 +730,15 @@ export class World {
     const h = this.hero,
       st = run.hero;
     const air = !st.ground;
-    // Пружинка: качается к «вытянута в полёте» или «стоит»
-    const want = air ? 1.3 : 1;
-    h.svv += (-(h.sv - want) * 180 - h.svv * 12) * dt;
-    h.sv = clamp(h.sv + h.svv * dt, 0.45, 1.6);
     const running = run.state === "run" && !air;
-    h.hop = running && !calm ? Math.abs(Math.sin(t * 15)) * 0.035 : 0;
-    h.spring.scale.y = h.sv * (1 - h.hop * 2);
-    h.body.position.y = 0.065 + 0.22 * h.spring.scale.y;
     if (run.state !== "hit" && this.finishT === null) {
-      h.group.position.set(st.x, st.y + h.hop, 0);
-      h.group.rotation.z = air && !calm ? clamp(st.vy * 0.04, -0.3, 0.3) : 0;
+      h.group.position.set(st.x, st.y, 0);
+      h.group.rotation.z = 0;
       if (air) this.path.push({ x: st.x, y: st.y });
     }
-    // Ушки болтаются в полёте, ключик крутится, пока едет
-    h.ears.forEach((e, k) => (e.rotation.x = calm ? 0 : clamp(-st.vy * 0.05, -0.5, 0.5) + Math.sin(t * 9 + k) * (running ? 0.08 : 0.03)));
-    if (run.state === "run") h.key.rotation.z += dt * 7;
-    // Живая мордочка: моргает, в прыжке смотрит вверх, на спуске — вниз; от шестерёнки голова «пружинит»
-    const hu = h.head.userData;
-    if (hu.eyes) {
-      if (hu.blinkAt == null || t > hu.blinkAt + 0.13) hu.blinkAt = t + 1.5 + Math.random() * 3;
-      const open = !calm && t > hu.blinkAt ? 0.12 : 1;
-      for (const e of hu.eyes) e.scale.y = open;
-      const want = air && !calm ? clamp(-st.vy * 0.045, -0.4, 0.35) : 0;
-      hu.pitch = (hu.pitch || 0) + (want - (hu.pitch || 0)) * Math.min(1, dt * 10);
-      h.head.rotation.x = hu.pitch;
-      const joy = Math.max(0, 1 - (t - (this.joyAt ?? -9)) * 2.4);
-      h.head.scale.setScalar(1 + (calm ? 0 : Math.sin(joy * pie * 3) * joy * 0.14));
-    }
-    // Игрушки на полке болеют за зайчика: покачиваются и подпрыгивают, когда он проезжает мимо
-    for (const ty of this.toys || []) {
-      const d = st.x - ty.position.x,
-        near = calm ? 0 : Math.exp(-(d * d) / 8);
-      ty.position.y = ty.userData.baseY + Math.abs(Math.sin(t * 8 + ty.position.x)) * 0.28 * near;
-      ty.rotation.z = calm ? 0 : Math.sin(t * 2 + ty.position.x) * 0.05 + Math.sin(t * 11 + ty.position.x) * 0.1 * near;
-    }
+    const joy = Math.max(0,1-(t-(this.joyAt ?? -9))*2.4);
+    poseRabbit(h,{time:t,dt,vy:st.vy,running,air:air || this.finishT!==null,calm,joy});
+    this.workshop.animate(t,st.x,calm);
     // Столкновение: отскок назад, звёздочки над головой
     const since = t - this.hitT;
     if (run.state === "hit") {
@@ -1306,7 +769,6 @@ export class World {
     }
     // Флажки колышутся
     for (const f of this.flags) f.flag.rotation.y = calm ? 0 : Math.sin(t * 3 + f.x) * 0.25;
-    if (this.bulbs && !calm) this.bulbs.material.color.setScalar(0.85 + 0.15 * Math.sin(t * 2));
     // Финиш: прыжок в коробку
     if (this.finishT !== null) {
       const p = clamp((t - this.finishT) / 0.9, 0, 1);
@@ -1329,17 +791,26 @@ export class World {
       const p = T.MathUtils.smoothstep(since, 0.1, 0.6);
       camX -= clamp(st.x - this.hitFocus - 1.5, 0, 5) * p;
     }
-    const look = new T.Vector3(camX, this.cam.y, 0).add(this.cam.look);
+    // Рассеянная контактная тень читается даже при отключённой постобработке.
+    const support = this.supportAt(st.x), offSurface = Math.max(0,st.y-support);
+    this.heroShade.position.set(h.group.position.x,support+.022,0);
+    this.heroShade.scale.set(1+offSurface*.28,1+offSurface*.27,1);
+    this.heroShade.material.opacity=.36/(1+offSurface*.73);
+    this.heroShade.visible=this.finishT===null;
+    const lift = calm ? 0 : clamp(st.y - this.cam.y,0,3) * 0.17;
+    this.cam.air += (lift - this.cam.air) * Math.min(1, dt * 5.2);
+    const look = this.cam.target ??= new T.Vector3();
+    look.set(camX, this.cam.y + this.cam.air, 0).add(this.cam.look);
     this.camera.position.copy(look).add(this.cam.off);
     this.camera.lookAt(look);
-    this.sun.position.set(camX - 4, 14, 9);
-    this.sun.target.position.set(camX + 4, 0, 0);
+    this.sun.position.set(camX - 3.8, 8.5, 4.8);
+    this.sun.target.position.set(camX + 3.2, 0, 0);
   }
-  // Заставка: камера медленно смотрит на зайчика у старта
-  idle(dt) {
-    const h = this.hero;
-    h.key.rotation.z += dt * 3;
-    h.group.position.y = Math.abs(Math.sin(this.time * 3)) * (this.motion.matches ? 0 : 0.12);
+  // Небольшой живой план для меню. Дистанция в гонке всегда рассчитывается отдельно.
+  idle() {
+    if (this.motion.matches) return;
+    this.hero.head.rotation.z += Math.sin(this.time * 2.1) * 0.065;
+    this.hero.head.rotation.y += Math.sin(this.time * 1.35) * 0.065;
   }
   // ---------- Частицы ----------
   makeParticles() {
@@ -1414,6 +885,10 @@ export class World {
       }
     }
     if (this.onFrame) this.onFrame(dt);
+    const wave = T.MathUtils.clamp((t - this.launchAt) / 0.34, 0, 1);
+    this.launchRing.visible = !this.motion.matches && wave < 1;
+    this.launchRing.scale.setScalar(0.34 + 1.24 * wave);
+    this.launchRing.material.opacity = 0.92 * (1 - wave);
     const d = this.dummy;
     this.pool.forEach((s, i) => {
       if (s.life > 0) {

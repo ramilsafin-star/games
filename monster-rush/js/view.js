@@ -2,17 +2,17 @@
 import * as T from '../vendor/three/three.module.min.js?v=77cf01fd';
 import { BONUS_ROWS, HERO_Z, WEAPONS } from './game.js?v=77cf01fd';
 import { BEND_GLSL, damp, group, hdr } from './3d/kit.js?v=77cf01fd';
-import { World } from './3d/world.js?v=77cf01fd';
-import { Hero } from './3d/hero.js?v=77cf01fd';
-import { MonsterView, CHUNK_COLORS } from './3d/monsters.js?v=77cf01fd';
-import { CageView, ColumnView, FinishView, ChestView, PickupView, GateView } from './3d/cage.js?v=77cf01fd';
+import { World } from './3d/world.js?v=silk-runway-3';
+import { Hero } from './3d/hero.js?v=silk-runway-3';
+import { MonsterView, CHUNK_COLORS } from './3d/monsters.js?v=silk-runway-3';
+import { CageView, ColumnView, FinishView, ChestView, PickupView, GateView } from './3d/cage.js?v=silk-runway-3';
 import { makeGun } from './3d/guns.js?v=77cf01fd';
 import { FX } from './3d/fx.js?v=77cf01fd';
 import { Post } from './3d/post.js?v=77cf01fd';
 
 const SHOT_Y = 1.42;
 const FRAME_LIMIT = 27;
-const STEEL = [0xc5ccdb, 0x8f98ad, 0xffb21f];
+const CAGE_SHARDS = [0xff9a27, 0xcf591b, 0xffc768];
 
 // Энергощит: прозрачный в центре, светится по краю
 function bubbleMaterial() {
@@ -50,7 +50,7 @@ export class View {
     this.pools = new Map();
     this.sequence = [];
     this.bossAt = { x: 0, z: -17 };
-    this.quality = 2;
+    this.quality = navigator.maxTouchPoints > 0 ? 1 : 2;
     this.lockQuality = false;
     this.frames = 0;
     this.frameTotal = 0;
@@ -58,7 +58,7 @@ export class View {
     this.aberration = 0;
     this.fovKick = 0;
 
-    this.renderer = new T.WebGLRenderer({ antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
+    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -76,6 +76,7 @@ export class View {
 
     this.hero = new Hero();
     this.hero.root.position.set(0, 0, HERO_Z);
+    this.hero.root.scale.setScalar(1.10);
     this.scene.add(this.hero.root);
     this.bubble = new T.Mesh(new T.SphereGeometry(1.42, 28, 18), bubbleMaterial());
     this.bubble.position.y = 1.05;
@@ -191,7 +192,7 @@ export class View {
     const pr = Math.min(window.devicePixelRatio || 1, cap, Math.sqrt(budget / (width * height)));
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(width, height, false);
-    this.post.setSize(Math.round(width * pr), Math.round(height * pr), [0, 2, 4][q], q >= 2 ? 4 : 3);
+    this.post.setSize(Math.round(width * pr), Math.round(height * pr), [0, 0, 2][q], q >= 2 ? 4 : 3);
     const aspect = width / height;
     this.aspect = aspect;
     const demoCage = this.demoItems[0];
@@ -219,10 +220,10 @@ export class View {
 
   // Если устройство не успевает, упрощаем картинку, а не тормозим игру
   adapt(ms) {
-    if (ms > 200 || this.lockQuality) return;
-    this.frameTotal += ms;
+    if (!Number.isFinite(ms) || this.lockQuality) return;
+    this.frameTotal += Math.min(120, ms);
     this.frames++;
-    if (this.frames < 60) return;
+    if (this.frames < 36) return;
     if (this.frameTotal / this.frames > FRAME_LIMIT && this.quality > 0) {
       this.quality--;
       this.resize();
@@ -288,16 +289,16 @@ export class View {
         this.onCageCrack(e);
         break;
       case 'cageBreak':
-        this.onCageBreak(e, WEAPONS[e.weapon].color);
+        this.onCageBreak(e, WEAPONS[e.weapon].color, true);
         break;
       case 'cageSmash':
-        this.onCageBreak(e, 0xffb21f);
+        this.onCageBreak(e, 0xffa34f, false);
         break;
       case 'weapon': {
         this.fovKick = Math.max(this.fovKick, 3.2);
         this.hero.setGun(e.weapon, true);
         const color = WEAPONS[e.weapon].color;
-        fx.ring(game.x, HERO_Z, color, 5, 0.5);
+        fx.ring(game.x, HERO_Z, 0x5ff2ff, 4.8, 0.52);
         fx.ring(game.x, HERO_Z, 0xffffff, 3, 0.35);
         fx.spark(game.x, 1.3, HERO_Z, color, 26, 7, 0.3, 0.6);
         fx.flash(game.x, 1.3, HERO_Z, color, 2.4, 0.16, 1.5, 0);
@@ -473,29 +474,31 @@ export class View {
     if (!entry) return;
     const fx = this.fx;
     for (const p of entry.view.crack(e.stage)) {
-      fx.burst(e.x + p.x, p.y, e.z + p.z, [0xc5ccdb], 1, 6.5, 0, [0.09, 1.2, 0.09]);
+      fx.burst(e.x + p.x, p.y, e.z + p.z, CAGE_SHARDS, 1, 6.5, 0, [0.105, 0.95, 0.10]);
       fx.spark(e.x + p.x, 1.2, e.z + p.z, 0xfff0c0, 4, 6, 0.2, 0.35);
     }
     fx.flash(e.x, 1.4, e.z + 1.1, 0xffffff, 2.8, 0.1, 2.6, 1);
-    fx.puff(e.x, 1.2, e.z + 1, 0x8a8798, 4, 0.8, 0.7, 0.42);
+    fx.puff(e.x, 1.2, e.z + 1, 0xd8876c, 3, 0.65, 0.42, 0.32);
     fx.lamp(e.x, 2, e.z + 2, 0xfff0c0, 40);
     this.shake = Math.max(this.shake, 0.14);
   }
 
-  onCageBreak(e, color) {
+  onCageBreak(e, color, reward) {
     const fx = this.fx;
-    fx.burst(e.x, 1.2, e.z, [0xc5ccdb, 0xdfe4ee], 12, 10.5, 0, [0.09, 1.3, 0.09]);
-    fx.burst(e.x, 1.2, e.z, STEEL, 12, 9, 0.3);
-    fx.burst(e.x, 0.5, e.z, [0xffb21f, 0x3a3550, 0xffc531], 12, 8, 0, [0.6, 0.14, 0.2]);
-    fx.flash(e.x, 1.5, e.z, 0xffffff, 6, 0.16, 3.2, 1);
-    fx.flash(e.x, 1.5, e.z, color, 9, 0.32, 2, 1);
-    fx.spark(e.x, 1.4, e.z, color, 34, 11, 0.32, 0.75);
-    fx.spark(e.x, 1.4, e.z, 0xffe9b0, 18, 9, 0.24, 0.5);
-    fx.puff(e.x, 0.8, e.z, 0x8a8798, 8, 1.4, 0.95, 0.5);
-    fx.ring(e.x, e.z, color, 6.5, 0.5);
-    fx.ring(e.x, e.z, 0xffffff, 3.6, 0.3);
-    fx.lamp(e.x, 2.4, e.z + 1, color, 130);
-    this.shake = Math.max(this.shake, 0.36);
+    // Оранжевые обломки видны отдельно от холодного света доступной награды.
+    fx.burst(e.x, 1.4, e.z, CAGE_SHARDS, 10, 8.5, 0, [0.12, 0.75, 0.12]);
+    fx.burst(e.x, 1.5, e.z, CAGE_SHARDS, 13, 8, 0.26);
+    fx.burst(e.x, 0.46, e.z, CAGE_SHARDS, 9, 7.8, 0, [0.42, 0.18, 0.24]);
+    fx.flash(e.x, 1.5, e.z, 0xffe6a3, 4.9, 0.14, 2.8, 1);
+    fx.spark(e.x, 1.4, e.z, 0xffc158, 19, 9, 0.24, 0.5);
+    fx.puff(e.x, 0.8, e.z, 0xe39c8b, 5, 1.05, 0.45, 0.35);
+    if (reward) {
+      fx.flash(e.x, 1.55, e.z + 0.1, 0x65eaff, 4.4, 0.27, 1.5, 1);
+      fx.spark(e.x, 1.4, e.z, 0xaafaff, 18, 7, 0.32, 0.62);
+      fx.ring(e.x, e.z, 0x63f5ff, 4.1, 0.44);
+      fx.lamp(e.x, 2.4, e.z + 1, color, 65);
+    } else fx.ring(e.x, e.z, 0xffaa40, 2.9, 0.28);
+    this.shake = Math.max(this.shake, 0.20);
   }
 
   // Босс падает не сразу: серия взрывов, потом большой финальный
@@ -701,9 +704,10 @@ export class View {
       l.set(game.x, 0.45, HERO_Z);
     } else {
       const d = this.camDist;
-      const h = d * 0.68;
-      p.set(game.x * 0.55, h, HERO_Z + d * 0.92);
-      l.set(game.x * 0.5, 0.75, HERO_Z - d * 0.9);
+      const h = d * (wide ? 0.55 : 0.60);
+      const shoulder = wide ? 0.72 : 0;
+      p.set(game.x * 0.55 + shoulder, h, HERO_Z + d * 0.91);
+      l.set(game.x * 0.5 + shoulder * 1.3, wide ? 1.32 : 1.03, HERO_Z - d * 1.08);
       speed = 3.6;
       this.fovKick = Math.max(0, this.fovKick - dt * 14);
       fov = this.playFov + (game.overdrive ? 3.2 : WEAPONS[game.weapon].time ? 1.8 : 0) + this.fovKick;
@@ -769,7 +773,7 @@ export class View {
       this.fx.spark(this.muzzleAt.x, this.muzzleAt.y, this.muzzleAt.z, 0x9fe0ff, 1, 2.4, 0.14, 0.16);
     }
     for (const side of hero.stepEvents) {
-      this.fx.puff(game.x + side * 0.12, 0.06, HERO_Z + 0.1, 0xe6dcf0, 1, 0.22, 0.34, 0.26);
+      this.fx.puff(game.x + side * 0.17, 0.08, HERO_Z + 0.15, 0xffe9f1, 2, 0.31, 0.36, 0.27);
     }
     hero.stepEvents.length = 0;
 

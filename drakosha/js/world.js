@@ -4,6 +4,7 @@ import * as T from "../vendor/three/three.module.min.js?v=e9c797b1";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=e9c797b1";
 import { RoundedBoxGeometry } from "../vendor/three/RoundedBoxGeometry.js?v=e9c797b1";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=e9c797b1";
+import { buildPostGarden } from "./post-garden.js?v=cover-scene-4";
 import { polish } from "./gfx.js?v=e9c797b1";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=e9c797b1";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=e9c797b1";
@@ -102,14 +103,39 @@ function stampTexture(i) {
   });
 }
 
+// Overlapping scale relief, generated once and shared by all green body parts.
+const scaleRelief = canvasTexture(512, 288, (c,w,h)=>{
+  c.fillStyle="#383838";c.fillRect(0,0,w,h);
+  const sx=21.3,sy=15.8;
+  for(let row=-1;row<=19;row++)for(let col=-1;col<=25;col++){
+    const x=(col+(row%2)*.5)*sx, y=row*sy, k=Math.sin(row*7.7+col*1.9);
+    const g=c.createLinearGradient(x,y-8,x+4,y+11);
+    g.addColorStop(0,"#575757");g.addColorStop(.26,"#b2b2b2");g.addColorStop(.58,"#d1d1d1");g.addColorStop(1,"#777777");
+    c.beginPath();c.moveTo(x-9,y-4);
+    c.quadraticCurveTo(x,y-9-k,x+9,y-4);
+    c.quadraticCurveTo(x+8,y+7,x,y+11+k);
+    c.quadraticCurveTo(x-8,y+8,x-9,y-4);
+    c.fillStyle=g;c.fill();
+  }
+});
+scaleRelief.colorSpace=T.NoColorSpace;
+scaleRelief.wrapS=T.RepeatWrapping;
+scaleRelief.wrapT=T.ClampToEdgeWrapping;
+
 // ---------- Дракоша ----------
 function dragon() {
   const g = new T.Group(),
     body = new T.Group();
   g.add(body);
-  const skin = glossy("#4fd6b0", { roughness: 0.45, clearcoat: 0.5 }),
-    belly = matte("#fff3c8"),
-    accent = glossy("#ff8fb1", { roughness: 0.4 });
+  const skin = glossy("#77b94a", { roughness: 0.58, clearcoat: 0.17, bumpMap: scaleRelief, bumpScale:.0078 }),
+    belly = matte("#eac463"),
+    accent = glossy("#ef9e3f", { roughness: 0.62, clearcoat: 0.17 });
+  const freckles = matte("#4b8c37"), hornMat=matte("#ebc589"), mouthMat=matte("#682e2c");
+  const ball = new T.SphereGeometry(1,18,12);
+  const bead=(parent,material,x,y,z,sx,sy,sz)=>{
+    const m=new T.Mesh(ball,material);
+    m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m;
+  };
   const torso = new T.Mesh(new T.SphereGeometry(0.42, 24, 18), skin);
   torso.scale.set(1, 1.1, 0.95);
   torso.position.y = 0.45;
@@ -126,53 +152,80 @@ function dragon() {
   head.add(skull);
   const snout = new T.Mesh(new T.SphereGeometry(0.22, 18, 14), skin);
   snout.scale.set(1.1, 0.8, 0.9);
-  snout.position.set(0, -0.1, 0.3);
+  snout.position.set(0, -0.09, 0.32);
   head.add(snout);
-  const eyes = [];
+  const smile=bead(head,mouthMat,0,-.196,.407,.195,.112,.103);
+  const tongue=bead(head,matte("#e9827b"),0,-.238,.490,.094,.035,.038);
+  tongue.rotation.x=.28;
+  const jaw=bead(head,belly,0,-.25,.317,.196,.075,.174);
+  const irisMat=glossy("#7c8f35",{roughness:.43}), pupilMat=glossy("#1a2020",{roughness:.2});
+  const eyes = [], legs = [];
+  for(let i=0;i<5;i++){
+    const y=.20+i*.073;
+    const rib=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([
+      new T.Vector3(-.18,y-.013,.389),new T.Vector3(-.085,y-.032,.443),
+      new T.Vector3(.08,y-.032,.443),new T.Vector3(.18,y-.013,.389),
+    ]),10,.009,5,false),matte("#c49948"));
+    body.add(rib);
+  }
   for (const s of [-1, 1]) {
     const nost = new T.Mesh(new T.SphereGeometry(0.025, 8, 6), matte("#2a6a5a"));
     nost.position.set(s * 0.07, -0.05, 0.49);
     head.add(nost);
-    const white = new T.Mesh(new T.SphereGeometry(0.11, 16, 12), matte("#ffffff"));
-    white.position.set(s * 0.16, 0.1, 0.28);
-    head.add(white);
-    const pupil = new T.Mesh(new T.SphereGeometry(0.065, 12, 10), glossy("#1d1420", { roughness: 0.1 }));
-    pupil.position.set(s * 0.16, 0.1, 0.37);
-    head.add(pupil);
-    const shine = new T.Mesh(new T.SphereGeometry(0.02, 8, 6), new T.MeshBasicMaterial({ color: "#ffffff" }));
-    shine.position.set(s * 0.16 + 0.025, 0.13, 0.43);
-    head.add(shine);
-    eyes.push(white, pupil, shine);
-    const cheek = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), matte("#ff9fb8"));
-    cheek.scale.set(1, 0.6, 0.4);
-    cheek.position.set(s * 0.27, -0.06, 0.28);
-    head.add(cheek);
-    const horn = new T.Mesh(new T.ConeGeometry(0.07, 0.22, 10), matte("#fff3c8"));
-    horn.position.set(s * 0.18, 0.36, -0.06);
-    horn.rotation.z = -s * 0.3;
+    const eye = new T.Group(); eye.position.set(s*.157,.087,.293); head.add(eye);
+    bead(eye,matte("#fff8df"),0,0,.012,.123,.143,.123);
+    bead(eye,irisMat,-s*.014,-.001,.115,.084,.093,.041);
+    bead(eye,pupilMat,-s*.019,.004,.145,.054,.062,.025);
+    bead(eye,new T.MeshBasicMaterial({color:0xffffff}),-.03,.042,.163,.023,.023,.012);
+    bead(eye,new T.MeshBasicMaterial({color:0xfff0c9}),.023,-.026,.166,.010,.011,.009);
+    eyes.push(eye);
+    const brow=bead(head,freckles,s*.159,.224,.32,.122,.043,.059);
+    brow.rotation.z=s*.20;
+    for(let i=0;i<7;i++){
+      const cy=-.005-i*.021+Math.sin(i*2.7)*.043;
+      bead(head,freckles,s*(.291+(i%3)*.024),cy,.268+Math.cos(i*2.3)*.018,.012+(i%3)*.004,.012+(i%2)*.003,.009);
+    }
+    const tooth=new T.Mesh(new T.ConeGeometry(.026,.057,10),hornMat);
+    tooth.rotation.z=pie;tooth.position.set(.13*s,-.183,.475);head.add(tooth);
+    const horn = new T.Group();
+    horn.position.set(s*.19,.316,-.019);
+    for(let i=0;i<8;i++){
+      const radius=.085-i*.008;
+      const ring=bead(horn,hornMat,s*i*.018,i*.036,-i*.013,radius,.035,radius);
+      ring.rotation.z=-s*.39;
+    }
     head.add(horn);
-    const ear = new T.Mesh(new T.ConeGeometry(0.08, 0.2, 3), accent);
-    ear.position.set(s * 0.34, 0.16, -0.05);
-    ear.rotation.z = -s * 1.1;
+    const ear = new T.Group();
+    ear.position.set(s*.325,.145,-.046);
+    for(let i=0;i<3;i++){
+      const frill=bead(ear,accent,s*(.047+i*.015),.095-i*.082,-.022,.119-i*.014,.068,.035);
+      frill.rotation.z=s*(.76-i*.57);
+    }
     head.add(ear);
     (head.userData.ears ||= []).push(ear);
     // Крылышки
     const wingShape = new T.Shape();
     wingShape.moveTo(0, 0);
-    wingShape.quadraticCurveTo(0.25, 0.35, 0.5, 0.3);
-    wingShape.quadraticCurveTo(0.38, 0.15, 0.45, 0.02);
-    wingShape.quadraticCurveTo(0.3, 0.08, 0.25, -0.08);
+    wingShape.quadraticCurveTo(0.28, 0.48, 0.65, 0.40);
+    wingShape.quadraticCurveTo(0.55, 0.18, 0.60, 0.03);
+    wingShape.quadraticCurveTo(0.42, 0.13, 0.31, -0.11);
     wingShape.quadraticCurveTo(0.15, 0.02, 0, 0);
     const wing = new T.Mesh(new T.ExtrudeGeometry(wingShape, { depth: 0.03, bevelEnabled: false }), accent);
     wing.position.set(s * 0.22, 0.65, -0.3);
     wing.scale.set(s * 1, 1, 1);
+    for(const [x,y] of [[.633,.391],[.582,.049],[.307,-.099]]){
+      const curve=new T.QuadraticBezierCurve3(new T.Vector3(.01,0,.036), new T.Vector3(x*.48,y+.08,.041),new T.Vector3(x,y,.036));
+      wing.add(new T.Mesh(new T.TubeGeometry(curve,10,.014,5,false),skin));
+    }
     wing.rotation.y = s * 0.6;
     body.add(wing);
     wing.userData.s = s;
-    const foot = new T.Mesh(new T.SphereGeometry(0.12, 12, 10), skin);
-    foot.scale.set(1, 0.6, 1.3);
-    foot.position.set(s * 0.2, 0.06, 0.18);
-    body.add(foot);
+    const leg = new T.Group(); leg.position.set(s * .195, .23, .075);
+    leg.name = "Dragon spring leg";
+    body.add(leg); legs.push(leg);
+    bead(leg,skin,0,-.077,.018,.116,.150,.109);
+    bead(leg,skin,0,-.170,.105,.127,.072,.155);
+    for(let k=0;k<3;k++)bead(leg,hornMat,(k-1)*.056,-.173,.232-(k===1?0:.019),.025,.024,.044);
   }
   // Гребешок на спине и хвост
   for (let k = 0; k < 4; k++) {
@@ -188,16 +241,54 @@ function dragon() {
   tip.rotation.z = -0.5;
   body.add(tip);
   // Почтальонская сумка через плечо
-  const bag = new T.Mesh(new RoundedBoxGeometry(0.32, 0.24, 0.12, 2, 0.04), glossy("#4f6bff"));
+  const bag = new T.Mesh(new RoundedBoxGeometry(0.32, 0.24, 0.12, 2, 0.04), glossy("#985033"));
   bag.position.set(-0.32, 0.38, 0.22);
   bag.rotation.y = 0.4;
   body.add(bag);
-  const strap = new T.Mesh(new T.TorusGeometry(0.42, 0.025, 6, 30, pie * 0.9), glossy("#4f6bff"));
+  const strap = new T.Mesh(new T.TorusGeometry(0.42, 0.025, 6, 30, pie * 0.9), glossy("#995736"));
   strap.position.set(-0.05, 0.6, 0.05);
   strap.rotation.set(0.2, 0.3, 2.2);
   body.add(strap);
+  const flap = new T.Mesh(new RoundedBoxGeometry(0.32, 0.12, 0.045, 2, 0.037), glossy("#d18748"));
+  flap.position.set(-0.32, 0.43, 0.285);
+  flap.rotation.z = 0.11;
+  body.add(flap);
+  const clasp = new T.Mesh(new T.SphereGeometry(0.028, 10, 7), glossy("#ffe28e", { metalness: 0.5 }));
+  clasp.position.set(-0.31, 0.4, 0.313);
+  body.add(clasp);
+  // Bundle of tied mail and small leather strap seams, readable in the live animation.
+  const bundle=new T.Group();
+  bundle.position.set(.125,.52,.45);bundle.rotation.set(-.26,-.12,-.18);body.add(bundle);
+  for(let i=0;i<4;i++){
+    const env=new T.Mesh(new RoundedBoxGeometry(.37,.275,.035,2,.014),matte(i%2?"#f5dab2":"#fff0cc"));
+    env.position.set((i%3-1)*.017,(i%2)*.024,i*.027);env.rotation.z=(i-1)*.065;bundle.add(env);
+  }
+  for(const [w,h] of [[.37,.019],[.019,.28]]){
+    const tie=new T.Mesh(new T.BoxGeometry(w,h,.017),matte("#a87342"));
+    tie.position.z=.104;bundle.add(tie);
+  }
+  bead(bundle,glossy("#bd5439"),.008,.013,.121,.046,.048,.015);
+  const mailDetail = new T.Group();
+  mailDetail.name="Twine and postage on the dragon's mail";
+  const fiber = matte("#a56b37"), stampEdge = matte("#fff1d5"), stampInk = matte("#b16a8f");
+  const strand=(points,r)=>{
+    const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+    mailDetail.add(new T.Mesh(new T.TubeGeometry(curve,14,r,6,false),fiber));
+  };
+  for(const side of [-1,1]){
+    strand([[0,.067,.130],[side*.045,.099,.147],[side*.088,.102,.147],[side*.081,.070,.145],[side*.037,.059,.144],[0,.067,.130]],.0062);
+    strand([[0,.067,.143],[side*.043,.058,.147],[side*.078,.034,.146]],.005);
+  }
+  const mark = new T.Group(); mark.position.set(.127,.086,.135); mark.rotation.z=.14; mailDetail.add(mark);
+  mark.add(new T.Mesh(new RoundedBoxGeometry(.077,.074,.011,2,.006),stampEdge));
+  const face = new T.Mesh(new RoundedBoxGeometry(.057,.054,.007,2,.003),stampInk);
+  face.position.z=.008;mark.add(face);
+  bead(mark,stampEdge,0,-.002,.013,.013,.016,.004);
+  bundle.add(mailDetail);
+  bead(body,skin,.342,.504,.518,.104,.110,.097);
+  bead(body,skin,-.092,.511,.539,.095,.105,.087);
   g.traverse((o) => o.isMesh && (o.castShadow = true));
-  return { group: g, body, head, eyes, tail, ears: head.userData.ears, wings: body.children.filter((o) => o.userData.s) };
+  return { group: g, body, head, eyes, legs, tail, bundle, mouth: [smile,tongue,jaw], ears: head.userData.ears, wings: body.children.filter((o) => o.userData.s) };
 }
 
 export class World {
@@ -261,94 +352,18 @@ export class World {
   // ---------- Почта ----------
   build() {
     const S = this.scene;
-    // Задняя стена в полоску, пол, окно с закатом
-    const wall = new T.Mesh(
-      new T.PlaneGeometry(40, 16),
-      new T.MeshStandardMaterial({
-        roughness: 0.9,
-        map: canvasTexture(256, 64, (x) => {
-          for (let i = 0; i < 16; i++) {
-            x.fillStyle = i % 2 ? "#ffd8c2" : "#ffc8b0";
-            x.fillRect(i * 16, 0, 16, 64);
-          }
-          x.fillStyle = "#ffffff55";
-          for (let i = 0; i < 16; i++) {
-            x.beginPath();
-            x.arc(i * 16 + 8, 32, 3, 0, 7);
-            x.fill();
-          }
-        }),
-      }),
-    );
-    wall.material.map.wrapS = T.RepeatWrapping;
-    wall.material.map.repeat.set(4, 1);
-    wall.position.set(0, 5, -5);
-    S.add(wall);
-    const skirting = new T.Mesh(new T.BoxGeometry(40, 1.4, 0.2), matte("#c86a5a"));
-    skirting.position.set(0, -0.7, -4.9);
-    S.add(skirting);
-    const floor = new T.Mesh(new T.PlaneGeometry(40, 20), matte("#8a5a4a"));
-    floor.rotation.x = -pie / 2;
-    floor.position.set(0, -1.4, 4);
-    S.add(floor);
-    // Круглое окно с закатом и облаками
-    const win = new T.Group();
-    const sky = new T.Mesh(
-      new T.CircleGeometry(1.6, 48),
-      new T.MeshBasicMaterial({
-        toneMapped: false,
-        map: canvasTexture(128, 128, (x) => {
-          const g = x.createLinearGradient(0, 0, 0, 128);
-          g.addColorStop(0, "#7a6bff");
-          g.addColorStop(0.55, "#ff9fd0");
-          g.addColorStop(1, "#ffd27a");
-          x.fillStyle = g;
-          x.fillRect(0, 0, 128, 128);
-          x.fillStyle = "#ffffffcc";
-          for (const [cx, cy, r] of [[30, 70, 14], [46, 66, 18], [64, 72, 12], [92, 52, 10], [104, 50, 13]]) {
-            x.beginPath();
-            x.arc(cx, cy, r, 0, 7);
-            x.fill();
-          }
-          x.fillStyle = "#fff3b0";
-          x.beginPath();
-          x.arc(84, 98, 16, 0, 7);
-          x.fill();
-        }),
-      }),
-    );
-    win.add(sky);
-    const frame = new T.Mesh(new T.TorusGeometry(1.6, 0.16, 12, 48), glossy("#ffffff"));
-    win.add(frame);
-    for (const r of [0, pie / 2]) {
-      const bar = new T.Mesh(new T.BoxGeometry(3.2, 0.08, 0.06), glossy("#ffffff"));
-      bar.rotation.z = r;
-      win.add(bar);
-    }
-    win.position.set(-5.6, 4.6, -4.9);
-    S.add(win);
-    // Полки с посылками
-    const parcelCols = ["#ff8f5f", "#4f8bff", "#3fbf7a", "#ffd25f", "#b47cff", "#ff5f8a"];
-    for (const [sx, sy] of [[5.4, 2.4], [5.4, 4.4], [-8.6, 1.6]]) {
-      const shelf = new T.Mesh(new RoundedBoxGeometry(3.4, 0.14, 0.9, 2, 0.04), matte("#a8743f"));
-      shelf.position.set(sx, sy, -4.5);
-      shelf.castShadow = shelf.receiveShadow = true;
-      S.add(shelf);
-      let x = sx - 1.4;
-      for (let k = 0; k < 4; k++) {
-        const w = 0.5 + ((k * 7 + sy * 3) % 3) * 0.15,
-          h = 0.4 + ((k * 5 + sx) % 3) * 0.15;
-        const box = new T.Mesh(new RoundedBoxGeometry(w, h, 0.6, 2, 0.05), glossy(parcelCols[(k + Math.round(sy)) % 6], { roughness: 0.6 }));
-        box.position.set(x + w / 2, sy + 0.07 + h / 2, -4.4);
-        box.rotation.y = (k % 2 ? 1 : -1) * 0.12;
-        box.castShadow = true;
-        S.add(box);
-        const ribbon = new T.Mesh(new T.BoxGeometry(0.06, h + 0.01, 0.61), matte("#ffffff"));
-        ribbon.position.copy(box.position);
-        ribbon.rotation.copy(box.rotation);
-        S.add(ribbon);
-        x += w + 0.12;
-      }
+    this.postGarden=buildPostGarden(S);
+    const leafGeo = new T.SphereGeometry(0.21, 10, 6);
+    const leafMats = ["#477746", "#5b9c50", "#a9b964"].map((c) => matte(c));
+    this.vines = [];
+    for (const side of [-1, 1]) for (let i = 0; i < 10; i++) {
+      const leaf = new T.Mesh(leafGeo, leafMats[i % 3]);
+      leaf.position.set(side * (6.6 + Math.sin(i * 0.72) * 0.32), 7.1 - i * 0.27, -4.65);
+      leaf.scale.set(1.48, 0.61, 0.42);
+      leaf.userData.tilt = side * (i % 2 ? 0.64 : -0.72);
+      leaf.rotation.z = leaf.userData.tilt;
+      S.add(leaf);
+      this.vines.push(leaf);
     }
     // Гирлянда из конвертиков
     const env = canvasTexture(64, 44, (x) => {
@@ -379,16 +394,38 @@ export class World {
     }
     // Почтовый ящик — сюда улетают письма
     const box = new T.Group();
-    const body = new T.Mesh(new RoundedBoxGeometry(1.3, 1.7, 1.0, 3, 0.2), glossy("#4f6bff"));
+    box.name = "Red enamel woodland postbox";
+    const enamel=glossy("#ac4936",{roughness:.38,clearcoat:.68});
+    const capEnamel=glossy("#cf674b",{roughness:.36,clearcoat:.61});
+    const body = new T.Mesh(new RoundedBoxGeometry(1.3, 1.7, 1.0, 3, 0.2), enamel);
     body.position.y = 0.85;
     box.add(body);
-    const top = new T.Mesh(new T.CylinderGeometry(0.65, 0.65, 1.0, 32, 1, false, 0, pie), glossy("#4f6bff"));
+    const top = new T.Mesh(new T.CylinderGeometry(0.65, 0.65, 1.0, 32, 1, false, 0, pie), capEnamel);
     top.rotation.set(pie / 2, 0, pie / 2);
     top.position.y = 1.7;
     box.add(top);
-    const slot = new T.Mesh(new RoundedBoxGeometry(0.8, 0.12, 0.1, 2, 0.04), matte("#1a2460"));
+    const slot = new T.Mesh(new RoundedBoxGeometry(0.8, 0.12, 0.1, 2, 0.04), matte("#482722"));
     slot.position.set(0, 1.45, 0.5);
     box.add(slot);
+    const frame=new T.Mesh(new RoundedBoxGeometry(.94,.188,.052,2,.029),glossy("#783726",{roughness:.43}));
+    frame.position.set(0,1.45,.513);
+    box.add(frame);
+    slot.position.z=.548;
+    slot.scale.set(.96,.86,.24);
+    const hinge=new T.Group();
+    hinge.name="Spring-loaded letter slot";
+    hinge.position.set(0,1.498,.568);
+    const flap=new T.Mesh(new RoundedBoxGeometry(.724,.093,.032,2,.015),capEnamel);
+    flap.position.y=-.048;
+    hinge.add(flap);
+    box.add(hinge);
+    const brass=glossy("#dba950",{roughness:.42,metalness:.24});
+    for(const side of [-1,1]){
+      const screw=new T.Mesh(new T.SphereGeometry(.018,8,6),brass);
+      screw.scale.z=.46;
+      screw.position.set(side*.429,1.456,.545);
+      box.add(screw);
+    }
     const badge = new T.Mesh(
       new T.CircleGeometry(0.3, 32),
       new T.MeshBasicMaterial({
@@ -423,7 +460,7 @@ export class World {
     box.position.set(-5.2, 0.4, -2.6);
     box.rotation.y = 0.35;
     S.add(box);
-    this.mailbox = { group: box, flag, slot };
+    this.mailbox = { group: box, flag, slot, hinge };
     // Стол
     const desk = new T.Mesh(new RoundedBoxGeometry(16, 0.5, 4.4, 3, 0.15), glossy("#c98b55", { roughness: 0.55, clearcoat: 0.3 }));
     desk.position.set(0, -0.35, 0);
@@ -432,6 +469,15 @@ export class World {
     const front = new T.Mesh(new T.BoxGeometry(16, 1.3, 0.2), matte("#a8743f"));
     front.position.set(0, -1.15, 2.1);
     S.add(front);
+    const plankMat = ["#b97849","#d29555","#ae7140","#ca8a50"].map(c=>matte(c));
+    for(let i=0;i<11;i++){
+      const plank = new T.Mesh(new RoundedBoxGeometry(1.34,.056,3.98,2,.025),plankMat[i%4]);
+      plank.position.set((i-5)*1.385,-.082,.04);
+      plank.receiveShadow=true; S.add(plank);
+      const grain=new T.Mesh(new T.BoxGeometry(1.23,.007,.012),matte(i%2?"#bd8351":"#aa6c40"));
+      grain.position.set(plank.position.x,-.050,.42+Math.sin(i*6.6)*1.3);
+      grain.rotation.y=.048*Math.cos(i); S.add(grain);
+    }
     // Подставка для плиток
     this.stand = new T.Mesh(new RoundedBoxGeometry(10, 0.22, 0.7, 2, 0.08), glossy("#8a5a3a", { roughness: 0.5 }));
     this.stand.receiveShadow = true;
@@ -481,8 +527,8 @@ export class World {
     // Дракоша
     this.dragon = dragon();
     this.dragon.group.position.set(3.1, 0, -0.9);
-    this.dragon.group.rotation.y = -0.45;
-    this.dragon.group.scale.setScalar(1.35);
+    this.dragon.group.rotation.y = -0.29;
+    this.dragon.group.scale.setScalar(1.62);
     S.add(this.dragon.group);
     this.mood = { happy: 0, sad: 0, blink: 0 };
     // Пламя Дракоши и частицы
@@ -494,6 +540,11 @@ export class World {
     const cam = this.camera;
     // На вертикальном экране главное — плитки и картинка; ящик и Дракоша могут уйти за край
     const tall = aspect < 0.85;
+    const upScene = this.lift || 0;
+    this.dragon.group.position.set(tall ? 1.91 : 3.13, (tall ? .82 : .02) + upScene * .60, tall ? -2.05 : -.94);
+    this.dragon.group.scale.setScalar(tall ? 1.28 : 1.59);
+    this.sheet.position.set(tall ? -1.96 : -3.1, (tall ? 2 : 1.23) + upScene * .48, tall ? -1.95 : -1.2);
+    this.sheet.scale.setScalar(tall ? .82 : 1);
     const half = Math.max(tall ? 2.2 : 4.3, ((this.cols || 6) * STEP) / 2 + (tall ? 0.15 : 0.5)),
       up = this.lift || 0;
     const low = -0.05;
@@ -505,11 +556,8 @@ export class World {
       [0, 3.55 + up, -1.75],
       [-1.1, 3.4 + up, -1.75],
       [1.1, 3.4 + up, -1.75],
-      ...(tall ? [] : [
-        [3.9, 2.1, -0.9],
-        [3.9, -0.1, -0.9],
-        [-4.0, 2.1, -1.2],
-      ]),
+      [tall ? 2.83 : 4.31, (tall ? 3.11 : 2.59) + upScene*.60, tall ? -2.11 : -.96],
+      [tall ? -2.68 : -4.0, (tall ? 2.9 : 2.28) + upScene*.48, tall ? -1.95 : -1.2],
     ].map((p) => new T.Vector3(...p));
     cam.fov = 36;
     cam.aspect = aspect;
@@ -615,6 +663,7 @@ export class World {
       s.mesh.material.opacity = 1;
     });
     this.mailbox.flag.rotation.z = -pie / 2;
+    this.mailbox.hinge.rotation.x = 0;
     this.fit();
   }
   // Индекс буквы в слове (с пробелами) → плитка
@@ -652,8 +701,11 @@ export class World {
     const motion = ++s.motion;
     const m = s.mesh,
       from = m.position.clone();
-    this.tween(0.9, (p) => {
+    const origin = m.getWorldPosition(new T.Vector3());
+    if (!this.motion.matches) this.burst(origin, 14, ["#ffcf65", "#fff3c1", "#eb985f"], 2.4, 1);
+    this.tween(this.motion.matches ? 0.27 : 0.9, (p) => {
       if (motion !== s.motion) return;
+      if (this.motion.matches) { m.material.opacity = 1 - p; return; }
       m.position.set(from.x + p * 1.4, from.y + Math.sin(p * pie) * 1.2 + p * 0.6, from.z + p * 0.8);
       m.rotation.set(p * 1.5, p * 3, p * 4);
       m.material.opacity = 1 - Math.max(0, p - 0.5) * 2;
@@ -697,6 +749,7 @@ export class World {
     if (revision !== this.cardRevision) return;
     // Конверт вылетает из-за плиток и летит в почтовый ящик
     const env = new T.Group();
+    env.name="delivered-letter";
     const paper = new T.Mesh(new RoundedBoxGeometry(1.2, 0.8, 0.06, 2, 0.03), matte("#fffaf0"));
     env.add(paper);
     const flap = new T.Mesh(new T.ConeGeometry(0.62, 0.42, 3), matte("#ffe8c8"));
@@ -710,6 +763,22 @@ export class World {
     env.add(seal);
     env.position.set(0, 0.4, 1.4);
     this.scene.add(env);
+    const ribbons=new T.Group();
+    ribbons.name="airborne-postmarks";
+    this.scene.add(ribbons);
+    const stamps=(this.motion.matches?[]:["#a8cd90","#efb8b2","#a4cbee"]).map((color,i)=>{
+      const stamp=new T.Group();ribbons.add(stamp);
+      const back=new T.Mesh(new RoundedBoxGeometry(.50,.60,.030,2,.014),matte("#fff4d4"));
+      const ink=new T.Mesh(new T.PlaneGeometry(.384,.48),matte(color,{side:T.DoubleSide}));
+      ink.position.z=.019;
+      const mark=new T.Mesh(new T.TorusGeometry(.119,.012,6,24),matte("#8f527b"));
+      mark.position.set(.007,.03,.025);
+      const medal=new T.Mesh(new T.OctahedronGeometry(.088),matte("#fff5bb"));
+      medal.position.set(.007,.03,.032);
+      stamp.add(back,ink,mark,medal);
+      stamp.userData.offset=i*1.77;
+      return stamp;
+    });
     const slot = new T.Vector3();
     this.mailbox.slot.getWorldPosition(slot);
     const from = env.position.clone(),
@@ -720,16 +789,35 @@ export class World {
       env.position.copy(a.lerp(b, p));
       env.rotation.set(0, p * pie * 2 + 0.35, Math.sin(p * pie) * 0.4);
       env.scale.setScalar(1 - p * 0.55);
+      if (revision === this.cardRevision && !this.motion.matches)
+        this.mailbox.hinge.rotation.x = 1.32*T.MathUtils.smoothstep(p,.70,.94);
+      const arc=Math.sin(p*pie);
+      stamps.forEach((card,i)=>{
+        const angle=p*pie*2+card.userData.offset;
+        card.position.copy(env.position).add(new T.Vector3(
+          Math.cos(angle)*arc*(.65+i*.23),
+          Math.sin(angle)*arc*.49+i*arc*.13,
+          .16+Math.sin(angle)*arc*.44
+        ));
+        card.rotation.set(.21*Math.cos(angle),.33*Math.sin(angle),.28*Math.cos(angle));
+        card.scale.setScalar(arc*(1-p*.31));
+      });
+
     });
-    env.removeFromParent();
-    env.traverse((object) => {
-      object.geometry?.dispose();
-      object.material?.dispose();
-    });
+    for(const mesh of [env,ribbons]){
+      mesh.removeFromParent();mesh.traverse((object)=>{
+        object.geometry?.dispose();
+        object.material?.dispose();
+      });
+    }
     if (revision !== this.cardRevision) return;
     this.burst(slot, 30, ["#ffe066", "#ff9fd0", "#7fe8ff", "#ffffff"], 3.2);
-    const f = this.mailbox.flag;
-    this.tween(0.5, (p) => { if (revision === this.cardRevision) f.rotation.z = -pie / 2 + p * (pie / 2); });
+    const f = this.mailbox.flag, hinge = this.mailbox.hinge, open=hinge.rotation.x;
+    this.tween(0.5, (p) => {
+      if (revision !== this.cardRevision) return;
+      f.rotation.z = -pie / 2 + p * (pie / 2);
+      hinge.rotation.x = open * (1-T.MathUtils.smoothstep(p,.06,.63));
+    });
     // Картинка сияет
     this.tween(0.6, (p) => {
       if (revision !== this.cardRevision) return;
@@ -786,15 +874,28 @@ export class World {
       }
     }
     if (this.onFrame) this.onFrame(dt);
+    this.postGarden.sway(t,this.motion.matches);
+    this.vines.forEach((leaf, i) => {
+      leaf.rotation.z = leaf.userData.tilt + (this.motion.matches ? 0 : 0.16 * Math.sin(t * 1.6 + i * 0.58));
+    });
     // Дракоша: дышит, моргает, радуется прыжком, грустит — опускает голову
     const D = this.dragon,
       m = this.mood;
     m.happy *= Math.pow(0.15, dt);
     m.sad *= Math.pow(0.3, dt);
-    D.body.position.y = Math.abs(Math.sin(t * 10)) * 0.35 * m.happy + Math.sin(t * 2) * 0.02 * calm;
+    const pulse = Math.abs(Math.sin(t * 10)), jump = m.happy * calm;
+    D.body.position.y = pulse * .35 * jump + Math.sin(t * 2) * .014 * calm;
+    D.body.scale.set(1 + (.08 - pulse * .145) * jump, 1 + (pulse * .19 - .10) * jump,
+      1 + (.08 - pulse * .145) * jump);
+    for (const [k,leg] of D.legs.entries()) {
+      leg.rotation.x = (-.78 + k * .49) * pulse * jump;
+      leg.rotation.z = (k ? 1 : -1) * (.055 + pulse * .23 * jump);
+    }
     D.head.rotation.x = m.sad * 0.35 + Math.sin(t * 1.4) * 0.04 * calm;
     D.head.rotation.z = Math.sin(t * 0.9) * 0.08 * calm - m.sad * 0.2;
-    for (const w of D.wings) w.rotation.z = w.userData.s * (0.2 + Math.sin(t * (m.happy > 0.1 ? 22 : 3)) * (0.15 + m.happy * 0.5));
+    D.bundle.rotation.z = -.18 + Math.sin(t*2.1)*.028*calm + m.happy*.12;
+    D.mouth[2].position.y = -.25 - Math.min(.058,m.happy*.08);
+    for (const w of D.wings) w.rotation.z = w.userData.s * (0.2 + Math.sin(t * (m.happy > 0.1 ? 22 : 3)) * (0.15 + m.happy * 0.5) * calm);
     // Хвост виляет (от радости — быстро), ушки подрагивают, голова поворачивается к открытой букве
     D.tail.rotation.y = Math.sin(t * (m.happy > 0.1 ? 14 : 2.2)) * (0.12 + m.happy * 0.3) * calm;
     D.ears.forEach((e, i) => {

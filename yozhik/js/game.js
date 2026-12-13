@@ -1,6 +1,6 @@
 // «Ёжик-почтальон»: ребёнок рисует пальцем рельсы от почты до станции, вагончик с ёжиком едет сам.
 // Физика — physics.js (шаг 1/120 с, заезд повторяется точно), картинка — world.js, уровни — levels.js.
-import { World, SKINS, railUp } from "./world.js?v=f915e1e0";
+import { World, SKINS, railUp } from "./world.js?v=lantern-cart-1";
 import { LEVELS, WORLDS, STORIES, FREE_LEVEL } from "./levels.js?v=f915e1e0";
 import { Run, DT, processStroke, makeRail, anchors, canDraw, blockedSegment, SNAP, drawStrokes, fixedRails, railAt, predictJumps, bendRail } from "./physics.js?v=f915e1e0";
 
@@ -247,7 +247,11 @@ function startLevel(i, quiet = false) {
   refresh();
   hideHand();
   world.ghost(null);
-  if (quiet || free) return;
+  if (!quiet) introduceLevel(worldChanged);
+}
+function introduceLevel(worldChanged = false) {
+  if (li === "free") return;
+  const delivered = (save.stars[level.id] || 0) > 0;
   // Голос: знакомство, кто ждёт посылку, что нового на этой горке
   const seq = [];
   if (level.id === 1 && !save.heard.hello) {
@@ -281,6 +285,8 @@ function paintStamps(n) {
 }
 function setMode(m) {
   mode = m;
+  world.setCinematic(m);
+  document.body.classList.toggle("mail-title", m === "title");
   const go = el("go");
   go.classList.toggle("stop", m === "run");
   go.querySelector("span").textContent = m === "run" ? "Стоп" : "Поехали!";
@@ -791,7 +797,7 @@ world.onFrame = (dt) => {
       if (run.mode === "air") up = run.dir[0] >= 0 ? [-run.dir[1], run.dir[0]] : [run.dir[1], -run.dir[0]];
       else up = railUp(run.rail, run.s, sideOf(run.rail));
       world.placeWagon(run.pos, run.dir, up, run.speed, dt);
-      world.follow(mode === "run" ? run.pos : null);
+      world.follow(mode === "run" ? run.pos : null, run.mode === "air");
       if (mode === "run") Sound.roll(run.speed, run.mode === "air");
       else Sound.stopRoll();
     }
@@ -925,7 +931,9 @@ el("play").onclick = () => {
   unlock();
   Sound.whistle();
   el("title").hidden = true;
-  startLevel(li);
+  setMode("edit");
+  refresh();
+  introduceLevel();
 };
 // Телефон стоя: можно играть и так
 el("portrait-ok").onclick = () => {

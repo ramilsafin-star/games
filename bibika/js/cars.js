@@ -3,9 +3,9 @@ const CARS = {
   racer: {
     name: "Вспышка",
     kind: "sport",
-    color: "#ff3e48",
-    light: "#ff9271",
-    dark: "#ab163c",
+    color: "#f15b12",
+    light: "#ffa660",
+    dark: "#ac350c",
     horn: "high",
     power: "Нитро",
     icon: "🔥",

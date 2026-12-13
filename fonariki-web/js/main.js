@@ -9,9 +9,9 @@ import * as S from "./save.js?v=16ea7301";
 import { t, setLang, getLang, fireflyName, KINDS } from "./lang.js?v=16ea7301";
 import { Renderer, LEVELS, guessLevel } from "./post.js?v=16ea7301";
 import { makeSky, MOON_DIR, SUN_DIR } from "./sky.js?v=16ea7301";
-import { buildWorld, U } from "./world.js?v=16ea7301";
-import { makeCharacter, makeShadow } from "./actors.js?v=16ea7301";
-import { Glows, GroundGlows, Particles, makeFlame, makeBeams } from "./fx.js?v=16ea7301";
+import { buildWorld, U } from "./world.js?v=lantern-route6";
+import { makeCharacter, makeShadow } from "./actors.js?v=lantern-route6";
+import { Glows, GroundGlows, Particles, makeFlame, makeBeams } from "./fx.js?v=lantern-route6";
 import { Sound } from "./sound.js?v=16ea7301";
 import { Input } from "./input.js?v=16ea7301";
 
@@ -121,6 +121,7 @@ let dawnK = 0.22; // 0 — ночь, 1 — день; сумерки около 0
 let forceDawn = null; // для съёмки карточки
 let fogK = 0;
 let windK = 1;
+let campPulseStart = -10;
 let flash = 0; // вспышка костра при подкормке
 let frostK = 0;
 let shake = 0;
@@ -303,6 +304,7 @@ function handle(e) {
     case "feed": {
       e.recs.forEach((rec, i) => fly(jarPos(e.who), fireTop, C.kindOf(rec).color, i * 0.13, 0.7, 0.5, 4));
       flash = Math.min(1.6, flash + 0.4 + e.recs.length * 0.12);
+      campPulseStart = time;
       setTimeout(() => sparks.burst(30, 0, 3, 0, "#ffb050", 7, 0.45, 1.2, { k: 2.5, up: 5, grav: 2, drag: 0.4 }), 600);
       if (e.who.isPlayer || distTo(e.who) < 30) Sound.feed(e.recs.length);
       bumpCoins();
@@ -705,6 +707,7 @@ function paintMenu() {
   updateQuest();
 }
 function play() {
+  campPulseStart = -10;
   closeSheet(true);
   Sound.unlock();
   run = new Run(save, layout, { crew: save.crew, snacks: snackBonus ? C.FOOD.max + C.AD.snackBonus : 0 });
@@ -1199,6 +1202,7 @@ function frame(now) {
   fireLight.distance = (run ? run.radius : 30) * 1.35 + 8;
   U.uFire.value.set(0, 2.6, 0, power * flick * (1 - dawnK * 0.5));
   U.uRadius.value = run ? run.radius : C.radius(60);
+  U.uCampPulse.value = run && !run.showcase ? time - campPulseStart : 10;
   world.camp.embersBed.material.color.copy(fireColor).multiplyScalar(0.6 + power * 1.4);
   emberClock += dt * (8 + power * 30);
   while (emberClock > 1) {
@@ -1470,7 +1474,12 @@ function drawGlows(dt) {
   glows.add(0, 2.6, 0, tmpCol.set("#ff8a3a").multiplyScalar(0.22 * (0.4 + lightK()) * (1 - dawnK * 0.7)), 5 + lightK() * 3, 5, 1);
   const fireR = run ? run.radius : 30;
   ground.add(0, 0, "#ff8a3a", fireR * 0.5 + 4, 0.16 * (0.3 + lightK()) * (1 - dawnK));
-  for (const a of people()) if (!a.frozen && !run.showcase) ground.add(a.x, a.z, "#ffb860", a.isPlayer ? 7 : 5, 0.22 * fade);
+  for (const a of people()) {
+    if (a.frozen || run.showcase) continue;
+    const w = charOf(a).lampWorld;
+    ground.add(w.x, w.z, "#ffbf62", a.isPlayer ? 8.5 : 5, (a.isPlayer ? 0.32 : 0.19) * fade);
+    if (a.isPlayer) glows.add(w.x, w.y, w.z, "#ffbd68", 1.15 + 0.13 * Math.sin(time * 11), 0, 0.65 * (1 - dawnK));
+  }
   glows.end();
   ground.end();
 }

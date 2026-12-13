@@ -1,12 +1,12 @@
 // «Вихрь»: экраны, управление, раунд, магазин, звук и связь с VK.
 import { MAPS, Round, SKILL_NAMES, POWERS, BOSS_TIME, GOLD_TIME } from "./rules.js?v=ae43a6e1";
-import { View, QUALITY_NAMES } from "./view.js?v=ae43a6e1";
+import { View, QUALITY_NAMES } from "./view.js?v=violet-landing-3";
 import { Sound } from "./sound.js?v=ae43a6e1";
 import { readStorage, writeStorage } from "./kit.js?v=ae43a6e1";
 import {
   SAVE_KEY, cleanSave, UPGRADES, SKINS, TRAILS, BOTS, upgradeEffects, upgradePrice, buyUpgrade, buyItem, applyResult, progress,
   missionState, today, BOSS_COINS,
-} from "./economy.js?v=ae43a6e1";
+} from "./economy.js?v=ae43a6e1-scene2";
 
 const id = (name) => document.getElementById(name);
 const host = () => window.vkGameHost;

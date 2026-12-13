@@ -118,20 +118,118 @@ function painted(w, h, draw, lit = false) {
     : new T.MeshBasicMaterial({ map: texture, transparent: true });
 }
 // Покупатели. Модели те же, что в «Пломбирчике»: порядок pals совпадает с customers в game.js.
+const foxCloth = "#285638", brimCloth = "#174631", foxCream = "#ffe6b7";
 export const pals = [
   { kind: "bear", fur: "#be7a4e", muzzle: "#f4ca90", shirt: "#6fb9be", ear: "#de9e75", brow: "#945b42", lick: true },
-  { kind: "fox", fur: "#ed874e", muzzle: "#fff0cd", shirt: "#b3a7df", ear: "#864c4b", brow: "#945b42" },
-  { kind: "bunny", fur: "#c3b5dd", muzzle: "#fff0df", shirt: "#f3bd65", ear: "#eb9cae", brow: "#a290b5", hop: true },
+  { kind: "fox", fur: "#da681e", muzzle: foxCream, shirt: foxCloth, ear: "#d38970", brow: "#77371e" },
+  { kind: "bunny", fur: "#a69993", muzzle: "#ffeed7", shirt: "#d9a83b", ear: "#cd8f87", brow: "#79675e", hop: true },
   { kind: "cat", fur: "#aab4c9", muzzle: "#fff6ea", shirt: "#ff9fae", ear: "#f6b3c0", brow: "#727c98", nose: "#e9798d", lick: true },
   { kind: "pig", fur: "#f7b0bf", muzzle: "#ffc9d4", shirt: "#7dc3e6", ear: "#e7869d", brow: "#c46a82", hop: true },
   { kind: "panda", fur: "#fbf7ef", muzzle: "#fffaf2", shirt: "#ffcf5c", ear: "#4a3c45", brow: "#4a3c45", limb: "#4a3c45", lick: true },
 ];
+const furLooks = new Map();
+function brushFur(color) {
+  if (!furLooks.has(color)) {
+    const random = randSource(67);
+    const strands = Array.from({length: 9600}, (_, i) => {
+      const x = random() * 512, y = random() * 256, t = x / 512 * Math.PI * 2;
+      return [x, y, 2.2 + random() * 6.7, Math.sin(t * 3 + y / 131) * 0.65,
+        0.37 + random() * 0.68, i % 4];
+    });
+    const trace = (ctx, x, y, len, lean) => {
+      ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + lean * 2, y + len * 0.52, x + lean * 4.8, y + len);
+      ctx.stroke();
+    };
+    const draw = (ctx, w, h, relief) => {
+      ctx.fillStyle = relief ? "#777777" : color;
+      ctx.fillRect(0, 0, w, h);
+      ctx.lineCap = "round";
+      for (const [x, y, len, lean, width, tint] of strands) {
+        ctx.lineWidth = relief ? width + 0.3 : width;
+        ctx.strokeStyle = relief
+          ? (tint ? "rgba(220,220,220,.38)" : "rgba(32,32,32,.31)")
+          : (tint ? "rgba(255,230,191,.18)" : "rgba(53,26,22,.20)");
+        trace(ctx, x, y, len, lean);
+        if (x < 6) trace(ctx, x + w, y, len, lean);
+        if (x > w - 6) trace(ctx, x - w, y, len, lean);
+      }
+    };
+    const map = texture(512, 256, (ctx, w, h) => draw(ctx, w, h, false));
+    const bumpMap = texture(512, 256, (ctx, w, h) => draw(ctx, w, h, true));
+    bumpMap.colorSpace = T.NoColorSpace;
+    furLooks.set(color, new T.MeshPhysicalMaterial({
+      map, bumpMap, bumpScale: 0.038, roughness: 0.87, sheen: 0.39,
+      sheenColor: new T.Color(color).lerp(new T.Color("#ffe1bc"), 0.45), sheenRoughness: 0.79,
+    }));
+  }
+  return furLooks.get(color);
+}
+function foxEye(p, side, shift = 0) {
+  const pupil = group(p, side * 0.302, 0.098, 0.474);
+  pupil.rotation.y = side * 0.25;
+  pupil.rotation.z = side * 0.09;
+  orb(pupil, 0, 0, 0, 0.150, 0.179, 0.082, "#863e27");
+  orb(pupil, 0, 0, 0.047, 0.124, 0.150, 0.071, "#fff3de");
+  orb(pupil, shift, -0.015, 0.109, 0.086, 0.106, 0.040, "#753817");
+  glossy(() => orb(pupil, shift + 0.007, -0.016, 0.136, 0.056, 0.080, 0.029, "#241923"));
+  orb(pupil, shift - 0.017, 0.022, 0.160, 0.025, 0.029, 0.011, "#fff6e3");
+  orb(pupil, shift + 0.035, -0.050, 0.155, 0.011, 0.012, 0.007, "#fff6e3");
+}
+export function woodlandGuest(p, kind, x, z, size) {
+  const root = group(p, x, 0, z);
+  root.scale.setScalar(size);
+  if (kind === "rabbit") {
+    const guest = animal(root, 2);
+    root.rotation.y = 0.22;
+    return { ...guest, root };
+  }
+  root.rotation.y = -0.28;
+  const body = group(root);
+  orb(body, 0, 1.24, -0.19, 0.59, 0.86, 0.48, "#603d2e");
+  orb(body, 0, 0.63, 0.08, 0.41, 0.57, 0.36, "#ad743e");
+  orb(body, 0, 0.63, 0.22, 0.43, 0.43, 0.28, "#2c6973");
+  const random = randSource(59);
+  for (let i = 0; i < 107; i++) {
+    const theta = (i * 2.4) % (2 * pie), dy = 1 - (i + 0.5) * 2 / 107;
+    const spread = Math.sqrt(1 - dy * dy), dx = Math.cos(theta) * spread, dz = Math.sin(theta) * spread;
+    if (dz > 0.39 && Math.abs(dx) < 0.78) continue;
+    const quill = cone(body, dx * 0.66, 1.25 + dy * 0.77, -0.18 + dz * 0.47, 0.040 + random()*0.02, 0.18 + random()*0.2, ["#67402c","#86563a","#b78757","#4d3025","#c79b6a"][i % 5]);
+    quill.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx, dy * 0.75 + 0.15, dz).normalize());
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = i * 0.16 - 0.31, x = Math.cos(a) * 0.59, y = 1.62 + Math.sin(a) * 0.45;
+    const tuft = cone(body, x, y, 0.12 + Math.sin(i * 1.6) * 0.10, 0.045 + random() * 0.021, 0.20 + random() * 0.19,
+      ["#603828", "#926446", "#b48758", "#5a3727"][i % 4]);
+    tuft.rotation.z = -(a < 0 ? 0 : (pie / 2 - a) * 0.8);
+    tuft.rotation.x = -0.29 - random() * 0.29;
+  }
+  bake(body);
+  const head = group(root, 0, 1.44, 0.12), mask = group(head);
+  orb(mask, 0, 0, 0, 0.48, 0.43, 0.39, "#bd824a");
+  orb(mask, 0, -0.09, 0.28, 0.41, 0.27, 0.24, "#f2c487");
+  orb(mask, 0, -0.045, 0.54, 0.090, 0.057, 0.054, "#38241f");
+  line(mask, [[-0.123,-0.13,0.50],[-0.06,-0.168,0.516],[0,-0.18,0.521],[0.067,-0.16,0.516],[0.113,-0.12,0.50]], 0.014, "#592825");
+  const eyes = group(head);
+  for (const side of [-1, 1]) {
+    const ear = orb(mask, side * 0.41, 0.21, 0.08, 0.13, 0.16, 0.078, "#c98d5b"); ear.rotation.z = side * -0.3;
+    orb(mask, side * 0.415, 0.22, 0.131, 0.084, 0.105, 0.034, "#e5aa83");
+    orb(mask, side * 0.28, -0.095, 0.416, 0.062, 0.047, 0.023, "#d78e72");
+    orb(eyes, side * 0.199, 0.11, 0.365, 0.061, 0.073, 0.034, "#38241f");
+    orb(eyes, side * 0.199 - 0.014, 0.134, 0.396, 0.018, 0.021, 0.009, "#fff3dd");
+    orb(mask, side * 0.42, -0.54, 0.19, 0.14, 0.25, 0.16, "#c99258").rotation.z = side * 0.46;
+  }
+  bake(mask); bake(eyes);
+  return { root, head, eyes };
+}
 export function animal(p, index) {
   const { kind, fur, muzzle, shirt, ear, brow, nose = cocoa } = pals[index],
     limb = pals[index].limb || fur,
     root = group(p),
     body = group(root);
-  orb(body, 0, 0.94, 0, 0.58, 0.77, 0.48, fur);
+  const fox = kind === "fox";
+  const velvet = fox || kind === "bunny" ? brushFur(fur) : fur;
+  orb(body, 0, 0.94, 0, 0.58, 0.77, 0.48, velvet);
   orb(body, 0, 0.84, 0.05, 0.6, 0.54, 0.48, shirt);
   orb(body, -0.29, 0.21, 0.13, 0.28, 0.21, 0.33, limb);
   orb(body, 0.29, 0.21, 0.13, 0.28, 0.21, 0.33, limb);
@@ -141,11 +239,28 @@ export function animal(p, index) {
     orb(body, s * 0.23, 1.21, 0.416, 0.048, 0.05, 0.035, "#ffe897");
     orb(body, s * 0.56, 1.1, 0.19, 0.2, 0.34, 0.2, limb).rotation.z = s * 0.48;
   }
+  if (fox) {
+    orb(body, 0, 1.26, 0.25, 0.44, 0.25, 0.25, "#dab67e");
+    box(body, 0, 0.96, 0.46, 0.64, 0.62, 0.16, foxCloth, 0.077);
+    box(body, 0, 0.85, 0.553, 0.34, 0.24, 0.037, brimCloth, 0.027);
+    for (const side of [-1, 1]) {
+      box(body, side * 0.21, 1.25, 0.46, 0.105, 0.40, 0.07, foxCloth, 0.027).rotation.z = side * 0.12;
+      orb(body, side * 0.224, 1.18, 0.509, 0.036, 0.036, 0.017, "#ddac55");
+      orb(body, side * 0.56, 1.22, 0.2, 0.17, 0.145, 0.17, "#e6c497").rotation.z = side * 0.5;
+    }
+  } else if (kind === "bunny") {
+    const scarf = orb(body, 0, 1.277, 0.22, 0.46, 0.133, 0.40, "#dcac3d");
+    scarf.rotation.z = -0.09;
+    orb(body, -0.27, 1.243, 0.54, 0.112, 0.101, 0.063, "#e4b54a");
+    const frill = box(body, -0.31, 1.09, 0.56, 0.14, 0.29, 0.047, "#d4a348", 0.027);
+    frill.rotation.z = -0.31;
+  }
   bake(body);
   const tail = group(root, 0.4, 0.63, -0.22);
   if (kind === "fox") {
-    orb(tail, 0.29, 0.24, 0, 0.23, 0.48, 0.23, fur).rotation.z = -0.78;
-    orb(tail, 0.55, 0.49, 0, 0.155, 0.25, 0.15, muzzle).rotation.z = -0.72;
+    orb(tail, 0.45, 0.29, 0, 0.32, 0.65, 0.30, "#bf571e").rotation.z = -0.75;
+    orb(tail, 0.55, 0.395, 0.05, 0.28, 0.50, 0.26, velvet).rotation.z = -0.71;
+    orb(tail, 0.76, 0.625, 0.032, 0.225, 0.31, 0.21, brushFur(muzzle)).rotation.z = -0.57;
   } else if (kind === "cat") {
     // Длинный хвост загибается вверх сбоку от туловища
     line(
@@ -174,9 +289,29 @@ export function animal(p, index) {
   if (tail.children.length) bake(tail);
   const head = group(root, 0, 1.9, 0.04),
     mask = group(head);
-  orb(mask, 0, 0, 0, 0.76, 0.68, 0.6, fur);
+  orb(mask, 0, 0, 0, 0.76, 0.68, 0.6, velvet);
   for (const s of [-1, 1]) {
-    if (kind === "fox" || kind === "cat") {
+    if (fox) {
+      // Thick sculpted ears, cream cheek ruffs and a small canvas cap.
+      const shape = new T.Shape();
+      shape.moveTo(-0.25, -0.11); shape.quadraticCurveTo(-0.32, 0.13, -0.04, 0.74);
+      shape.quadraticCurveTo(0.018, 0.88, 0.087, 0.70); shape.quadraticCurveTo(0.31, 0.16, 0.25, -0.05);
+      shape.quadraticCurveTo(0, -0.16, -0.25, -0.11);
+      const shell = new T.ExtrudeGeometry(shape, { curveSegments: 8, depth: 0.12, bevelEnabled: true, bevelSize: 0.040, bevelThickness: 0.055, bevelSegments: 2 });
+      const e = group(mask, s * 0.49, 0.35, -0.08); e.rotation.set(-0.10, s * 0.32, -s * 0.41);
+      mesh(e, shell, "#70351f", 0, 0, 0);
+      const outside = mesh(e, shell, velvet, 0, 0.018, 0.045); outside.scale.set(0.89, 0.91, 0.78);
+      const buff = mesh(e, shell, "#f6d4ad", 0, 0.06, 0.13); buff.scale.set(0.71, 0.75, 0.46);
+      const inside = mesh(e, shell, ear, 0, 0.10, 0.176); inside.scale.set(0.52, 0.56, 0.21);
+      const cheek = orb(mask, s * 0.367, -0.231, 0.347, 0.390, 0.182, 0.238, brushFur(muzzle));
+      cheek.rotation.set(0.06, s * -0.11, s * 0.31);
+      for (let i = 0; i < 3; i++)
+        orb(mask, s * (0.50 + i * 0.037), -0.25 + i * 0.073, 0.38, 0.211 - i * 0.025, 0.044, 0.094, brushFur(muzzle))
+          .rotation.z = s * (0.26 + 0.06 * i);
+      orb(mask, s * 0.15, -0.156, 0.585, 0.265, 0.157, 0.178, brushFur(muzzle));
+      for (let i = 0; i < 3; i++)
+        orb(mask, s * (0.285 + 0.065 * i), -0.151 - (i % 2) * 0.044, 0.727 - i * 0.044, 0.010, 0.010, 0.008, "#99694b");
+    } else if (kind === "cat") {
       // Треугольные ушки: у кошки поменьше и ближе к макушке
       const cat = kind === "cat",
         shape = new T.ConeGeometry(cat ? 0.25 : 0.31, cat ? 0.46 : 0.65, 3);
@@ -212,8 +347,8 @@ export function animal(p, index) {
       orb(mask, s * 0.27, 0.07, 0.49, 0.15, 0.18, 0.085, "#5a4a54").rotation.z =
         s * 0.5;
     }
-    orb(mask, s * 0.42, -0.11, 0.45, 0.125, 0.068, 0.058, "#ef9a8f");
-    if (kind !== "pig")
+    if (!fox) orb(mask, s * 0.42, -0.11, 0.45, 0.125, 0.068, 0.058, "#ef9a8f");
+    if (!fox && kind !== "pig")
       orb(mask, s * 0.13, -0.14, 0.53, 0.23, 0.16, 0.16, muzzle);
     if (kind === "cat")
       for (const dy of [-0.06, 0.03])
@@ -231,7 +366,7 @@ export function animal(p, index) {
   // У поросёнка рот ниже пятачка и прямо на щеках, без белой мордочки
   const my = kind === "pig" ? -0.05 : 0,
     mz = kind === "pig" ? -0.1 : 0;
-  line(
+  if (!fox) line(
     mask,
     [
       [-0.12, -0.2 + my, 0.661 + mz],
@@ -247,14 +382,28 @@ export function animal(p, index) {
     line(
       mask,
       [
-        [s * 0.18, 0.245, 0.528],
-        [s * 0.252, 0.264, 0.53],
-        [s * 0.332, 0.23, 0.5],
+        [s * 0.18, fox ? 0.309 : 0.245, 0.528],
+        [s * 0.252, fox ? 0.335 : 0.264, 0.53],
+        [s * 0.352, fox ? 0.289 : 0.23, 0.5],
       ],
-      0.024,
+      fox ? 0.034 : 0.024,
       brow,
     );
-  if (kind === "pig") {
+  if (fox) {
+    orb(mask, 0, -0.298, 0.626, 0.237, 0.124, 0.076, "#592b26");
+    orb(mask, 0.038, -0.345, 0.683, 0.137, 0.059, 0.023, "#d47764").rotation.z = 0.14;
+    orb(mask, -0.009, -0.196, 0.671, 0.22, 0.09, 0.101, muzzle);
+    orb(mask, 0, -0.09, 0.744, 0.122, 0.070, 0.069, "#312124");
+    orb(mask, -0.030, -0.064, 0.802, 0.039, 0.016, 0.010, "#9a7766");
+    const cap = group(mask, -0.075, 0.495, 0.20);
+    cap.rotation.set(-0.11, -0.19, 0.13);
+    orb(cap, 0, 0.06, -0.06, 0.45, 0.25, 0.37, foxCloth);
+    orb(cap, 0.019, -0.068, 0.12, 0.485, 0.067, 0.37, brimCloth);
+    orb(cap, 0.02, 0.005, -0.003, 0.45, 0.054, 0.35, "#346742");
+    orb(cap, 0.011, 0.298, -0.07, 0.04, 0.026, 0.04, "#4c7f46");
+    const logo = orb(cap, -0.01, 0.108, 0.270, 0.11, 0.061, 0.019, "#9ba657"); logo.rotation.z = 0.41;
+    line(cap, [[-0.079, 0.077, 0.282], [0.072, 0.132, 0.284]], 0.006, "#638447");
+  } else if (kind === "pig") {
     // Пятачок с двумя дырочками
     const snout = disk(mask, 0, -0.09, 0.6, 0.17, 0.14, muzzle);
     snout.rotation.x = pie / 2;
@@ -265,8 +414,11 @@ export function animal(p, index) {
   bake(mask);
   const eyes = group(head);
   for (const s of [-1, 1]) {
-    orb(eyes, s * 0.276, 0.09, 0.538, 0.069, 0.094, 0.043, cocoa);
-    orb(eyes, s * 0.276 - 0.017, 0.122, 0.578, 0.022, 0.027, 0.013, "#fffaf0");
+    if (fox) foxEye(eyes, s, 0.009);
+    else {
+      orb(eyes, s * 0.276, 0.09, 0.538, 0.086, 0.11, 0.047, cocoa);
+      orb(eyes, s * 0.276 - 0.017, 0.122, 0.578, 0.024, 0.029, 0.013, "#fffaf0");
+    }
   }
   bake(eyes);
   const dab = orb(head, 0.048, -0.047, 0.732, 0.065, 0.044, 0.022, "#ff9bb0");
@@ -317,9 +469,6 @@ export function shadow(p, x, z, w, d, y = 0.012) {
 // Начало координат модели — середина дна, чтобы товар ровно стоял на ленте.
 // =====================================================
 const coneGeo = new T.ConeGeometry(1, 1, 18);
-const prism = new T.CylinderGeometry(1, 1, 1, 3);
-prism.rotateZ(pie / 2);
-prism.rotateX(-pie / 2);
 function cone(p, x, y, z, r, h, c) {
   const m = mesh(p, coneGeo, c, x, y, z);
   m.scale.set(r, h, r);
@@ -342,8 +491,14 @@ const gingham = painted(
 );
 const build = {
   apple(g) {
-    glossy(() => orb(g, 0, 0.2, 0, 0.21, 0.2, 0.21, "#ef3b3b"));
-    orb(g, -0.07, 0.29, 0.13, 0.05, 0.035, 0.03, "#ff9a8a");
+    glossy(() => {
+      orb(g, 0, 0.185, 0, 0.194, 0.178, 0.183, "#b72526");
+      orb(g, 0.01, 0.223, 0, 0.205, 0.161, 0.192, "#c62d28");
+    });
+    for (let i = 0; i < 13; i++) {
+      const t = i * 2.4;
+      orb(g, Math.sin(t) * 0.158, 0.215 + Math.cos(i * 3.3) * 0.073, Math.cos(t) * 0.175, 0.007, 0.007, 0.007, "#e29059");
+    }
     line(g, [[0, 0.36, 0], [0.01, 0.43, 0], [0.04, 0.47, 0]], 0.014, "#7a4b2e");
     orb(g, 0.07, 0.44, 0, 0.07, 0.022, 0.04, "#4fb05a").rotation.z = 0.5;
   },
@@ -362,18 +517,17 @@ const build = {
       orb(g, -0.28, 0.12 + a * 0.06, a * 0.05, 0.1, 0.03, 0.03, "#45b35a").rotation.z = a;
   },
   milk(g) {
-    box(g, 0, 0.18, 0, 0.26, 0.36, 0.26, "#f7fbff", 0.03);
-    box(g, 0, 0.17, 0, 0.27, 0.15, 0.27, "#3d9bff", 0.02);
-    const roof = mesh(g, prism, "#f7fbff", 0, 0.435, 0);
-    roof.scale.set(0.26, 0.15, 0.15);
-    box(g, 0, 0.52, 0, 0.27, 0.035, 0.035, "#3d9bff", 0.01);
-    orb(g, 0, 0.17, 0.14, 0.05, 0.065, 0.02, "#ffffff");
+    const shape = [[0.08, 0], [0.132, 0.03], [0.138, 0.28], [0.118, 0.36], [0.063, 0.43], [0.061, 0.51]]
+      .map(([r, h]) => new T.Vector2(r, h));
+    glossy(() => mesh(g, new T.LatheGeometry(shape, 24), "#f4ead1", 0, 0, 0));
+    disk(g, 0, 0.52, 0, 0.073, 0.054, "#447ca5");
+    disk(g, 0, 0.194, 0, 0.140, 0.14, "#77a4b9");
+    orb(g, 0, 0.19, 0.141, 0.038, 0.048, 0.015, "#f5ead0");
   },
   bread(g) {
     orb(g, 0, 0.13, 0, 0.36, 0.13, 0.15, "#e8a24f");
     for (const x of [-0.16, 0, 0.16]) {
-      const cut = box(g, x, 0.25, 0, 0.04, 0.02, 0.16, "#b66d2c", 0.01);
-      cut.rotation.y = 0.6;
+      line(g, [[x - 0.046, 0.231, 0.095], [x, 0.258 - Math.abs(x) * 0.06, 0], [x + 0.064, 0.231 - Math.abs(x) * 0.07, -0.077]], 0.013, "#f0ca83");
     }
   },
   cheese(g) {
@@ -387,12 +541,29 @@ const build = {
       orb(g, x, y, z + 0.05, r, r, 0.01, "#e5a91f");
   },
   honey(g) {
+    const jarShape = [[.104,0],[.137,.025],[.146,.079],[.147,.212],[.132,.275],[.100,.291],[.097,.315]]
+      .map(v=>new T.Vector2(...v));
     glossy(() => {
-      disk(g, 0, 0.15, 0, 0.14, 0.28, "#f2a020");
-      disk(g, 0, 0.32, 0, 0.12, 0.06, "#8a5a33");
+      mesh(g,new T.LatheGeometry(jarShape,30),"#dc8c26",0,0,0);
+      disk(g,0,.261,0,.129,.026,"#f1ae43");
     });
-    disk(g, 0, 0.15, 0, 0.145, 0.12, "#fff2c4");
-    orb(g, 0, 0.15, 0.145, 0.05, 0.045, 0.01, "#f2a020");
+    const cloth = mesh(g,new T.CylinderGeometry(.131,.153,.063,20,1), "#e8d0a5",0,.329,0);
+    const cp=cloth.geometry.getAttribute("position");
+    for(let i=0;i<cp.count;i++){
+      const x=cp.getX(i),z=cp.getZ(i),a=Math.atan2(z,x);
+      if(cp.getY(i)<0) cp.setXYZ(i,x*(1+.07*Math.cos(a*10)),cp.getY(i)+.0045*Math.sin(a*10),z*(1+.07*Math.cos(a*10)));
+    }
+    cloth.geometry.computeVertexNormals();
+    const neck=mesh(g,new T.TorusGeometry(.146,.008,7,30),"#ab8052",0,.312,0);
+    neck.rotation.x=pie/2;
+    for(const sign of [-1,1]){
+      line(g,[[0,.312,.156],[.038*sign,.342,.166],[.065*sign,.32,.178],[.037*sign,.30,.168],[0,.312,.155]],.0048,"#9f744b");
+      line(g,[[0,.31,.158],[.03*sign,.287,.159],[.049*sign,.266,.15]],.0043,"#a67b51");
+    }
+    orb(g,0,.309,.160,.012,.011,.009,"#ac8055");
+    const medallion=orb(g,0,.151,.145,.084,.057,.006,"#f4d18c");
+    medallion.rotation.z=.12;
+    orb(g,0,.152,.151,.025,.023,.005,"#d08228");
   },
   jam(g) {
     glossy(() => disk(g, 0, 0.14, 0, 0.13, 0.26, "#d62d4f"));
@@ -523,171 +694,340 @@ export const beltTexture = texture(128, 32, (ctx) => {
 });
 beltTexture.wrapS = T.RepeatWrapping;
 beltTexture.repeat.set(6, 1);
-const leafGreens = ["#3fae5b", "#64c56c", "#2f8f55", "#8fd65f"];
+const leafGreens = ["#375b24", "#62963b", "#294820", "#87a93c", "#b0be49", "#527f34"];
 function leaf(p, x, y, z, s, c, a = 0) {
-  const l = orb(p, x, y, z, 0.16 * s, 0.07 * s, 0.035 * s, c);
-  l.rotation.z = a;
-  return l;
-}
-function plant(p, x, z, s) {
-  const g = group(p, x, 0, z);
+  const shape = new T.Shape();
+  shape.moveTo(-0.2, 0);
+  shape.bezierCurveTo(-0.09, 0.13, 0.08, 0.105, 0.2, 0);
+  shape.bezierCurveTo(0.08, -0.105, -0.09, -0.08, -0.2, 0);
+  const g = group(p, x, y, z);
   g.scale.setScalar(s);
-  glossy(() => disk(g, 0, 0.3, 0, 0.32, 0.6, "#ff7a5c"));
-  disk(g, 0, 0.6, 0, 0.3, 0.04, "#6b4a2b");
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * pie * 2,
-      h = 0.9 + (i % 3) * 0.3;
-    line(g, [[0, 0.6, 0], [Math.cos(a) * 0.2, h - 0.1, Math.sin(a) * 0.2], [Math.cos(a) * 0.45, h, Math.sin(a) * 0.45]], 0.02, "#3c8f4e");
-    const l = orb(g, Math.cos(a) * 0.5, h + 0.02, Math.sin(a) * 0.5, 0.28, 0.06, 0.16, leafGreens[i % 4]);
-    l.rotation.y = -a;
-    l.rotation.z = 0.3;
+  g.rotation.set(0.27 * Math.sin(x + y), 0.36 * Math.sin(z + y), a);
+  const blade = mesh(g, new T.ExtrudeGeometry(shape, { curveSegments: 4, depth: 0.012, bevelEnabled: false }), c, 0, 0, 0);
+  blade.rotation.x = 0.08;
+  line(g, [[-0.18, 0, 0.014], [-0.06, 0.018, 0.015], [0.15, 0, 0.014]], 0.0045, "#a2a756");
+  return g;
+}
+function randSource(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+function woodTexture(seed, tone, gap, planks) {
+  const random = randSource(seed);
+  return texture(1024, 192, (ctx, w, h) => {
+    const base = ctx.createLinearGradient(0, 0, 0, h);
+    for (let i = 0; i < tone.length; i++) base.addColorStop(i / (tone.length - 1), tone[i]);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 520; i++) {
+      const y = random() * h, start = random() * 1200 - 120, len = 75 + random() * 520, k = random() * 4 - 2;
+      ctx.strokeStyle = i % 4 === 0 ? 'rgba(255,215,145,.23)' : 'rgba(60,22,10,.17)';
+      ctx.lineWidth = 0.28 + random() * 1.4;
+      ctx.beginPath(); ctx.moveTo(start, y);
+      ctx.bezierCurveTo(start + len * 0.27, y + k + 1.8, start + len * 0.66, y - k + 1.8, start + len, y + k);
+      ctx.stroke();
+    }
+    for (const [x, y, scale] of [[225, 58, 1], [739, 154, 0.65], [925, 77, 0.9]]) {
+      for (let i = 12; i >= 1; i--) {
+        ctx.strokeStyle = i % 3 ? 'rgba(91,37,19,.25)' : 'rgba(255,190,108,.24)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(x, y, i * 6 * scale, i * 1.22 * scale, 0.02, 0, pie * 2);
+        ctx.stroke();
+      }
+    }
+    if (planks) for (let y = gap; y < h; y += gap) {
+      ctx.fillStyle = 'rgba(53,20,7,.6)';
+      ctx.fillRect(0, y, w, 2);
+      ctx.fillStyle = 'rgba(255,211,137,.35)';
+      ctx.fillRect(0, y + 2, w, 1);
+    }
+  });
+}
+const plankMap = woodTexture(27, ["#674023", "#9f5d33", "#885132", "#b27747", "#834928"], 47, true);
+const oakMap = woodTexture(12, ["#b9804c", "#d4a266", "#aa6e41", "#c48d55"], 64, true);
+const barkMap = woodTexture(83, ["#5e341f", "#936041", "#5b2b18", "#9c6542"], 30, false);
+const plank = new T.MeshStandardMaterial({ map: plankMap, roughness: 0.82 });
+const oak = new T.MeshStandardMaterial({ map: oakMap, roughness: 0.64 });
+const bark = new T.MeshStandardMaterial({ map: barkMap, roughness: 0.88 });
+const weave = new T.MeshStandardMaterial({
+  map: texture(256, 96, (ctx, w, h) => {
+    ctx.fillStyle = "#795021"; ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 12) {
+      for (let x = -24; x < w; x += 24) {
+        const shift = (y / 12 % 2) * 12;
+        const g = ctx.createLinearGradient(0, y, 0, y + 11);
+        g.addColorStop(0, "#85521f"); g.addColorStop(0.41, "#d6a559"); g.addColorStop(0.65, "#b98446"); g.addColorStop(1, "#8a5527");
+        ctx.fillStyle = g; ctx.fillRect(x + shift, y, 23, 11);
+        ctx.strokeStyle = "rgba(251,218,156,.22)";
+        ctx.beginPath(); ctx.moveTo(x + shift + 2, y + 4); ctx.lineTo(x + shift + 20, y + 4); ctx.stroke();
+      }
+    }
+  }),
+  roughness: 0.91,
+});
+weave.map.wrapS = T.RepeatWrapping;
+weave.map.repeat.x = 2;
+function basket(p, x, y, z, scale, ids) {
+  const g = group(p, x, y, z);
+  g.scale.setScalar(scale);
+  const hull = [[0.10, 0], [0.34, 0.02], [0.40, 0.10], [0.48, 0.25], [0.49, 0.31], [0.46, 0.31], [0.34, 0.06]]
+    .map(([r, h]) => new T.Vector2(r, h));
+  mesh(g, new T.LatheGeometry(hull, 24), weave, 0, 0, 0).scale.z = 0.76;
+  disk(g, 0, 0.215, 0, 0.41, 0.05, "#4e321b").scale.z = 0.30;
+  const rim = mesh(g, new T.TorusGeometry(0.48, 0.033, 6, 32), "#aa713b", 0, 0.305, 0);
+  rim.rotation.x = pie / 2;
+  rim.scale.y = 0.77;
+  ids.forEach((id, i) => {
+    const item = product(g, id, false);
+    const a = i * 2.4;
+    item.position.set(Math.sin(a) * (i ? 0.28 : 0), 0.20 + (i ? 0 : 0.07), Math.cos(a) * (i ? 0.20 : 0));
+    item.rotation.y = a;
+    item.rotation.z = Math.sin(i * 3) * 0.18;
+    item.scale.setScalar(id === "bread" ? 0.76 : 0.86);
+  });
+  return g;
+}
+// Decorative produce boxes are baked with the shop, never placed on the input belt.
+function berryPunnet(parent, x,y,z, red) {
+  const g=group(parent,x,y,z), cardboard=red?"#277b68":"#597891";
+  box(g,0,.05,0,.62,.09,.38,cardboard,.043);
+  for(const sign of [-1,1]){
+    box(g,sign*.285,.114,0,.043,.15,.37,cardboard,.017).rotation.z=sign*-.09;
+    box(g,0,.12,sign*.18,.58,.128,.041,cardboard,.018).rotation.x=sign*.12;
+    for(let i=0;i<4;i++) box(g,(i-1.5)*.126,.134,sign*.201,.045,.026,.008,red?"#215f54":"#3f5b73",.009);
+  }
+  for(let i=0;i<12;i++){
+    const col=i%4,row=Math.floor(i/4);
+    const px=(col-1.5)*.131+(row%2)*.012, pz=(row-1)*.112, py=.157+.049*Math.sin(i*2.7)**2;
+    if(red){
+      orb(g,px,py+.058,pz,.072,.077,.068,i%2?"#cf3335":"#a7232c");
+      for(let j=0;j<5;j++) orb(g,px+(j-2)*.018,py+.037+(j%2)*.028,pz+.056,.005,.006,.003,"#f7cf91");
+      for(let j=0;j<3;j++){
+        const a=j*2.094+i;
+        const leaf=orb(g,px+Math.cos(a)*.024,py+.123,pz+Math.sin(a)*.022,.031,.009,.017,"#538433");
+        leaf.rotation.y=-a;
+      }
+    } else{
+      orb(g,px,py+.034,pz,.064,.061,.061,i%3?"#536987":"#3d4c77");
+      orb(g,px+.012,py+.089,pz+.006,.019,.005,.017,"#2b385b");
+    }
+  }
+  g.rotation.y=red?.19:-.16;
+  return g;
+}
+const forestMap = texture(1024, 768, (ctx, w, h) => {
+  const random = randSource(82139);
+  const ray = ctx.createRadialGradient(w * 0.38, h * 0.23, 6, w * 0.53, h * 0.39, h * 0.76);
+  ray.addColorStop(0, "#fff3ba"); ray.addColorStop(0.28, "#d9e7a1"); ray.addColorStop(0.55, "#79a47e"); ray.addColorStop(1, "#234d37");
+  ctx.fillStyle = ray; ctx.fillRect(0, 0, w, h);
+  for (let layer = 0; layer < 4; layer++) {
+    const bark = ["#b1b580", "#899069", "#777354", "#695844"][layer];
+    const trees = 13 - layer * 2;
+    ctx.globalAlpha = 0.38 + layer * 0.18;
+    for (let i = 0; i < trees; i++) {
+      const x = (i + random()) * w / trees, dx = (random() - 0.5) * 160, offset = 8 + random() * (10 + 13 * layer);
+      if (layer >= 2 && x > w * 0.33 && x < w * 0.59) continue;
+      ctx.strokeStyle = bark; ctx.lineWidth = offset; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(x, h * (0.73 + layer * 0.085)); ctx.bezierCurveTo(x + dx * 0.18, h * 0.61, x + dx * 0.71, h * 0.32, x + dx, -50); ctx.stroke();
+      ctx.strokeStyle = ["#d0c493", "#adb27d", "#aa9a63", "#a38d63"][layer]; ctx.lineWidth = offset * 0.23;
+      ctx.beginPath(); ctx.moveTo(x - offset * 0.28, h * (0.73 + layer * 0.085)); ctx.quadraticCurveTo(x + dx * 0.38, h * 0.39, x + dx - offset * 0.21, -25); ctx.stroke();
+      ctx.strokeStyle = bark; ctx.lineWidth = offset * 0.34;
+      ctx.beginPath(); ctx.moveTo(x + dx * 0.37, h * 0.48); ctx.quadraticCurveTo(x + dx * 0.52 - 27, h * 0.31, x + dx * 0.12 - 75, h * 0.2); ctx.stroke();
+    }
+    const colors = [["#d6db86", "#d5e59e", "#8db57a"], ["#96b65b", "#b7ca79", "#689261"], ["#638c45", "#97a848", "#477c51"], ["#486d38", "#779149", "#365b37"]][layer];
+    for (let i = 0; i < 810; i++) {
+      const x = random() * w;
+      const y = i % 4 ? random() ** (1.5 + layer * 0.35) * h * (0.57 - 0.085 * layer) : h * (0.59 + random() * 0.47);
+      if (layer > 1 && x > w * 0.32 && x < w * 0.65 && y > h * 0.1 && y < h * 0.78) continue;
+      const s = 2 + random() * (10 + layer * 1.9);
+      ctx.fillStyle = colors[i % 3]; ctx.globalAlpha = 0.2 + random() * 0.44;
+      ctx.beginPath(); ctx.ellipse(x, y, s * 1.45, s, (random() - 0.5) * 2, 0, pie * 2); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  const glimmer = ctx.createRadialGradient(w * 0.39, h * 0.23, 5, w * 0.39, h * 0.23, h * 0.45);
+  glimmer.addColorStop(0, "rgba(255,249,180,.52)"); glimmer.addColorStop(1, "rgba(255,247,170,0)");
+  ctx.fillStyle = glimmer;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 105; i++) {
+    const x = random() * w, y = random() * h, r = 1 + random() ** 3 * 12;
+    const bokeh = ctx.createRadialGradient(x, y, r * 0.13, x, y, r);
+    bokeh.addColorStop(0, "rgba(255,243,167,.62)"); bokeh.addColorStop(1, "rgba(255,240,153,0)");
+    ctx.fillStyle = bokeh; ctx.fillRect(x-r, y-r, r*2, r*2);
+  }
+});
+function vine(p, make, count, seed, s = 1) {
+  const random = randSource(seed);
+  line(p, Array.from({ length: 14 }, (_, i) => make(i / 13)), 0.025 * s, "#405022");
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = make(i / Math.max(1, count - 1));
+    const dx = (random() - 0.5) * 0.48 * s, dy = (i % 2 ? -1 : 1) * (0.12 + random() * 0.16) * s;
+    leaf(p, x + dx, y + dy, z + 0.04, s * (0.78 + random() * 0.92), leafGreens[i % 6], random() * 5);
+    if (i % 9 === 4) {
+      const bud = group(p, x + dx * 1.2, y + dy * 1.1, z + 0.20);
+      for (let j = 0; j < 5; j++) {
+        const a = j * pie * 0.4;
+        orb(bud, Math.cos(a) * 0.070, Math.sin(a) * 0.07, 0, 0.071, 0.053, 0.024, "#fff6cf").rotation.z = a;
+      }
+      orb(bud, 0, 0, 0.018, 0.05, 0.045, 0.026, "#f7bd4c");
+    }
   }
 }
-function lamp(p, x, y, z) {
+function lamp(p, x, y, z, size) {
   const g = group(p, x, y, z);
-  line(g, [[0, 0, 0], [0, 1.4, 0]], 0.012, "#5b4a3c");
-  glossy(() => {
-    const shade = cone(g, 0, -0.05, 0, 0.42, 0.36, "#2f8a5f");
-    shade.rotation.x = 0;
+  g.scale.setScalar(size);
+  line(g, [[0, 0.36, 0], [0, 0.87, 0], [0.28, 1.07, 0.03]], 0.024, "#513321");
+  disk(g, 0, -0.39, 0, 0.27, 0.1, "#553925");
+  disk(g, 0, -0.46, 0, 0.13, 0.095, "#482c20");
+  cone(g, 0, 0.26, 0, 0.30, 0.29, "#51331e");
+  mesh(g, new T.CylinderGeometry(0.24, 0.17, 0.5, 6), new T.MeshStandardMaterial({
+    color: "#ffcd76", emissive: "#ffad4f", emissiveIntensity: 1.1, roughness: 0.62,
+  }), 0, -0.035, 0);
+  const aura = painted(128, 128, (ctx) => {
+    const r = ctx.createRadialGradient(64, 64, 5, 64, 64, 63);
+    r.addColorStop(0, "rgba(255,193,78,.32)"); r.addColorStop(0.42, "rgba(255,167,48,.10)"); r.addColorStop(1, "rgba(255,162,20,0)");
+    ctx.fillStyle = r; ctx.fillRect(0, 0, 128, 128);
   });
-  const bulb = mesh(g, ball, new T.MeshStandardMaterial({ color: "#fff3c4", emissive: "#ffd36b", emissiveIntensity: 1.4 }), 0, -0.24, 0);
-  bulb.scale.setScalar(0.13);
+  aura.depthWrite = false;
+  const halo = mesh(g, new T.PlaneGeometry(1.7, 1.7), aura, 0, -0.06, 0.27);
+  halo.renderOrder = 1;
+  for (let i = 0; i < 6; i++) {
+    const a = i * pie / 3;
+    line(g, [[Math.sin(a) * 0.17, -0.34, Math.cos(a) * 0.17], [Math.sin(a) * 0.23, 0.2, Math.cos(a) * 0.23]], 0.026, "#603c24");
+  }
+  return g;
 }
 export function shop(p) {
   const g = group(p);
-  // Пол в крупную клетку
-  const floorLook = new T.MeshStandardMaterial({
-    roughness: 0.6,
-    map: texture(128, 128, (ctx) => {
-      ctx.fillStyle = "#ffe9cf";
-      ctx.fillRect(0, 0, 128, 128);
-      ctx.fillStyle = "#ffd3b0";
-      ctx.fillRect(0, 0, 64, 64);
-      ctx.fillRect(64, 64, 64, 64);
-    }),
-  });
-  floorLook.map.wrapS = floorLook.map.wrapT = T.RepeatWrapping;
-  floorLook.map.repeat.set(12, 8);
-  const floor = mesh(g, new T.PlaneGeometry(26, 18), floorLook, 0, 0, 2);
+  const floorMap = plankMap.clone();
+  floorMap.wrapS = floorMap.wrapT = T.RepeatWrapping;
+  floorMap.repeat.set(3.2, 4.5);
+  const floor = mesh(g, new T.PlaneGeometry(26, 16), new T.MeshStandardMaterial({ map: floorMap, roughness: 0.88 }), 0, 0, 2.5);
   floor.rotation.x = -pie / 2;
-  // Задняя стена в листиках
-  const wallLook = new T.MeshStandardMaterial({
-    roughness: 0.85,
-    map: texture(256, 256, (ctx) => {
-      ctx.fillStyle = "#c9f0dc";
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = "#b3e6cc";
-      for (let x = 0; x < 256; x += 64) ctx.fillRect(x, 0, 32, 256);
-      for (let i = 0; i < 9; i++) {
-        const x = (i * 97) % 256,
-          y = (i * 61) % 256;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(i);
-        ctx.fillStyle = ["#8fd6a9", "#a6e3b8", "#ffd9a8"][i % 3];
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 16, 7, 0, 0, pie * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    }),
+  // A deep, sunlit view framed by solid timber rather than an indoor wall decal.
+  mesh(g, new T.PlaneGeometry(17, 9.5), new T.MeshBasicMaterial({ map: forestMap }), 0, 4.10, -5.9);
+  box(g, 0, 0.38, -3.72, 7.8, 0.72, 0.22, plank, 0.09);
+  box(g, 0, 0.78, -3.69, 7.75, 0.14, 0.43, oak, 0.04);
+  const beam = (r, lift) => Array.from({ length: 19 }, (_, i) => {
+    const a = Math.PI * i / 18;
+    return [Math.cos(a) * r, lift + Math.sin(a) * r * 0.85, -3.1];
   });
-  wallLook.map.wrapS = wallLook.map.wrapT = T.RepeatWrapping;
-  wallLook.map.repeat.set(6, 2.4);
-  mesh(g, new T.PlaneGeometry(26, 10), wallLook, 0, 5, -3.6);
-  // Деревянный плинтус и полка-карниз
-  box(g, 0, 0.15, -3.55, 26, 0.3, 0.1, "#d99a5b", 0.03);
-  // Вывеска «Лавка Листик»
-  const sign = group(g, 0.4, 3.55, -3.45);
-  glossy(() => box(sign, 0, 0, 0, 3.6, 0.95, 0.16, "#2f8a5f", 0.2));
-  mesh(
-    sign,
-    new T.PlaneGeometry(3.4, 0.82),
-    new T.MeshBasicMaterial({
-      transparent: true,
-      map: texture(1024, 248, (ctx) => {
-        ctx.fillStyle = "#fff6e0";
-        ctx.font = '900 150px "Avenir Next", system-ui';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Лавка Листик", 560, 132, 820);
-        ctx.fillStyle = "#9be06a";
-        ctx.beginPath();
-        ctx.ellipse(86, 124, 52, 26, -0.7, 0, pie * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#2f8a5f";
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.moveTo(52, 160);
-        ctx.lineTo(118, 90);
-        ctx.stroke();
-      }),
-    }),
-    0,
-    0,
-    0.085,
-  );
-  // Полки слева и справа, на них товары всех цветов
-  const ids = Object.keys(goods);
-  let k = 0;
+  line(g, beam(3.22, 1.95), 0.28, bark);
+  line(g, beam(3.38, 2.04), 0.09, oak);
   for (const side of [-1, 1]) {
-    const x0 = side * 4.3;
-    box(g, x0, 1.55, -3.3, 3.6, 3.1, 0.5, "#e8b07a", 0.05);
-    box(g, x0, 1.55, -3.06, 3.3, 2.8, 0.06, "#fff3e2", 0.02);
-    // Полосатый козырёк над полками, как навес у старой лавки
-    for (let i = 0; i < 9; i++)
-      box(g, x0 - 1.6 + i * 0.4, 3.2, -3.0, 0.4, 0.22, 0.5, i % 2 ? "#fff3d6" : "#ff9a3c", 0.06);
-    for (const y of [0.5, 1.35, 2.2]) {
-      box(g, x0, y, -2.95, 3.4, 0.08, 0.62, "#c98a4f", 0.02);
-      for (let i = 0; i < 6; i++) {
-        const item = product(g, ids[k++ % ids.length], false);
-        item.position.set(x0 - 1.4 + i * 0.56, y + 0.04, -2.85);
-        item.scale.setScalar(0.95);
-        item.rotation.y = (i % 2 ? 0.3 : -0.2) * side;
+    const x = side * 3.28;
+    box(g, x, 1.22, -3.10, 0.46, 2.55, 0.49, bark, 0.15);
+    box(g, x, 0.35, -3.10, 0.62, 0.55, 0.63, plank, 0.08);
+    box(g, x + side * 0.15, 2.06, -2.86, 0.15, 0.73, 0.20, oak, 0.04);
+    vine(g, (t) => [x - side * (0.12 + 0.09 * Math.sin(t * 15)), 1.2 + t * 3.12, -2.82 + Math.sin(t * 8) * 0.03], 23, 15 + side, 1.02);
+  }
+  vine(g, (t) => {
+    const a = 0.13 + (pie - 0.26) * t;
+    return [Math.cos(a) * 3.40, 2.11 + Math.sin(a) * 2.88, -2.75];
+  }, 39, 4, 1.35);
+  // Shelves, actual baskets and a cloth awning frame the live transaction.
+  for (const side of [-1, 1]) {
+    const x = side * 5.05, z = -3.04;
+    box(g, x, 2.10, z - 0.20, 3.1, 4.2, 0.33, plank, 0.05);
+    for (const dx of [-1.46, 1.46]) box(g, x + dx, 2.12, z + 0.05, 0.18, 4.24, 0.52, bark, 0.038);
+    for (const [row, y] of [0.56, 1.54, 2.57, 3.47].entries()) {
+      box(g, x, y, z + 0.14, 3.05, 0.14, 0.87, oak, 0.045);
+      box(g, x, y - 0.11, z + 0.47, 3.02, 0.08, 0.11, bark, 0.02);
+      const arrays = side === 1
+        ? [["carrot","cabbage","carrot"],["bread","bread","bread"],["jam","honey","jam"],["cheese","bread","cheese"]]
+        : [["cabbage","carrot","cabbage"],["apple","apple","pear"],["pear","banana","pear"],["jam","milk","jam"]];
+      const b = basket(g, x - 0.75, y + 0.075, z + 0.17, 1.07, arrays[row]); b.rotation.y = 0.14 * side;
+      if (row === 2 || row === 3) for (let i = 0; i < 4; i++) {
+        const item = product(g, arrays[row][i % 3], false);
+        item.position.set(x + 0.04 + i * 0.32, y + 0.07, z + 0.16 + (i % 2) * 0.06);
+        item.rotation.y = -0.23 * side;
+        item.scale.setScalar(1.12);
+      } else {
+        const b2 = basket(g, x + 0.56, y + 0.075, z + 0.17, 1, [...arrays[row]].reverse());
+        b2.rotation.y = -0.13 * side;
       }
     }
+    if (side === -1) for (let i = 0; i < 9; i++) {
+      const strip = box(g, x - 1.4 + i * 0.349, 3.66, z + 0.45, 0.351, 0.055, 0.87, i % 2 ? "#f5d495" : "#b24532", 0.021);
+      strip.rotation.x = 0.36;
+      box(g, strip.position.x, 3.47, z + 0.855, 0.35, 0.31, 0.045, i % 2 ? "#f5d495" : "#b24532", 0.05);
+    }
   }
-  // Корзинки у входа и растения по краям
-  plant(g, -6.2, 0.4, 1.3);
-  plant(g, 6.3, 0.2, 1.2);
-  // Гирлянда из листьев и цветов под потолком
-  const rope = [];
-  for (let i = 0; i <= 30; i++) {
-    const t = i / 30,
-      x = -7 + 14 * t,
-      y = 4.75 - 0.55 * Math.sin(pie * t * 2) ** 2;
-    rope.push([x, y, -2.4]);
-    if (i % 2) leaf(g, x, y - 0.1, -2.4, 1.3, leafGreens[(i >> 1) % 4], 0.8 + (i % 3) * 0.6);
-    else if (i % 6 === 0) orb(g, x, y - 0.06, -2.35, 0.09, 0.09, 0.06, ["#ff6f96", "#ffc93c", "#b47cff"][(i / 6) % 3]);
+  basket(g, -4.54, 0.08, 0.68, 1.77, ["carrot", "carrot", "cabbage", "carrot", "cabbage"]);
+  basket(g, 4.77, 0.04, 0.37, 1.67, ["apple", "pear", "apple", "pear", "apple"]);
+  // Small side stands keep the berries at eye level without touching the belt.
+  for(const [x,z,red] of [[-4.07,1.58,true],[4.30,1.50,false]]){
+    box(g,x,.315,z,.61,.63,.50,plank,.040);
+    box(g,x,.647,z,.69,.083,.58,oak,.037);
+    berryPunnet(g,x,.687,z,red).scale.setScalar(1.08);
   }
-  line(g, rope, 0.015, "#7b5a3a");
-  bake(g);
-  // Лампы по бокам, чтобы не закрывать вывеску
-  for (const x of [-3.1, 3.9]) lamp(p, x, 4.25, -0.6);
-  return g;
+  vine(g, (t) => [-4.54 + 0.35 * Math.sin(t * 5), 0.18 + t * 0.94, 1.13 + t * 0.06], 10, 91, 1.2);
+  vine(g, (t) => [4.57 + 0.38 * Math.sin(t * 5), 0.18 + t * 0.86, 0.82 + t * 0.04], 9, 44, 1.16);
+  // Small jar stands and tied bouquet frame the checkout without masking the belt.
+  for(const [s,id] of [[-1,"honey"],[1,"jam"]]){
+    const x=s*2.83, z=-2.63;
+    box(g,x,.395,z,.56,.11,.48,oak,.049);
+    const jar=product(g,id,false);jar.position.set(x,.45,z);jar.scale.setScalar(.81);
+    disk(g,x+.35*s,.43,z+.10,.16,.12,"#977b46");
+    for(let i=0;i<4;i++){
+      const end=[x+(.30+i*.03)*s,.82+(i%2)*.08,z+.13+i*.032];
+      line(g,[[x+.35*s,.46,z+.10],end],.009,"#466c32");
+      for(let j=0;j<5;j++){
+        const a=j*pie*.4;
+        orb(g,end[0]+Math.cos(a)*.040,end[1]+Math.sin(a)*.042,end[2],.040,.033,.020,
+          i%2?"#fbeac2":"#eea1a1").rotation.z=a;
+      }
+      orb(g,...end,.031,.029,.024,"#f6b543");
+    }
+  }
+  lamp(g, 2.19, 3.83, -2.15, 1);
+  lamp(g, -3.86, 4.28, -2.39, 0.73);
+  // A small carved brand plate leaves the forest arch and actors readable.
+  const sign = group(g, 0.00, 4.27, -2.78);
+  box(sign, 0, 0, 0, 2.38, 0.43, 0.12, "#315831", 0.07);
+  mesh(sign, new T.PlaneGeometry(2.26, 0.37), painted(640, 105, (ctx) => {
+    ctx.fillStyle = "#f3de9d"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = '800 59px "Avenir Next", system-ui'; ctx.fillText("ЛАВКА ЛИСТИК", 322, 55, 615);
+  }), 0, 0, 0.065);
+  return bake(g);
 }
 // Прилавок кассы: лента, сканер, лоток для покупок
 export function counter(p) {
   const g = group(p);
-  glossy(() => {
-    box(g, 0.1, 0.52, 1.1, 7.6, 1.04, 1.3, "#f0a95b", 0.08);
-    box(g, 0.1, 1.04, 1.1, 7.7, 0.06, 1.4, "#fff3e2", 0.03);
-    // Зелёная полоса и листики на передней стенке
-    box(g, 0.1, 0.62, 1.76, 7.6, 0.16, 0.04, "#2f8a5f", 0.02);
-  });
-  for (let i = 0; i < 8; i++) leaf(g, -3.3 + i * 0.95, 0.35, 1.78, 1.4, leafGreens[i % 4], i % 2 ? 0.5 : -0.5);
+  box(g, 0.1, 0.51, 1.1, 7.6, 1.02, 1.30, plank, 0.09);
+  box(g, 0.1, 1.04, 1.1, 7.7, 0.082, 1.41, oak, 0.043);
+  box(g, 0.1, 0.938, 1.77, 7.66, 0.13, 0.075, bark, 0.016);
+  box(g, 0.1, 0.15, 1.78, 7.57, 0.12, 0.085, bark, 0.023);
+  for (const x of [-3.57, -1.11, 1.24, 3.76]) {
+    box(g, x, 0.52, 1.78, 0.12, 0.76, 0.07, bark, 0.018);
+    for (const y of [0.23, 0.79]) orb(g, x, y, 1.819, 0.025, 0.025, 0.012, "#c89953");
+  }
+  for (const x of [-2.4, 0.07, 2.45]) {
+    const plaque = group(g, x, 0.55, 1.777);
+    box(plaque, 0, 0, 0, 0.51, 0.31, 0.065, "#4e6432", 0.063);
+    leaf(plaque, 0, 0, 0.038, 0.86, "#b8aa57", 0.42);
+  }
   // Корпус транспортёра и ролики
-  box(g, -2.2, 1.09, 1.1, 2.6, 0.06, 0.86, "#cfd8de", 0.02);
+  box(g, -2.2, 1.09, 1.1, 2.6, 0.06, 0.86, "#7b776e", 0.02);
   for (const x of [-3.45, -0.95]) {
     const roller = disk(g, x, 1.11, 1.1, 0.05, 0.78, "#9aa7b1");
     roller.rotation.x = pie / 2;
   }
   // Сканер: стекло в столешнице и стойка со стеклом за ним
   box(g, -0.45, 1.075, 1.1, 0.72, 0.03, 0.62, "#26343c", 0.02);
-  glossy(() => box(g, -0.45, 1.33, 0.68, 0.72, 0.56, 0.14, "#2f3d46", 0.05));
-  box(g, -0.45, 1.33, 0.75, 0.56, 0.4, 0.02, "#1f2a31", 0.02);
+  glossy(() => {
+    box(g, -0.45, 1.16, 0.65, 0.59, 0.20, 0.24, "#3b3e40", 0.045);
+    const grip = box(g, -0.45, 1.28, 0.63, 0.225, 0.33, 0.26, "#35353a", 0.075);
+    grip.rotation.x = -0.36;
+    box(g, -0.45, 1.49, 0.66, 0.64, 0.24, 0.30, "#565458", 0.065);
+  });
+  box(g, -0.45, 1.475, 0.816, 0.48, 0.119, 0.024, "#221b23", 0.033);
   // Лоток для пробитых покупок
-  box(g, 0.7, 1.08, 1.12, 1.55, 0.03, 1.0, "#ffe6c4", 0.02);
+  box(g, 0.7, 1.08, 1.12, 1.55, 0.026, 1.05, "#c5a065", 0.019);
+  for (const z of [0.61, 1.63]) box(g, 0.7, 1.099, z, 1.54, 0.036, 0.04, "#935e36", 0.009);
   bake(g);
   // Бегущая лента — отдельно, её текстура движется
   const belt = mesh(p, new T.PlaneGeometry(2.4, 0.74), new T.MeshStandardMaterial({ map: beltTexture, roughness: 0.7 }), -2.2, 1.125, 1.1);
@@ -699,7 +1039,7 @@ export function counter(p) {
     const b = mesh(beams, new T.PlaneGeometry(0.62, 0.025), laser, 0, 0, 0);
     b.rotation.set(-pie / 2, 0, r);
   }
-  const face = mesh(p, new T.PlaneGeometry(0.5, 0.06), laser, -0.45, 1.33, 0.765);
+  const face = mesh(p, new T.PlaneGeometry(0.44, 0.025), laser, -0.45, 1.475, 0.829);
   return { belt, laser, beams, face };
 }
 // Касса: экран с суммой, принтер чеков и ящик с монетами
@@ -809,14 +1149,52 @@ export function card(p) {
   });
   return mesh(p, new T.BoxGeometry(0.34, 0.012, 0.22), cardMaterial, 0, 0, 0);
 }
+const bagFiber = texture(192,192,(c)=>{
+  c.fillStyle="#b9b9b9";c.fillRect(0,0,192,192);
+  let seed=3847;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<3200;i++){
+    const x=rand()*192,y=rand()*192;
+    c.strokeStyle=i%3?"#eeeeee36":"#66666648";c.lineWidth=.3+rand()*.84;
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+1.6*rand(),y+2.8+2.8*rand());c.stroke();
+  }
+  for(const [x,y,a,l] of [[37,12,-.46,65],[156,42,.35,69],[46,123,.4,70],[136,124,-.43,54]]){
+    c.save();c.translate(x,y);c.rotate(a);
+    const g=c.createLinearGradient(-5,0,5,0);
+    g.addColorStop(0,"#b9b9b900");g.addColorStop(.42,"#84848473");g.addColorStop(.54,"#e3e3e391");g.addColorStop(1,"#b9b9b900");
+    c.fillStyle=g;c.fillRect(-5,0,10,l);c.restore();
+  }
+});
+bagFiber.colorSpace=T.NoColorSpace;
+const kraft = ["#d9b178","#bd9160","#bc8b52"].map(color=>new T.MeshStandardMaterial({color,bumpMap:bagFiber,bumpScale:.013,roughness:.92}));
+const handleCord = ["#b58b51","#d7b77d"];
+function twistedHandle(shell, side) {
+  const anchors=[[-.18,.49,side*.227],[-.145,.72,side*.239],[0,.795,side*.248],[.145,.72,side*.239],[.18,.49,side*.227]];
+  const path=new T.CatmullRomCurve3(anchors.map(p=>new T.Vector3(...p)));
+  const frames=path.computeFrenetFrames(56,false);
+  handleCord.forEach((color,band)=>{
+    const points=Array.from({length:57},(_,i)=>{
+      const u=i/56,angle=u*pie*26+band*pie;
+      return path.getPointAt(u).addScaledVector(frames.normals[i],Math.cos(angle)*.008).addScaledVector(frames.binormals[i],Math.sin(angle)*.008);
+    });
+    const twisted=new T.CatmullRomCurve3(points);
+    mesh(shell,new T.TubeGeometry(twisted,62,.011,5,false),color,0,0,0);
+  });
+}
 // Бумажный пакет с листиком; покупки складываются внутрь
 export function bag(p) {
   const g = group(p, spots.bag.x, spots.bag.y, spots.bag.z);
   const shell = group(g);
-  box(shell, 0, 0.32, 0, 0.62, 0.64, 0.42, "#d9a564", 0.03);
-  box(shell, 0, 0.62, 0, 0.6, 0.06, 0.4, "#c48a4a", 0.02);
-  leaf(shell, 0, 0.34, 0.215, 1.3, "#2f8a5f", 0.7);
-  for (const s of [-1, 1]) line(shell, [[s * 0.18, 0.62, 0.12], [s * 0.12, 0.85, 0.12], [-s * 0.0, 0.9, 0.12]], 0.012, "#a8713a");
+  box(shell, 0, 0.04, 0, 0.59, 0.08, 0.44, "#a47340", 0.018);
+  for (const s of [-1, 1]) {
+    const side = box(shell, s * 0.305, 0.293, 0, 0.030, 0.575, 0.42, kraft[2], 0.011);
+    side.rotation.z = s * -0.038;
+    const face = box(shell, 0, 0.313, s * 0.206, 0.64, 0.6, 0.027, kraft[s > 0 ? 0 : 1], 0.010);
+    face.rotation.x = s * 0.04;
+    box(shell, 0, 0.598, s * 0.22, 0.64, 0.029, 0.033, "#c5975c", 0.008);
+    twistedHandle(shell,s);
+    for (const x of [-0.18, 0.18]) orb(shell, x, 0.49, s * 0.228, 0.026, 0.026, 0.011, "#936438");
+  }
+  leaf(shell, 0, 0.31, 0.235, 0.83, "#556636", 0.74);
   bake(shell);
   const inside = group(g, 0, 0.3, 0);
   return { group: g, inside };
@@ -859,8 +1237,15 @@ export function receipt(p, lines, total) {
     ctx.fillText("Спасибо за покупку!", 128, 470);
   });
   tex.repeat.y = 0;
-  const geo = new T.PlaneGeometry(0.3, 0.6);
-  geo.translate(0, 0.3, 0);
+  const geo = new T.PlaneGeometry(0.33, 0.62, 16, 14);
+  geo.translate(0, 0.31, 0);
+  const pts = geo.attributes.position;
+  for (let i = 0; i < pts.count; i++) {
+    const y = pts.getY(i), x = pts.getX(i);
+    pts.setZ(i, 0.12 * (y / 0.62) ** 2 + 0.011 * Math.sin(x * 13 + y * 11));
+    if (y > 0.616 && i % 2) pts.setY(i, y - 0.009);
+  }
+  geo.computeVertexNormals();
   const paper = mesh(p, geo, new T.MeshStandardMaterial({ map: tex, roughness: 0.8, side: T.DoubleSide }), 0, 0, 0);
   return { paper, tex };
 }

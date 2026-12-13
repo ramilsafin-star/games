@@ -2,10 +2,10 @@
 // Правила (rules.js) ничего не знают о графике: сцена только читает их состояние.
 import { T, TAU, clamp, lerp, smooth, PRIM, Shape, canvasTexture } from "./kit.js?v=ae43a6e1";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=ae43a6e1";
-import { modelOf, PAINTS, decorTree } from "./models.js?v=ae43a6e1";
+import { modelOf, PAINTS, decorTree } from "./models.js?v=ae43a6e1-scene5";
 import { Particles } from "./fx.js?v=ae43a6e1";
 import { MAPS, POWERS } from "./rules.js?v=ae43a6e1";
-import { TRAILS } from "./economy.js?v=ae43a6e1";
+import { TRAILS } from "./economy.js?v=ae43a6e1-scene2";
 import { Post, skyMaterial, cloudShadows, StormWall, PowerOrbs, Waves, Halos, bossFace } from "./extras.js?v=ae43a6e1";
 
 // Сочность бледных цветов и мягкий контраст прямо в шейдерах (без отдельного прохода).
@@ -56,6 +56,7 @@ const THEMES = {
 };
 
 const FUNNEL_H = 3.6; // высота воронки в радиусах
+const HERO_WIDTH = 1.36, HERO_HEIGHT = 1.37; // только визуальный масштаб игрока
 const profile = (y) => 0.28 + 0.92 * Math.pow(y, 1.6);
 
 // ---------- Шейдер воронки ----------
@@ -71,27 +72,33 @@ float noise(vec2 p, float period) {
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }`;
 const FUNNEL_VERT = /* glsl */ `
-uniform float time, seed;
+uniform float time, seed, hero, pickup;
 uniform vec2 bend;
 varying vec2 vUv;
-varying float vFres;
+varying float vFres, vHeight, vLight;
 void main() {
   vUv = uv;
   vec3 p = position;
   float y = p.y;
+  vHeight = y;
+  float angle = uv.x * 6.2831853;
+  float swell = 1.0 + hero * (0.055 * sin(angle * 3.0 - y * 18.0 + time * 4.0) + pickup * 0.075 * sin(y * 11.0 - time * 11.0));
+  p.xz *= swell;
   float sway = 0.07 + 0.04 * sin(time * 0.7 + seed);
   p.x += sin(y * 3.6 + time * 2.1 + seed) * sway * y + bend.x * y * y;
   p.z += cos(y * 3.0 + time * 1.7 + seed * 1.3) * sway * y + bend.y * y * y;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vec3 n = normalize(normalMatrix * normal);
   vFres = abs(dot(n, normalize(-mv.xyz)));
+  vLight = dot(normal, normalize(vec3(-0.65, 0.65, 0.4)));
   gl_Position = projectionMatrix * mv;
 }`;
 const FUNNEL_FRAG = /* glsl */ `
-uniform float time, flow, alpha, mode, glow;
+uniform float time, flow, alpha, mode, glow, hero, shell, pickup;
+uniform float motion;
 uniform vec3 colA, colB, colC;
 varying vec2 vUv;
-varying float vFres;
+varying float vFres, vHeight, vLight;
 ${NOISE}
 vec3 hue(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
 void main() {
@@ -105,7 +112,10 @@ void main() {
   if (mode > 3.5) col = mix(colA, colB, clamp(y * 0.8 + n * 0.5, 0.0, 1.0));
   col = mix(col, colC, band * 0.72);
   // край воронки светлее — силуэт читается на любой земле
-  col += (1.0 - vFres) * 0.14;
+  float helix = 0.5 + 0.5 * sin(6.2831853 * (s + y * 1.8 + (n - 0.5) * 0.36));
+  float rim = pow(1.0 - vFres, 2.6);
+  col = mix(col, colC, smoothstep(0.82, 0.996, helix) * (0.25 + 0.35 * rim));
+  col += rim * vec3(0.17, 0.10, 0.23);
   if (mode > 1.5 && mode < 2.5) {
     vec2 cell = vec2(mod(floor(vUv.x * 48.0 + time * flow * 10.0), 48.0), floor(y * 30.0));
     col += step(0.975, hash(cell)) * 1.6;
@@ -115,11 +125,45 @@ void main() {
   float a = 0.42 + 0.58 * band + glow * 0.15;
   a *= smoothstep(0.0, 0.08, y) * (1.0 - 0.85 * smoothstep(0.7, 1.0, y));
   a *= mix(1.0, 0.72, vFres);
+  if (hero > 0.5) {
+    y = vHeight;
+    float spin = vUv.x * 2.0 + y * 3.35 - time * 0.64;
+    float sweep = fract(spin + (n - 0.5) * 0.14);
+    float broad = sin(spin * 6.2831853) * 0.5 + 0.5;
+    float softLight = smoothstep(-0.8, 0.9, vLight);
+    vec3 rich = mix(colA * 0.58, colB, 0.25 + 0.75 * broad);
+    rich = mix(rich, colC, smoothstep(0.65, 1.0, broad) * 0.24);
+    if (mode > 0.5) rich = mix(rich, col, 0.68);
+    col = rich * (0.76 + 0.35 * softLight) + rim * colB * 0.35;
+    col += pickup * colC * (0.11 + 0.30 * broad) + glow * colC * 0.34;
+    a = smoothstep(0.0, 0.05, y) * (0.98 - 0.08 * smoothstep(0.8, 1.04, y));
+    if (shell > 0.5) {
+      float ribbon = smoothstep(0.63, 0.77, sweep) * (1.0 - smoothstep(0.84, 0.97, sweep));
+      float filament = smoothstep(0.48, 0.50, sweep) * (1.0 - smoothstep(0.52, 0.54, sweep));
+      col = mix(colB, colC, 0.72 + 0.26 * smoothstep(0.76, 0.86, sweep));
+      col += pickup * 0.32;
+      a = max(ribbon * (0.91 + 0.08 * pickup), filament * 0.44)
+        * smoothstep(0.025, 0.12, y) * (1.0 - smoothstep(0.95, 1.04, y));
+      // Long white-pink arcs in the reference illustration belong to the
+      // moving wind, not to the painted body or the pickup-only effect.
+      if (mode < 0.5) {
+        float roll = vUv.x + 2.84 * y - time * motion * .43 + .047 * sin(11.0 * y);
+        float distanceToArc = abs(fract(roll) - .5);
+        float core = 1.0 - smoothstep(.009, .032, distanceToArc);
+        float fringe = (1.0 - smoothstep(.02, .082, distanceToArc)) * .30;
+        float shine = max(core * .91, fringe) * (.36 + .64 * smoothstep(.25, .88,
+          .5 + .5 * sin(6.2831853 * (vUv.x - time * motion * .075 + y * .58))));
+        shine *= smoothstep(.03, .17, y) * (1.0 - smoothstep(.86, 1.01, y));
+        col = mix(col, vec3(.98,.66,1.0), shine);
+        a = max(a, shine);
+      }
+    }
+  }
   gl_FragColor = vec4(col, clamp(a * alpha, 0.0, 1.0));
   #include <colorspace_fragment>
 }`;
 const RING_FRAG = /* glsl */ `
-uniform float time, alpha, line;
+uniform float time, alpha, line, gust, heading, pickup;
 uniform vec3 col;
 varying vec2 vUv;
 void main() {
@@ -127,10 +171,14 @@ void main() {
   float r = length(p);
   float a = atan(p.y, p.x);
   float streak = 0.5 + 0.5 * sin(a * 7.0 + r * 10.0 - time * 7.0);
-  float ring = smoothstep(1.0, 0.7, r) * smoothstep(0.1, 0.5, r);
+  float ring = (1.0-smoothstep(0.7,1.0,r)) * smoothstep(0.1,0.5,r);
   float al = ring * (0.18 + 0.4 * streak) * alpha;
-  float edge = smoothstep(0.035, 0.0, abs(r - 0.8)) * line * (0.6 + 0.4 * step(0.5, fract(a * 6.0 + time * 0.6)));
-  gl_FragColor = vec4(mix(col, vec3(1.0), edge), max(al, edge * 0.55));
+  float edge = (1.0-smoothstep(0.0,0.035,abs(r-0.8))) * line * (0.6 + 0.4 * step(0.5, fract(a * 6.0 + time * 0.6)));
+  float direction = .52 + .48 * pow(.5+.5*cos(a-heading), 2.0);
+  float curve = .5 + .5 * sin(a * 8.0 - r * 22.0 - time * 5.2);
+  float filaments = smoothstep(.895, .985, curve) * ring * (gust + pickup*.48) * line * direction;
+  vec3 dust = mix(col, vec3(1.0,.62,.94), max(edge,filaments*.79));
+  gl_FragColor = vec4(dust, max(al, max(edge * .55,filaments * alpha * .77)));
   #include <colorspace_fragment>
 }`;
 const PLAIN_VERT = /* glsl */ `
@@ -154,42 +202,142 @@ void main() {
 }`;
 
 // ---------- Воронка одного вихря ----------
-let funnelGeo = null;
-function funnelGeometry() {
-  if (funnelGeo) return funnelGeo;
+let funnelGeo = null, heroGeo = null;
+function funnelGeometry(hero) {
+  if (hero ? heroGeo : funnelGeo) return hero ? heroGeo : funnelGeo;
   const pts = [];
   for (let i = 0; i <= 16; i++) {
     const y = i / 16;
     pts.push(new T.Vector2(profile(y), y));
   }
-  funnelGeo = new T.LatheGeometry(pts, 36);
-  return funnelGeo;
+  if (hero) {
+    // Скруглённая макушка даёт читаемый силуэт и не выглядит пустой сверху.
+    for (const [r, y] of [[1.14, 1.025], [0.96, 1.05], [0.69, 1.065], [0.36, 1.075], [0, 1.078]]) pts.push(new T.Vector2(r, y));
+    return heroGeo = new T.LatheGeometry(pts, 44);
+  }
+  return funnelGeo = new T.LatheGeometry(pts, 36);
 }
 const colorOf = (hex) => new T.Color(hex);
+function whirlwindFace() {
+  const face=new T.Group();
+  face.name="Sculpted whirlwind face";
+  const meshFace=(root,geo,mat,x,y,z,sx=1,sy=1,sz=1)=>{
+    const o=new T.Mesh(geo,mat);
+    o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.renderOrder=5;
+    root.add(o);return o;
+  };
+  const makeMat=(color,flat=false)=>{
+    const opts={color,transparent:true,opacity:1,depthWrite:false};
+    const m=flat?new T.MeshBasicMaterial(opts):new T.MeshStandardMaterial({...opts,roughness:.48,emissive:color,emissiveIntensity:.23});
+    face.userData.palette.push(m);return m;
+  };
+  face.userData.palette=[];
+  const lining=makeMat("#3a1c50",true), white=makeMat("#fff4fb"), iris=makeMat("#552a88",true);
+  const pupil=makeMat("#211039",true), shine=makeMat("#ffffff",true), tongue=makeMat("#ff77b0");
+  const spot=makeMat("#e55ca2");
+  const bead=new T.SphereGeometry(1,16,12);
+  const eyes=new T.Group();
+  face.add(eyes);face.userData.eyes=eyes;
+  for(const side of [-1,1]){
+    const x=side*.205;
+    meshFace(eyes,bead,lining,x,.115,0,.148,.22,.038);
+    meshFace(eyes,bead,white,x,.112,.026,.13,.197,.041);
+    meshFace(eyes,bead,iris,x+.028,.098,.061,.084,.144,.034);
+    meshFace(eyes,bead,pupil,x+.050,.104,.083,.061,.111,.023);
+    meshFace(eyes,bead,shine,x+.073,.166,.101,.027,.039,.013);
+    meshFace(face,bead,spot,side*.258,-.111,.023,.082,.045,.02);
+    const points=[[-.126,-side*.024],[.012,.045],[.108,side*.009]]
+      .map(([u,v])=>new T.Vector3(x+u,.385+v,.039));
+    const brow=new T.TubeGeometry(new T.CatmullRomCurve3(points),12,.024,6,false);
+    meshFace(face,brow,lining,0,0,0);
+  }
+  const mouth=new T.Shape();
+  mouth.moveTo(-.145,-.223);mouth.quadraticCurveTo(.01,-.166,.149,-.212);
+  mouth.bezierCurveTo(.15,-.441,-.10,-.465,-.145,-.223);mouth.closePath();
+  const smile=meshFace(face,new T.ExtrudeGeometry(mouth,{depth:.027,bevelEnabled:true,bevelSize:.008,bevelThickness:.006,bevelSegments:1}),lining,0,0,.030);
+  face.userData.smile=smile;
+  meshFace(face,bead,tongue,.012,-.338,.065,.078,.040,.015);
+  return face;
+}
 
+// Two tapered curls sweep up from the base after a real pickup.
+function pickupCurl() {
+  const pos=[],uv=[],inds=[];
+  const sides=36;
+  for(let i=0;i<=sides;i++){
+    const u=i/sides,a=-1.52+u*3.93,r=.60+u*.58,h=.12+u*.41;
+    const feather=Math.sin(u*Math.PI)**.62;
+    for(const k of [-1,1]){
+      const rr=r+k*.027*feather;
+      pos.push(Math.cos(a)*rr,h+k*.019*feather,Math.sin(a)*rr);
+      uv.push(u,(k+1)/2);
+    }
+    const j=i*2;if(i)inds.push(j-2,j-1,j,j-1,j+1,j);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));geo.setIndex(inds);
+  const u={light:{value:0}};
+  const m=new T.ShaderMaterial({uniforms:u,transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`varying vec2 tk; void main(){ tk=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:`varying vec2 tk; uniform float light;
+      void main(){float w=pow(max(0.,sin(tk.x*3.141593)),1.6)*(1.-smoothstep(.20,.5,abs(tk.y-.5)));
+      gl_FragColor=vec4(vec3(.92,.56,1.), w*light);}`});
+  const group=new T.Group();
+  for(let i=0;i<2;i++){
+    const strip=new T.Mesh(geo,m);strip.rotation.y=i*Math.PI*.91;strip.position.y=i*.10;
+    strip.renderOrder=5;strip.frustumCulled=false;group.add(strip);
+  }
+  group.visible=false;
+  return {group,geo,u};
+}
 class Funnel {
-  constructor(view, look, seed) {
+  constructor(view, look, seed, hero = false) {
     this.view = view;
+    this.width = hero ? HERO_WIDTH : 1;
+    this.height = hero ? HERO_HEIGHT : 1;
+    this.pickup = 0;
     this.group = new T.Group();
     this.uniforms = [];
     const make = (flow, k) => {
       const u = {
         time: { value: 0 }, seed: { value: seed }, bend: { value: new T.Vector2() }, flow: { value: flow }, alpha: { value: 1 }, glow: { value: 0 },
-        mode: { value: 0 }, colA: { value: new T.Color() }, colB: { value: new T.Color() }, colC: { value: new T.Color() },
+        hero: { value: +hero }, shell: { value: k }, pickup: { value: 0 },
+        mode: { value: 0 }, motion: { value: 1 }, colA: { value: new T.Color() }, colB: { value: new T.Color() }, colC: { value: new T.Color() },
       };
       this.uniforms.push(u);
-      const m = new T.Mesh(funnelGeometry(), new T.ShaderMaterial({ uniforms: u, vertexShader: FUNNEL_VERT, fragmentShader: FUNNEL_FRAG, transparent: true, depthWrite: false, side: T.DoubleSide }));
+      const m = new T.Mesh(funnelGeometry(hero), new T.ShaderMaterial({ uniforms: u, vertexShader: FUNNEL_VERT, fragmentShader: FUNNEL_FRAG, transparent: true, depthWrite: false, side: hero ? T.FrontSide : T.DoubleSide }));
       m.frustumCulled = false;
       m.renderOrder = 3 + k;
       return m;
     };
     this.inner = make(1.6, 0);
     this.outer = make(0.9, 1);
-    this.inner.scale.set(0.7, 0.97, 0.7);
+    if (hero) {
+      this.inner.scale.set(0.92, 0.98, 0.92);
+      this.outer.scale.set(1.05, 1, 1.05);
+    } else this.inner.scale.set(0.7, 0.97, 0.7);
     this.body = new T.Group();
     this.body.add(this.inner, this.outer);
     this.group.add(this.body);
-    this.ringU = { time: { value: 0 }, alpha: { value: 1 }, line: { value: 0 }, col: { value: new T.Color("#d9c095") } };
+    if (hero) {
+      this.face = whirlwindFace();
+      this.group.add(this.face);
+      this.curls=pickupCurl();
+      this.group.add(this.curls.group);
+      this.curlsSeen=0;
+      this.curlLast=null;
+      const leaf = new T.BufferGeometry();
+      leaf.setAttribute("position",new T.Float32BufferAttribute([-.52,0,0,0,.24,.14,.53,0,0,0,-.24,.11,0,0,.25],3));
+      leaf.setIndex([0,1,4,1,2,4,2,3,4,3,0,4]);leaf.computeVertexNormals();
+      const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.72,side:T.DoubleSide});
+      this.leaves=new T.InstancedMesh(leaf, material, 15);
+      this.leaves.frustumCulled=false;
+      this.leafDummy=new T.Object3D();
+      for(let i=0;i<15;i++)this.leaves.setColorAt(i,new T.Color(["#95bc37","#bfd151","#638c42","#d3cb5c"][i%4]));
+      this.group.add(this.leaves);
+    }
+    this.ringU = { time: { value: 0 }, alpha: { value: 1 }, line: { value: 0 }, gust: { value: 0 }, heading: { value: 0 }, pickup: { value: 0 }, col: { value: new T.Color("#d9c095") } };
     this.ring = new T.Mesh(new T.CircleGeometry(1, 40), new T.ShaderMaterial({ uniforms: this.ringU, vertexShader: PLAIN_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.06;
@@ -252,17 +400,65 @@ class Funnel {
     this.group.removeFromParent();
     this.group.traverse((o) => {
       if (o.material) {
-        o.material.map?.dispose();
+        if (o !== this.face) o.material.map?.dispose();
         o.material.dispose();
       }
     });
     this.ring.geometry.dispose();
+    if(this.face){
+      const geometry=new Set();this.face.traverse(o=>{if(o.geometry)geometry.add(o.geometry);});
+      for(const g of geometry)g.dispose();
+    }
+    this.leaves?.geometry.dispose();
+    this.curls?.geo.dispose();
   }
   update(dt, t, x, z, R, catchR, vx, vz, labelScale) {
     this.vr += (R - this.vr) * Math.min(1, dt * 3);
     const r = this.vr * this.life;
+    const bodyR = r * this.width, bodyH = r * FUNNEL_H * this.height;
+    const age = Math.max(0, t - (this.pickupAt ?? -10));
+    this.pickup = this.view.reduced ? 0 : Math.max(0, 1 - age / 0.48);
+    if(this.curls){
+      const on=this.pickup>.015;
+      this.curls.group.visible=on;
+      if(on){
+        const k=1-this.pickup;
+        this.curls.group.rotation.y=t*4.6;
+        this.curls.group.scale.set(bodyR*(.91+k*.27),bodyH,bodyR*(.91+k*.27));
+        this.curls.u.light.value=Math.sin(Math.PI*Math.min(1,k*1.72))*this.pickup*.68;
+        if(this.pickupAt!==this.curlLast){this.curlLast=this.pickupAt;this.curlsSeen++;}
+      }
+    }
+    if (this.face) {
+      const camera = this.view.camera.position;
+      const dx = camera.x - x, dz = camera.z - z, d = Math.hypot(dx, dz) || 1;
+      this.face.position.set(bodyR * (0.98 * dx / d + this.lean.x * 0.36),
+        bodyH * 0.725, bodyR * (0.98 * dz / d + this.lean.y * 0.36));
+      const blink = (t + 1.4) % 4.7;
+      this.face.quaternion.copy(this.view.camera.quaternion);
+      this.face.scale.set(bodyR*(1.82+this.pickup*.13),bodyR*1.30,bodyR);
+      this.face.userData.eyes.scale.y=!this.view.reduced&&blink<.14?.23+.77*Math.abs(blink/.07-1):1;
+      this.face.userData.smile.scale.y=1+.09*this.pickup;
+      for(const m of this.face.userData.palette)m.opacity=this.life;
+      if(this.leaves){
+        const dL=this.leafDummy;
+        const tt=this.view.reduced?0:t;
+        const count=this.view.quality===0?8:15;
+        for(let i=0;i<count;i++){
+          const a=i*2.39+tt*(1.9+(i%3)*.10);
+          const h=((i*.337+tt*.115)%1)*.86+.11;
+          const radius=bodyR*(.58+profile(h)*.96+.16*Math.sin(i+tt*.62));
+          const size=Math.max(.18,Math.min(.74, bodyR*.31))*(.62+(i%5)*.11)*(1+.24*this.pickup)*this.life;
+          dL.position.set(Math.cos(a)*radius+this.lean.x*bodyR*h*h,bodyH*h,Math.sin(a)*radius+this.lean.y*bodyR*h*h);
+          dL.rotation.set(tt*1.6+i*.7,a*.85,tt*2.1-i*.4);dL.scale.setScalar(size);
+          dL.updateMatrix();this.leaves.setMatrixAt(i,dL.matrix);
+        }
+        this.leaves.count=count;
+        this.leaves.instanceMatrix.needsUpdate=true;
+      }
+    }
     this.group.position.set(x, 0, z);
-    this.body.scale.set(r, r * FUNNEL_H, r);
+    this.body.scale.set(bodyR, bodyH, bodyR);
     // верх отстаёт при движении
     this.lean.x += (-vx * 0.035 - this.lean.x) * Math.min(1, dt * 4);
     this.lean.y += (-vz * 0.035 - this.lean.y) * Math.min(1, dt * 4);
@@ -271,14 +467,19 @@ class Funnel {
       u.bend.value.copy(this.lean);
       u.alpha.value = Math.min(1, this.life * 1.4);
       u.glow.value = this.glow;
+      u.pickup.value = this.pickup;
+      u.motion.value = this.view.reduced ? 0 : 1;
     }
     const ringR = Math.max(catchR, this.vr) * 1.25 * this.life;
     this.ring.scale.set(ringR, ringR, 1);
-    this.ringU.time.value = t;
+    this.ringU.time.value = this.view.reduced ? 0 : t;
+    this.ringU.gust.value = this.view.reduced ? 0 : Math.min(.95,Math.hypot(vx,vz)*.11);
+    this.ringU.heading.value = Math.atan2(-vz,vx);
+    this.ringU.pickup.value = this.pickup;
     this.ringU.alpha.value = this.life;
     if (this.sprite) {
       this.sprite.visible = !this.view.hideLabels;
-      this.sprite.position.set(this.lean.x * r, r * FUNNEL_H + 0.6, this.lean.y * r);
+      this.sprite.position.set(this.lean.x * bodyR, bodyH * (this.face ? 1.09 : 1) + 0.6, this.lean.y * bodyR);
       this.sprite.scale.set(labelScale * 4, labelScale, 1);
       this.sprite.material.opacity = this.life;
     }
@@ -437,30 +638,7 @@ export class View {
     this.goldOn = false;
     if (this.bossF) this.bossF.group.visible = false;
     this.bossT = 0;
-    this.warmUp();
-  }
-  // заранее собрать шейдеры бури, бонусов, волн и нимбов — без рывка, когда они впервые появятся
-  warmUp() {
-    const key = this.quality >= 2 ? "post" : "plain";
-    if (this.warmed === key) return;
-    this.warmed = key;
-    const hidden = [this.storm.group, this.storm.bolt, ...this.waves.items.flatMap((w) => [w.m, w.f])];
-    const was = hidden.map((o) => o.visible);
-    hidden.forEach((o) => (o.visible = true));
-    const ids = [-11, -12, -13];
-    ["magnet", "bolt", "giant"].forEach((k, n) => this.orbs.add(ids[n], k, 0, -500));
-    const hc = this.halos.mesh.count;
-    this.halos.mesh.count = 1;
-    try {
-      if (this.post) this.renderer.setRenderTarget(this.post.composer.readBuffer);
-      this.renderer.compile(this.scene, this.camera);
-    } catch {
-      // не беда: соберётся при первом показе
-    }
-    this.renderer.setRenderTarget(null);
-    hidden.forEach((o, n) => (o.visible = was[n]));
-    ids.forEach((id) => this.orbs.remove(id));
-    this.halos.mesh.count = hc;
+    // Let the actual render prepare its shaders for the active framebuffer.
   }
   clearWorld() {
     for (const child of [...this.world.children]) {
@@ -1016,6 +1194,12 @@ export class View {
     v.tz = (Math.random() - 0.5) * 9;
     this.wobbling.delete(o);
     this.flying.push(o);
+    if (T0.player && !this.reduced) {
+      const f = this.funnels[o.by];
+      if (f) f.pickupAt = this.time;
+      // Короткое кольцо начинается у предмета, а не у условно увеличенной воронки.
+      this.waves.add(o.x, o.z, 0.22, Math.min(3.2, 1.5 + o.size * 0.42), f?.look.c || "#f6d5ff", 0.42);
+    }
   }
   onBack(o) {
     const v = this.vis[o.i];
@@ -1064,12 +1248,12 @@ export class View {
         this.flying.splice(n, 1);
         this.setMatrix(o, 0, -50, 0, 0, 0);
         if (f && !f.dead) {
-          const top = f.vr * FUNNEL_H * 0.85;
+          const top = f.vr * FUNNEL_H * f.height * 0.85;
           this.fx.puff(Tz.x + f.lean.x * f.vr * 0.7, top, Tz.z + f.lean.y * f.vr * 0.7, kind.puff || "star", kind.size);
         }
         continue;
       }
-      const vr = f.vr, H = vr * FUNNEL_H;
+      const vr = f.vr * f.width, H = f.vr * FUNNEL_H * f.height;
       const e = smooth(0, 1, u);
       const ang = v.a0 + (u * 3 + u * u * 7);
       const rise = Math.pow(u, 1.35);
@@ -1078,7 +1262,11 @@ export class View {
       const y = rise * H * 0.85;
       const s = o.scale * (1 - 0.7 * Math.pow(u, 2));
       const lx = f.lean.x * vr * rise * rise, lz = f.lean.y * vr * rise * rise;
-      this.setMatrix(o, Tz.x + Math.cos(ang) * rr + lx, y, Tz.z + Math.sin(ang) * rr + lz, o.rot + u * 6, s, v.tx * e, v.tz * e);
+      const px = Tz.x + Math.cos(ang) * rr + lx, pz = Tz.z + Math.sin(ang) * rr + lz;
+      this.setMatrix(o, px, y, pz, o.rot + u * 6, s, v.tx * e, v.tz * e);
+      if (this.fx.density > 0 && (v.by === 0 || kind.size > 2) && Math.random() < dt * this.fx.density * 11) {
+        this.fx.sparkle(px, y + kind.size * 0.25, pz, f.look.c || "#eee0ff", 1, 0.45);
+      }
     }
     // ходячие, качающиеся, крутящиеся
     for (const o of this.moving) {
@@ -1151,7 +1339,7 @@ export class View {
   // ---------- Вихри ----------
   buildFunnels(round, looks) {
     this.funnels = round.tornados.map((T0, i) => {
-      const f = new Funnel(this, looks[i], i * 2.3);
+      const f = new Funnel(this, looks[i], i * 2.3, T0.player);
       f.label(T0.player ? "Ты" : T0.name, looks[i].a, T0.player);
       f.ringU.col.value.set(this.theme.dust);
       f.ringU.line.value = T0.player ? 1 : 0;
@@ -1291,7 +1479,7 @@ export class View {
     if (leader && this.funnels[leader.i] && this.mode === "play" && !this.hideLabels) {
       const f = this.funnels[leader.i];
       this.crown.visible = true;
-      this.crown.position.set(leader.x + f.lean.x * f.vr, f.vr * f.life * FUNNEL_H + 0.6, leader.z + f.lean.y * f.vr);
+      this.crown.position.set(leader.x + f.lean.x * f.vr, f.vr * f.life * FUNNEL_H * f.height * (f.face ? 1.09 : 1) + 0.6, leader.z + f.lean.y * f.vr);
       this.crown.center.set(0.5, -1.15);
       this.crown.scale.set(labelScale * 1.2, labelScale * 1.2, 1);
     } else this.crown.visible = false;
@@ -1582,9 +1770,10 @@ export class View {
       } else {
         tx = P.x + P.vx * 0.25;
         tz = P.z + P.vz * 0.25;
-        ty = vr * 1.0;
+        // Более низкий ракурс раскрывает лицо; азимут и запас обзора прежние.
+        ty = vr * 1.32;
         dist = (22 + vr * 6.4) * (portrait ? 1.4 : 1);
-        pitch = 0.94;
+        pitch = portrait ? 0.81 : 0.70;
       }
     }
     // для снимков карточки: камера на заданной точке

@@ -1,4 +1,5 @@
 import * as T from "../vendor/three/three.module.min.js?v=f7fda9ed";
+import { makeBunnyHelper } from "./bunny-helper.js?v=clinic-mascot-2";
 import "./gfx.js?v=f7fda9ed";
 import { RoundedBoxGeometry } from "../vendor/three/RoundedBoxGeometry.js?v=f7fda9ed";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=f7fda9ed";
@@ -242,6 +243,7 @@ export class Clinic {
     this.scene.add(inside);
     this.face = new T.Group();
     this.scene.add(this.face);
+    this.helper=makeBunnyHelper(this.scene);
     this.fx = new T.Group();
     this.scene.add(this.fx);
     this.tweens = [];
@@ -343,7 +345,7 @@ export class Clinic {
       const shape = oval(...outer);
       shape.holes.push(oval(...inner));
       const geometry = new T.ExtrudeGeometry(shape, { depth: 0.045, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.016, bevelThickness: 0.025 });
-      const mesh = new T.Mesh(geometry, glossy(color, { roughness: 0.42, clearcoat: 0.22 }));
+      const mesh = new T.Mesh(geometry, glossy(color, { roughness: 0.31, clearcoat: 0.38 }));
       mesh.position.z = z;
       frame.add(mesh);
     };
@@ -946,7 +948,10 @@ export class Clinic {
   // Снимаем один и тот же участок модели при любой ориентации экрана.
   smileDetail() {
     this.scene.updateMatrixWorld(true);
+    // Only the patient goes in the album.
+    this.helper.root.visible=false;
     this.renderer.render(this.scene, this.camera);
+    this.helper.root.visible=true;
     const src = this.canvas,
       rect = src.getBoundingClientRect();
     const points = this.teeth.map((t) => this.screenPoint(t.anchor()));
@@ -1078,6 +1083,8 @@ export class Clinic {
     const sway = calm * Math.sin(t * 0.4) * 0.12;
     this.camera.position.set(this.look.x + sway, this.look.y + 0.15, this.look.z + this.dist);
     this.camera.lookAt(this.look);
+    this.camera.updateMatrixWorld();
+    this.helper.update(this.camera,t,calm,this.tickle||0);
     for (const tool of Object.values(this.tools)) if (tool.group.visible) tool.update(t, this.active);
     if (this.held) this.held.rotation.set(0.3, t * 2, 0);
     this.renderer.render(this.scene, this.camera);

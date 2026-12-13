@@ -2,12 +2,14 @@
 import * as T from '../../vendor/three/three.module.min.js?v=77cf01fd';
 import { Kit, group, toyMaterial, glowMaterial, canvasTexture, rand, rimColor, rimPower, flat, place, hdr } from './kit.js?v=77cf01fd';
 
+import { canyonBackdrop, canyonRails, waterfallMaterial, sprayMaterial } from './canyon.js?v=cover-canyon-2';
+
 export const PALETTES = [
   {
     // Коралловый каньон: жаркий день
-    zenith: 0x1a7fff, sky: 0x57bdff, horizon: 0xbfe6ff, sun: 0xfff3c4, sunAt: [-0.5, 0.42, -0.76], fog: 0xc9e4f4, fogNear: 70, fogFar: 240,
-    hemi: [0xdff1ff, 0xffb27a, 1.1], light: [0xfff1dc, 2.5], rim: 0xfff0d0, rimK: 0.15,
-    ground: ['#ffb765', '#f39f4f', '#ffc985'], road: '#675788', roadLight: '#74649a', line: '#fff6d2', curb: ['#ff5247', '#fff4e0'], glowLine: 0xffb347,
+    zenith: 0x136df0, sky: 0x35a7ff, horizon: 0x92dbff, sun: 0xfff0c4, sunAt: [-0.6, 0.49, -0.75], fog: 0xa2d5ee, fogNear: 80, fogFar: 235,
+    hemi: [0xe8f6ff, 0x9d73ac, 1.17], light: [0xfff0de, 2.7], rim: 0xffedd5, rimK: 0.16,
+    ground: ['#55bbec', '#77cff4', '#90ddff'], road: '#cf334f', roadLight: '#f25269', line: '#ffe3e0', curb: ['#ec784b', '#f9a94f'], glowLine: 0xffb347,
     far: [0xeeb09a, 0xf3bfa6, 0xe6a494], cloud: 0xffffff, cloudShade: 0xc9e2f7, floor: [0xff4d9d, 0xff7a3d, 0xffc531, 0x3ddc84, 0x2fb5ff],
   },
   {
@@ -58,15 +60,27 @@ function noisy(ctx, w, h, colors, count, size) {
 }
 
 // Асфальт с разметкой. Текстура повторяется вдоль дороги
-function roadTexture(p) {
+function roadTexture(p, world) {
   return canvasTexture(512, 1024, (c, w, h) => {
     c.fillStyle = p.road;
+    if (world === 0) {
+      const tint = c.createLinearGradient(0, 0, w, 0);
+      for (const [at, color] of [[0, '#bc2d55'], [0.10, '#d43b57'], [0.41, '#ea5366'], [0.58, '#e94058'], [0.88, '#dc3c54'], [1, '#be2c52']]) tint.addColorStop(at, color);
+      c.fillStyle = tint;
+    }
     c.fillRect(0, 0, w, h);
     noisy(c, w, h, ['#00000030', '#ffffff24', p.roadLight], 5200, 3);
+    if (world === 0) {
+      // Продольные мазки на каучуковом полотне показывают движение, не имитируя препятствия.
+      for (let i = 0; i < 80; i++) {
+        c.fillStyle = i % 2 ? '#f9869266' : '#9a163747';
+        c.fillRect(rand(i * 2.1) * w, rand(i + 819) * h, 0.6 + rand(i + 5), 14 + rand(i + 3) * 55);
+      }
+    }
     // Полосы движения и края
     const strip = (x, width) => c.fillRect(x - width / 2, 0, width, h);
     c.fillStyle = p.roadLight;
-    c.globalAlpha = 0.35;
+    c.globalAlpha = world === 0 ? 0.12 : 0.35;
     strip(w * 0.215, 92);
     strip(w * 0.5, 92);
     strip(w * 0.785, 92);
@@ -74,8 +88,21 @@ function roadTexture(p) {
     c.fillStyle = p.line;
     strip(w * 0.018, 10);
     strip(w * 0.982, 10);
+    if (world === 0) {
+      // Printed sidelane garnish only; it cannot masquerade as a pickup.
+      for (const x of [w * .049, w * .951]) {
+        for (let y = 16; y < h; y += 84) {
+          c.lineWidth = 3.2;
+          c.strokeStyle = '#ffcb9c9b';
+          c.beginPath(); c.moveTo(x - 5, y + 10); c.lineTo(x, y); c.lineTo(x + 5, y + 10); c.stroke();
+          c.strokeStyle = '#fa869393';
+          c.lineWidth = 1.2;
+          c.strokeRect(x - 4, y + 14, 8, 25);
+        }
+      }
+    }
     for (const x of [w * 0.357, w * 0.643]) {
-      for (let y = 0; y < h; y += 256) c.fillRect(x - 5, y + 40, 10, 140);
+      for (let y = 0; y < h; y += 256) c.fillRect(x - 5, y + (world === 0 ? 24 : 40), 10, world === 0 ? 192 : 140);
     }
   }, { repeat: true, aniso: 8 });
 }
@@ -105,9 +132,9 @@ function groundTexture(p, world) {
     c.fillRect(0, 0, w, h);
     noisy(c, w, h, [p.ground[1], p.ground[2]], 1400, 7);
     if (world === 0) {
-      // Волны на песке
-      c.strokeStyle = p.ground[1];
-      c.lineWidth = 5;
+      // Тонкие полосы облачного моря внизу
+      c.strokeStyle = p.ground[2];
+      c.lineWidth = 8;
       for (let i = 0; i < 26; i++) {
         const x = Math.random() * w;
         const y = Math.random() * h;
@@ -161,75 +188,6 @@ function curbTexture(p) {
 }
 
 // ---------- Пейзаж ----------
-
-function cactus(k, x, z, s, seed) {
-  const green = rand(seed) > 0.5 ? 0x2fa84f : 0x3cbb5c;
-  const dark = 0x1f7a3a;
-  k.cyl(green, x, 1.25 * s, z, 0.3 * s, 0.34 * s, 2.5 * s, 0, 0, 0, 10);
-  k.ball(green, x, 2.5 * s, z, 0.3 * s);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    k.box(dark, x + Math.cos(a) * 0.3 * s, 1.25 * s, z + Math.sin(a) * 0.3 * s, 0.05 * s, 2.3 * s, 0.05 * s);
-  }
-  for (const side of [-1, 1]) {
-    const y = (1.1 + rand(seed + side) * 0.7) * s;
-    k.cyl(green, x + side * 0.52 * s, y, z, 0.16 * s, 0.16 * s, 0.5 * s, 0, 0, Math.PI / 2, 8);
-    k.cyl(green, x + side * 0.78 * s, y + 0.34 * s, z, 0.15 * s, 0.17 * s, 0.82 * s, 0, 0, 0, 8);
-    k.ball(green, x + side * 0.78 * s, y + 0.74 * s, z, 0.15 * s);
-    k.ball(green, x + side * 0.77 * s, y, z, 0.17 * s);
-  }
-  // Цветок на макушке
-  k.ball(0xff5fa2, x, 2.82 * s, z, 0.14 * s, 0.1 * s, 0.14 * s);
-  k.ball(0xffe14d, x, 2.87 * s, z, 0.06 * s);
-}
-
-function mesa(k, x, z, s, seed, colors) {
-  // Столовая гора: цветные слои, как в настоящих каньонах
-  let y = 0;
-  let r = (2.6 + rand(seed) * 1.5) * s;
-  const layers = 4 + Math.floor(rand(seed + 2) * 3);
-  for (let i = 0; i < layers; i++) {
-    const h = (1.0 + rand(seed + i * 3) * 1.1) * s;
-    const top = r * (0.84 + rand(seed + i) * 0.12);
-    k.add(flat(place(new T.CylinderGeometry(top, r, h, 7), x, y + h / 2, z, 1, 1, 0.82, 0, seed + i * 0.7, 0)), colors[i % colors.length]);
-    y += h;
-    r = top * (0.96 - rand(seed + i * 5) * 0.08);
-  }
-}
-
-function palm(k, x, z, s, seed) {
-  const bend = (rand(seed) - 0.5) * 0.9;
-  let px = x;
-  let py = 0;
-  const segs = 6;
-  for (let i = 0; i < segs; i++) {
-    const t = i / segs;
-    const nx = x + bend * (t + 1 / segs) ** 2 * 2.2 * s;
-    const ny = py + 0.72 * s;
-    k.cyl(i % 2 ? 0xb37a45 : 0x9c6636, (px + nx) / 2, (py + ny) / 2, z, (0.16 - t * 0.07) * s, (0.2 - t * 0.07) * s, 0.76 * s, 0, 0, -Math.atan2(nx - px, 0.72 * s), 7);
-    px = nx;
-    py = ny;
-  }
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + seed;
-    const len = 1.5 * s;
-    const c = Math.cos(a);
-    const d = Math.sin(a);
-    k.add(flat(place(new T.ConeGeometry(0.3 * s, len, 4), px + c * len * 0.42, py + 0.02 * s, z + d * len * 0.42, 1, 1, 0.25, 0, -a, Math.PI / 2 + 0.24)), i % 2 ? 0x31b957 : 0x48d06e);
-  }
-  k.ball(0x7a4a24, px + 0.14 * s, py - 0.16 * s, z, 0.13 * s);
-  k.ball(0x7a4a24, px - 0.12 * s, py - 0.16 * s, z + 0.08 * s, 0.13 * s);
-}
-
-function crate(k, x, z, s, ry) {
-  k.box(0xc98a4b, x, 0.5 * s, z, s, s, s, 0, ry);
-  for (const dy of [-0.42, 0.42]) k.box(0x9c6636, x, 0.5 * s + dy * s, z, s * 1.04, 0.14 * s, s * 1.04, 0, ry);
-}
-
-function tire(k, x, z, s) {
-  k.torus(0x2c2a35, x, 0.3 * s, z, 0.5 * s, 0.24 * s, Math.PI / 2, 0, 0, Math.PI * 2, 14);
-  k.torus(0x4a4757, x, 0.42 * s, z, 0.5 * s, 0.1 * s, Math.PI / 2, 0, 0, Math.PI * 2, 14);
-}
 
 function bush(k, x, z, s, seed, colors) {
   for (let i = 0; i < 5; i++) {
@@ -305,8 +263,17 @@ function arch(k, g, z, p) {
     k.box(b, s * 8.1, 8.9, z, 2.0, 0.7, 2.0);
     g.add(place(new T.BoxGeometry(0.25, 6.4, 0.08), s * 8.1 - s * 0.55, 4.6, z + 0.78), p.glowLine, 2.2);
   }
-  k.box(b, 0, 10, z, 18.2, 1.3, 1.5);
-  g.add(place(new T.BoxGeometry(15.5, 0.2, 0.08), 0, 10, z + 0.78), p.glowLine, 2.2);
+  for (const sign of [-1, 1]) {
+    const cap = place(new T.BoxGeometry(6.6, 1.12, 1.5), sign * 5.1, 10.1, z);
+    cap.rotateZ(-sign * 0.25);
+    k.add(cap, b);
+    const strip = place(new T.BoxGeometry(6.2, 0.16, 0.08), sign * 5.1, 10.1, z + 0.78);
+    strip.rotateZ(-sign * 0.25);
+    g.add(strip, p.glowLine, 1.35);
+  }
+  k.box(a, 0, 11, z, 4.7, 0.88, 1.2);
+  g.add(place(new T.OctahedronGeometry(0.74), 0, 11, z + 0.82), p.glowLine, 1.7);
+
 }
 
 // Один участок длиной L по обе стороны дороги
@@ -317,22 +284,22 @@ function buildSegment(world, p, L, seedBase) {
   const seed = (i) => seedBase + i * 1.37;
   const side = (i) => (rand(seed(i) + 3) > 0.5 ? 1 : -1);
   if (world === 0) {
-    const bands = [[0xe2654a, 0xee8e5c, 0xcc5343, 0xf0a064], [0xd8604f, 0xec9561, 0xbb4d49, 0xeea86e]];
-    for (let i = 0; i < 9; i++) {
-      const z = -((i + rand(seed(i))) / 9) * L;
-      mesa(big, side(i) * (19 + rand(seed(i) + 1) * 20), z, 1.9 + rand(seed(i) + 7) * 1.7, seed(i), bands[i % 2]);
+    canyonRails(big, g, L);
+    // Опоры уходят вниз под полотно; фиолетовые утёсы и зелень не заходят на полосы.
+    for (let i = 0; i < 6; i++) {
+      const z = -((i + 0.5) / 6) * L;
+      for (const d of [-1, 1]) {
+        big.box(0x9f4f86, d * 4.9, -3.2, z, 1.9, 6, 2.1, 0, 0, 0, 0.12);
+        big.box(0xd96687, d * 4.9, -0.38, z, 3.1, 0.54, 2.8, 0, 0, 0, 0.08);
+      }
     }
-    for (let i = 0; i < 26; i++) {
-      const s = side(i + 20);
-      const x = s * (7.6 + rand(seed(i) + 11) * 11);
-      const z = -rand(seed(i) + 13) * L;
-      const r = rand(seed(i) + 17);
-      if (r < 0.34) cactus(k, x, z, 0.75 + rand(seed(i)) * 0.5, seed(i));
-      else if (r < 0.48) palm(k, x * 1.1, z, 1.15 + rand(seed(i)) * 0.5, seed(i));
-      else if (r < 0.62) crate(k, x, z, 0.8 + rand(seed(i)) * 0.5, rand(seed(i)) * 3);
-      else if (r < 0.74) tire(k, x, z, 1 + rand(seed(i)) * 0.3);
-      else if (r < 0.88) k.rock(0xe88a68, x, 0.35, z, 0.9 + rand(seed(i)) * 0.9, 0.7 + rand(seed(i) + 1) * 0.5, 0.9, seed(i));
-      else bush(k, x, z, 0.8 + rand(seed(i)) * 0.5, seed(i), [0x6fcf5a, 0x9be05e, 0xff8fb5]);
+    for (let i = 0; i < 8; i++) {
+      const x = side(i + 20) * (12 + rand(seed(i) + 2) * 12);
+      const z = -(i + rand(seed(i) + 6)) * L / 8;
+      const r = 2.2 + 2.5 * rand(seed(i));
+      k.rock(i % 2 ? 0xae77a0 : 0xcc819d, x, -2.6, z, r * 1.6, 3.4, r, seed(i));
+      k.blob(i % 2 ? 0x72b939 : 0x91c942, x, -0.05, z, r * 1.48, 0.87, r * 0.92);
+      bush(k, x - 0.7, z, 0.82 + rand(seed(i) + 44), seed(i), [0x57b249, 0x97cc43, 0xc4e06b]);
     }
   } else if (world === 1) {
     const hues = [[0xff5fc0, 0xff9ee0], [0x35e0ff, 0x8ff5ff], [0xb76bff, 0xdcb0ff], [0x4dffa6, 0xb4ffd8]];
@@ -365,11 +332,12 @@ function buildSegment(world, p, L, seedBase) {
       big.rock(0x4c2f50, side(i) * (24 + rand(seed(i) + 1) * 16), 1.2, z, 4.5 + rand(seed(i)) * 4, 3 + rand(seed(i) + 2) * 5, 4.5, seed(i));
     }
   }
-  arch(big, g, -L * 0.5, p);
+  if (world !== 0) arch(big, g, -L * 0.5, p);
   return { body: k.build({ y0: 0, y1: 3.5, low: 0.72, high: 1 }), big: big.build({ y0: 0, y1: 5, low: 0.78, high: 1 }), light: g.parts.length ? g.build() : null };
 }
 
 function buildBackdrop(world, p) {
+  if (world === 0) return canyonBackdrop();
   const k = new Kit();
   const g = new Kit();
   for (let i = 0; i < 26; i++) {
@@ -382,18 +350,7 @@ function buildBackdrop(world, p) {
     const h = 26 + rand(i + 3) * 50;
     const w = 26 + rand(i + 5) * 34;
     const color = p.far[i % p.far.length];
-    if (world === 0) {
-      let y = -6;
-      let r = w;
-      for (let j = 0; j < 3; j++) {
-        const layer = h * (0.32 + rand(i + j) * 0.12);
-        k.add(flat(place(new T.CylinderGeometry(r * 0.84, r, layer, 6), x, y + layer / 2, z, 1, 1, 1, 0, i + j, 0)), p.far[(i + j) % p.far.length]);
-        y += layer;
-        r *= 0.8;
-      }
-    } else {
-      k.add(flat(place(new T.ConeGeometry(w, h, world === 1 ? 5 : 6), x, h / 2 - 8, z, 1, 1, 1, 0, i, 0)), color);
-    }
+    k.add(flat(place(new T.ConeGeometry(w, h, world === 1 ? 5 : 6), x, h / 2 - 8, z, 1, 1, 1, 0, i, 0)), color);
   }
   if (world === 2) {
     // Вулкан на горизонте: жерло светится
@@ -414,7 +371,7 @@ function buildClouds(p, world) {
   const count = world === 2 ? 11 : 16;
   for (let i = 0; i < count; i++) {
     const x = (rand(i + 1) - 0.5) * 340;
-    const y = 38 + rand(i + 2) * 42;
+    const y = (world === 0 ? 19 : 38) + rand(i + 2) * (world === 0 ? 40 : 42);
     const z = -80 - rand(i + 3) * 170;
     const s = 5 + rand(i + 4) * 8;
     for (let j = 0; j < 6; j++) {
@@ -500,7 +457,14 @@ export class World {
     this.backdrop = group(scene);
     this.backBody = new T.Mesh(new T.BufferGeometry(), this.farMat);
     this.backLight = new T.Mesh(new T.BufferGeometry(), this.glow);
-    this.backdrop.add(this.backBody, this.backLight);
+    this.empty = new T.BufferGeometry();
+    this.waterfalls = new T.Mesh(this.empty, waterfallMaterial());
+    this.spray = new T.Points(this.empty,sprayMaterial());
+    this.mistMotion=matchMedia('(prefers-reduced-motion: reduce)');
+    this.spray.frustumCulled=false;
+    this.spray.renderOrder=2;
+    this.spray.material.uniforms.uScreen.value=renderer.getPixelRatio() || 1;
+    this.backdrop.add(this.backBody, this.backLight, this.waterfalls, this.spray);
     this.clouds = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ vertexColors: true, fog: false }));
     scene.add(this.clouds);
 
@@ -548,7 +512,7 @@ export class World {
     geo.dispose();
     pm.dispose();
 
-    const road = roadTexture(p);
+    const road = roadTexture(p, world);
     road.repeat.set(1, 13);
     const roadRough = roadRoughnessTexture(world);
     roadRough.repeat.set(1, 13);
@@ -594,6 +558,7 @@ export class World {
     this.roadMat.map = a.road;
     this.roadMat.roughnessMap = a.roadRough;
     this.roadMat.roughness = 1;
+    this.ground.position.y = world === 0 ? -6.5 : -0.32;
     this.groundMat.map = a.ground;
     this.curbMat.map = a.curb;
     this.roadMat.needsUpdate = this.groundMat.needsUpdate = this.curbMat.needsUpdate = true;
@@ -604,7 +569,11 @@ export class World {
       seg.light.geometry = a.segments[i].light || new T.BufferGeometry();
     });
     this.backBody.geometry = a.backdrop.body;
-    this.backLight.geometry = a.backdrop.light || new T.BufferGeometry();
+    this.backLight.geometry = a.backdrop.light || this.empty;
+    this.waterfalls.visible = Boolean(a.backdrop.fall);
+    this.waterfalls.geometry = a.backdrop.fall || this.empty;
+    this.spray.geometry=a.backdrop.dust || this.empty;
+    this.spray.visible=Boolean(a.backdrop.dust);
     this.clouds.geometry = a.clouds;
   }
 
@@ -622,6 +591,8 @@ export class World {
     this.sky.scale.setScalar(300);
     this.backdrop.position.x = camera.position.x * 0.5;
     this.clouds.position.x = camera.position.x * 0.3 + Math.sin(time * 0.03) * 8;
+    this.waterfalls.material.uniforms.uTime.value = time;
+    this.spray.material.uniforms.uTime.value=this.mistMotion.matches?0:time;
     if (this.index === 2) this.glow.color.setScalar(1 + Math.sin(time * 2.2) * 0.14);
     else this.glow.color.setScalar(1);
   }

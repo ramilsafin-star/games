@@ -3,14 +3,15 @@ import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=f98bc4f8";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=f98bc4f8";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=f98bc4f8";
-import { GEO, enamel, glow, mesh, submarine, enemyModels, pearl, fishGeometry, capsule, torpedo, POWER_COLOR } from "./models.js?v=f98bc4f8";
+import { GEO, enamel, glow, mesh, submarine, animateKraken, enemyModels, pearl, fishGeometry, capsule, torpedo, POWER_COLOR } from "./models.js?v=reef261213f";
+import { sculptReef, makeReefTurtle } from "./reef-art.js?v=reef261211e";
 import { PULSE_RADIUS } from "./rules.js?v=f98bc4f8";
 
 const TAU = Math.PI * 2;
 const PLANE = new T.Plane(new T.Vector3(0, 1, 0), -1.4);
 // Оформление глубин: вода, туман, свет, дно, планктон и стайки рыб. Номер темы — depth.theme в rules.js.
 const THEMES = [
-  { bg: "#5eb7c3", fog: "#6fbccf", floor: "#8eced1", sky: "#ccf7ed", ground: "#286591", hemi: 1.78, key: "#fff0cc", keyPower: 3.0, rim: "#80dfff", rimPower: 2.15, motes: "#d4fbef", fish: "#ffb37a" },
+  { bg: "#0b4777", fog: "#1687b1", floor: "#236e91", sky: "#a9eaff", ground: "#173d72", hemi: 1.23, key: "#fff1d2", keyPower: 3.05, rim: "#53d5ff", rimPower: 1.85, motes: "#a8ecff", fish: "#ffc45c" },
   { bg: "#6d7fc4", fog: "#7f8fd0", floor: "#a9a6e0", sky: "#dcd6ff", ground: "#3a3f8f", hemi: 1.7, key: "#ffe1f0", keyPower: 2.7, rim: "#9fb4ff", rimPower: 2.2, motes: "#e6dcff", fish: "#ffd36b" },
   { bg: "#1f6f78", fog: "#27808a", floor: "#4fb5ad", sky: "#9ff5e0", ground: "#123f55", hemi: 1.45, key: "#c8ffe9", keyPower: 2.1, rim: "#5fffd9", rimPower: 2.4, motes: "#a8ffdf", fish: "#8dfbd0" },
   { bg: "#c26a5c", fog: "#cf7d6a", floor: "#f0b08c", sky: "#ffe2c4", ground: "#7a2f45", hemi: 1.6, key: "#fff0d0", keyPower: 2.8, rim: "#ffb38a", rimPower: 2.0, motes: "#ffe8c0", fish: "#fff0b0" },
@@ -26,7 +27,7 @@ const THEMES = [
   // 11. Жемчужный город: колонны, арки и золотые купола
   { bg: "#4f8fb0", fog: "#5f9ebd", floor: "#e6d6b0", sky: "#fff3d8", ground: "#2c5a7a", hemi: 1.7, key: "#fff2c8", keyPower: 2.9, rim: "#ffe0a0", rimPower: 2.1, motes: "#fff4c8", fish: "#ff9ec0" },
   // 12. Логово Кракена
-  { bg: "#2a1d55", fog: "#35266a", floor: "#6a55b0", sky: "#b9a3ff", ground: "#150c33", hemi: 1.3, key: "#e0c8ff", keyPower: 1.9, rim: "#ff7fd0", rimPower: 2.4, motes: "#e0a8ff", fish: "#ff9ecf" },
+  { bg: "#151441", fog: "#222759", floor: "#40336d", sky: "#a6bdff", ground: "#18123e", hemi: 1.23, key: "#e3d4ff", keyPower: 2.42, rim: "#c963ff", rimPower: 2.1, motes: "#dcb8ff", fish: "#ff9ecf" },
 ];
 const ICE = new T.Color("#cfefff");
 for (const theme of THEMES) {
@@ -74,106 +75,60 @@ function makeReef(scene) {
   const sand = makeSand();
   const floorMat = enamel("#8eced1", 0.91);
   floorMat.map = sand;
-  // Блики от волн на дне (каустика): узор считается в шейдере, без текстур
-  const caustic = { uTime: { value: 0 }, uCaustic: { value: 0.24 }, uTint: { value: new T.Color("#e9fff6") } };
+  // Shallow cyan distance and inky foreground use the same local water
+  // coordinate everywhere; the caustic folds glide without sliding the sand.
+  const caustic = { uTime: { value: 0 }, uCaustic: { value: 0.075 }, uTint: { value: new T.Color("#a9eaff") } };
   floorMat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, caustic);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vReefSand;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvReefSand = position.xy;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform float uCaustic;\nuniform vec3 uTint;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uCaustic; uniform vec3 uTint; varying vec2 vReefSand;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       {
-        vec2 p = vMapUv * 20.0;
-        float t = uTime * 0.6;
-        vec2 q = p + vec2(sin(p.y * 0.9 + t), cos(p.x * 0.8 - t * 0.8)) * 0.8;
-        float a = sin(q.x * 1.7 + t) + sin(q.y * 1.9 - t * 0.7) + 0.5 * sin((q.x + q.y) * 1.3 + t * 0.4);
-        float c = pow(max(0.0, 1.0 - abs(a) * 0.75), 4.0);
-        totalEmissiveRadiance += uTint * c * uCaustic;
+        vec2 p = vReefSand;
+        float t = uTime * .49;
+        vec2 q = p * 1.33 + vec2(sin(p.y * .83 + t), cos(p.x * .66 - t * .73)) * .85;
+        vec2 wave = vec2(sin(q.x * 1.23 + t) + sin(q.y * 1.78 - t * .74),
+                         sin(q.x * 1.61 - q.y * .56 - t * .68) + cos(q.y * 1.43 + t * .47));
+        float lace = pow(1.0 - clamp(abs(wave.x) * 1.72, 0.0, 1.0), 3.6) + .43 * pow(1.0 - clamp(abs(wave.y) * 1.82, 0.0, 1.0), 4.1);
+        float ripples = .5 + .5 * sin(p.y * 10.2 + sin(p.x * 1.47 + p.y * 1.26) * 2.2);
+        float sediment = .66 + .14 * sin(p.x * .91 + sin(p.y * .81)) + .09 * cos(p.y * 1.6 - p.x * .54);
+        float farWater = smoothstep(-3.0, 19.0, p.y);
+        float open = 1.0 - smoothstep(4.0, 18.0, abs(p.x + sin(p.y * .16) * 2.4));
+        float sun = exp(-.023 * pow(p.x + p.y * .23 + 3.1, 2.0) - .007 * pow(p.y - 10.0, 2.0));
+        float shore = smoothstep(4.0, 13.0, abs(p.x + sin(p.y * .42) * 1.56));
+        float gravel = .46 + .12 * sin(p.x * 17.0 - p.y * 22.0) + .13 * cos(p.y * 29.0 + p.x * 24.0);
+        diffuseColor.rgb *= (.72 + .24 * ripples + .12 * gravel) * sediment * (.62 + .64 * open + .34 * sun - .10 * shore);
+        totalEmissiveRadiance += uTint * (.010 + .165 * farWater + .083 * sun + lace * uCaustic * (.33 + .69 * sun) * open);
       }`);
   };
-  const floor = new T.Mesh(new T.PlaneGeometry(140, 140), floorMat);
+  const floor = new T.Mesh(new T.PlaneGeometry(124, 124), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.37;
   scene.add(floor);
 
-  let seed = 77921;
+  let seed = 277921;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
-  const rocks = ["#3e8e9e", "#437da1", "#638bac", "#3f7d8b"].map(color => enamel(color, 0.78));
-  const tips = ["#ff8b9c", "#ffbb7c", "#b48ff0", "#8bdbc8"].map(color => enamel(color, 0.59));
-  const stalks = ["#e96891", "#ef9468", "#9064d1", "#3baaa6"].map(color => enamel(color, 0.59));
-  const kelp = enamel("#45aa8f", 0.58);
-  const shell = enamel("#e1c29c", 0.72);
-  const seaStar = enamel("#f8ab7c", 0.6);
-  const up = vec(0, 1, 0);
-  const banks = [];
-
-  function branch(group, x, z, index) {
-    const scale = 0.7 + random() * 0.65;
-    const root = vec(x, -0.1, z);
-    for (let i = 0; i < 4; i++) {
-      const target = vec(x + (i - 1.5) * 0.51 * scale, (1.0 + random() * 1.3) * scale, z + (random() - 0.5) * 1.3);
-      const diff = target.clone().sub(root);
-      const mid = root.clone().lerp(target, 0.52);
-      const limb = mesh(GEO.tube, stalks[index], mid.x, mid.y, mid.z, 0.14 * scale, diff.length(), 0.14 * scale);
-      limb.quaternion.setFromUnitVectors(up, diff.normalize());
-      group.add(limb, mesh(GEO.sphere, tips[index], target.x, target.y, target.z, 0.21 * scale, 0.29 * scale, 0.21 * scale));
-    }
+  const sculpture = sculptReef(scene);
+  const scatterMat = new T.MeshStandardMaterial({ roughness: .8 });
+  const scatter = new T.InstancedMesh(GEO.low, scatterMat, 95);
+  const pebble = new T.Object3D();
+  for (let i = 0; i < scatter.count; i++) {
+    const x = (random() - .5) * 29, z = (random() - .5) * 39;
+    const size = .055 + random() * .23;
+    pebble.position.set(x, -.345, z);
+    pebble.rotation.y = random() * TAU;
+    pebble.scale.set(size * (1.2 + random() * .81), size * .29, size);
+    pebble.updateMatrix();
+    scatter.setMatrixAt(i, pebble.matrix);
+    scatter.setColorAt(i, new T.Color(["#326b80", "#3e7887", "#5b9c9b", "#9ebc9e", "#266073"][i % 5]));
   }
-
-  for (const side of [-1, 1]) {
-    const bank = new T.Group();
-    for (let i = 0; i < 8; i++) {
-      const z = -14 + i * 3.45;
-      const x = side * (0.35 + random() * 1.4);
-      const ridge = mesh(GEO.low, rocks[i % rocks.length], x + side * 1.3, -0.15, z, 2.0 + random(), 0.86 + random() * 1.05, 1.75);
-      ridge.rotation.set(0.15, random() * TAU, 0.1);
-      bank.add(ridge);
-      if (i % 2 === 0) {
-        branch(bank, x - side * 0.51, z + 0.43, (i + (side > 0 ? 1 : 0)) % tips.length);
-      } else {
-        for (let j = 0; j < 4; j++) {
-          const leaf = mesh(GEO.sphere, kelp, x - side * 0.32 + (j - 1.5) * 0.22, 0.59, z + (j - 2) * 0.25, 0.12, 0.72 + random() * 0.52, 0.27);
-          leaf.rotation.z = (j - 1.5) * 0.26;
-          bank.add(leaf);
-        }
-      }
-    }
-    scene.add(bank);
-    banks.push(bank);
-  }
-
-  for (let i = 0; i < 39; i++) {
-    const x = (random() - 0.5) * 28;
-    const z = (random() - 0.5) * 33;
-    if (i % 8 === 0) {
-      const star = new T.Group();
-      star.position.set(x, -0.22, z);
-      for (let arm = 0; arm < 5; arm++) {
-        const tip = arm / 5 * TAU;
-        const ray = mesh(GEO.sphere, seaStar, 0.18 * Math.cos(tip), 0, 0.18 * Math.sin(tip), 0.22, 0.048, 0.105);
-        ray.rotation.y = -tip;
-        star.add(ray);
-      }
-      star.rotation.y = random() * TAU;
-      scene.add(star);
-    } else {
-      const pebble = mesh(GEO.low, i % 3 === 0 ? shell : rocks[i % rocks.length], x, -0.32, z, 0.11 + random() * 0.28, 0.11, 0.2);
-      pebble.rotation.y = random() * TAU;
-      scene.add(pebble);
-    }
-  }
-
-  const arch = new T.Group();
-  for (let i = 0; i < 8; i++) {
-    const angle = i / 7 * Math.PI;
-    arch.add(mesh(GEO.low, rocks[(i + 1) % rocks.length], Math.cos(angle) * 4.8, Math.sin(angle) * 2.7, -13.5, 1.31, 1.03, 1.35));
-  }
-  branch(arch, -2.8, -13.0, 2);
-  branch(arch, 3.8, -13.0, 0);
-  scene.add(arch);
-
+  scene.add(scatter);
   const motes = new Float32Array(192 * 3);
   for (let i = 0; i < motes.length; i += 3) {
     motes[i] = (random() - 0.5) * 37;
@@ -191,7 +146,7 @@ function makeReef(scene) {
   const cloud = new T.BufferGeometry();
   cloud.setAttribute("position", new T.BufferAttribute(motes, 3));
   const plankton = new T.Points(cloud, new T.PointsMaterial({
-    map: light, color: "#d4fbef", size: 0.17, opacity: 0.65, transparent: true, depthWrite: false,
+    map: light, color: "#d4fbef", size: 3.3, opacity: 0.46, transparent: true, depthWrite: false,
   }));
   scene.add(plankton);
   // Лучи света сверху: наклонные полупрозрачные полосы, медленно покачиваются
@@ -209,18 +164,18 @@ function makeReef(scene) {
     ctx.fillStyle = fade;
     ctx.fillRect(0, 0, n, n);
   });
-  const shaftMat = new T.MeshBasicMaterial({ map: shaftMap, color: "#fff6dc", transparent: true, opacity: 0.11, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false });
+  const shaftMat = new T.MeshBasicMaterial({ map: shaftMap, color: "#b8ecff", transparent: true, opacity: 0.15, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false });
   const shafts = new T.Group();
   for (let i = 0; i < 6; i++) {
     const shaft = new T.Mesh(new T.PlaneGeometry(1, 1), shaftMat);
-    shaft.scale.set(1.6 + random() * 2.2, 26, 1);
-    shaft.position.set(-9 + i * 3.6 + random() * 1.5, 7, -6 + random() * 8);
-    shaft.rotation.set(0, 0.6, -0.55);
+    shaft.scale.set(.55 + random() * 1.52, 23 + random() * 4, 1);
+    shaft.position.set(-7.3 + i * 1.83 + random() * .65, 7.3, -9.2 - random() * 4.5);
+    shaft.rotation.set(.16, .08, -.34);
     shaft.userData.phase = random() * TAU;
     shafts.add(shaft);
   }
   scene.add(shafts);
-  return { banks, sand, floorMat, plankton, light, caustic, shafts, shaftMat };
+  return { ...sculpture, floorMat, plankton, light, caustic, shafts, shaftMat };
 }
 
 // Декорации дна: у каждой глубины свой набор невысоких предметов прямо на арене.
@@ -247,22 +202,8 @@ function makeSets(scene) {
     return object;
   };
 
-  // 1. Коралловый сад: кустики кораллов и морская трава
+  // 1. Коралловый сад: живая рамка создана в sculptReef; центр оставлен открытым.
   let g = begin();
-  const buds = ["#ff8fa6", "#ffb877", "#ffd98a", "#f59ad8"].map(c => enamel(c, 0.6));
-  const grass = enamel("#58c79a", 0.6);
-  for (let i = 0; i < 26; i++) {
-    const [x, z] = spot();
-    if (i % 3) {
-      for (let j = 0; j < 3; j++) g.add(mesh(GEO.sphere, buds[(i + j) % 4], x + (j - 1) * 0.3, 0.0, z + (random() - 0.5) * 0.4, 0.2, 0.3 + random() * 0.2, 0.2));
-    } else {
-      for (let j = 0; j < 4; j++) {
-        const blade = mesh(GEO.sphere, grass, x + (j - 1.5) * 0.16, 0.05, z, 0.07, 0.45 + random() * 0.3, 0.14);
-        blade.rotation.z = (j - 1.5) * 0.22;
-        g.add(blade);
-      }
-    }
-  }
 
   // 2. Фиолетовый каньон: плоские плиты и кристаллы
   g = begin();
@@ -512,18 +453,18 @@ export class ReefView {
     this.canvas = canvas;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.07;
+    this.renderer.toneMappingExposure = 1.03;
     this.scene = new T.Scene();
-    this.scene.background = new T.Color("#5eb7c3");
-    this.scene.fog = new T.FogExp2("#6fbccf", 0.010);
+    this.scene.background = THEMES[0].bg.clone();
+    this.scene.fog = new T.FogExp2(THEMES[0].fog, 0.012);
     this.camera = new T.OrthographicCamera(-6, 6, 10, -10, 0.5, 145);
-    this.camera.position.set(0, 27.5, 23.5);
-    this.camera.lookAt(0, 0.15, -0.8);
-    const key = new T.DirectionalLight("#fff0cc", 3.0);
+    this.camera.position.set(0, 24.9, 29.7);
+    this.camera.lookAt(0, 0.40, -1.32);
+    const key = new T.DirectionalLight(THEMES[0].key, THEMES[0].keyPower);
     key.position.set(-12, 22, -10);
-    const rim = new T.DirectionalLight("#80dfff", 2.15);
+    const rim = new T.DirectionalLight(THEMES[0].rim, THEMES[0].rimPower);
     rim.position.set(14, 10, 15);
-    const hemi = new T.HemisphereLight("#ccf7ed", "#286591", 1.78);
+    const hemi = new T.HemisphereLight(THEMES[0].sky, THEMES[0].ground, THEMES[0].hemi);
     this.lights = { key, rim, hemi };
     this.scene.add(hemi, key, rim);
     this.reef = makeReef(this.scene);
@@ -537,6 +478,68 @@ export class ReefView {
     this.player = submarine();
     this.player.rotation.order = "YXZ";
     this.scene.add(this.player);
+    // Two blurred, downward-angled headlights follow the model yaw, purely visual.
+    const lampMap = texture(96, (ctx, n) => {
+      const along = ctx.createLinearGradient(0, n, 0, 0);
+      along.addColorStop(0, "#fff3c9cf");
+      along.addColorStop(.21, "#ffe09d7a");
+      along.addColorStop(.58, "#ffc16b25");
+      along.addColorStop(1, "#ffc16b00");
+      ctx.fillStyle = along;
+      ctx.fillRect(0, 0, n, n);
+      ctx.globalCompositeOperation = "destination-in";
+      const across = ctx.createLinearGradient(0, 0, n, 0);
+      across.addColorStop(0, "#ffffff00");
+      across.addColorStop(.25, "#ffffff47");
+      across.addColorStop(.50, "#ffffffff");
+      across.addColorStop(.75, "#ffffff47");
+      across.addColorStop(1, "#ffffff00");
+      ctx.fillStyle = across;
+      ctx.fillRect(0, 0, n, n);
+    });
+    this.lamp = new T.Group();
+    this.lampMaterial = new T.MeshBasicMaterial({ map: lampMap, transparent: true, opacity: .63, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, side: T.DoubleSide });
+    const lampGeo = new T.BufferGeometry();
+    lampGeo.setAttribute("position", new T.Float32BufferAttribute([-.17, -.20, -1.27, .17, -.20, -1.27, -.94, -.90, -4.46, .94, -.90, -4.46], 3));
+    lampGeo.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
+    lampGeo.setIndex([0, 1, 2, 1, 3, 2]);
+    for (const x of [-.64, .64]) {
+      const beam = new T.Mesh(lampGeo, this.lampMaterial);
+      beam.position.x = x;
+      beam.rotation.y = -x * .10;
+      this.lamp.add(beam);
+    }
+    this.scene.add(this.lamp);
+    this.wake = [];
+    this.wakePositions = new Float32Array(60 * 3);
+    const wakeGeo = new T.BufferGeometry();
+    wakeGeo.setAttribute("position", new T.BufferAttribute(this.wakePositions, 3).setUsage(T.DynamicDrawUsage));
+    wakeGeo.setDrawRange(0, 0);
+    const bubbleMap = texture(48, (ctx, n) => {
+      const r = n * .36, c = n * .5;
+      ctx.lineWidth = n * .065;
+      const ink = ctx.createLinearGradient(0, n, n, 0);
+      ink.addColorStop(0, "#70c6f22a");
+      ink.addColorStop(.57, "#8eeeffdf");
+      ink.addColorStop(1, "#e5ffff85");
+      ctx.strokeStyle = ink;
+      ctx.beginPath();
+      ctx.arc(c, c, r, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = "#ebffffdf";
+      ctx.beginPath();
+      ctx.ellipse(c - r * .42, c - r * .50, r * .32, r * .145, -.59, 0, TAU);
+      ctx.fill();
+    });
+    this.wakePoints = new T.Points(wakeGeo, new T.PointsMaterial({ size: 8.3, map: bubbleMap, transparent: true, color: "#b6ecff", opacity: .82, depthWrite: false, toneMapped: false }));
+    this.wakePoints.frustumCulled = false;
+    this.scene.add(this.wakePoints);
+    const edgeBubbles = new Float32Array(26 * 3);
+    const edgeGeo = new T.BufferGeometry();
+    edgeGeo.setAttribute("position", new T.BufferAttribute(edgeBubbles, 3).setUsage(T.DynamicDrawUsage));
+    this.edgeBubbles = new T.Points(edgeGeo, new T.PointsMaterial({ size: 5.2, map: bubbleMap, transparent: true, color: "#b1eeff", opacity: .46, depthWrite: false, toneMapped: false }));
+    this.edgeBubbles.frustumCulled = false;
+    this.scene.add(this.edgeBubbles);
     this.shadowMaterial = new T.MeshBasicMaterial({
       map: texture(64, (ctx, n) => {
         const gradient = ctx.createRadialGradient(n / 2, n / 2, 2, n / 2, n / 2, n / 2);
@@ -550,7 +553,7 @@ export class ReefView {
     });
     this.playerShadow = this.shadow(3.7);
     this.shipLight = sprite("#5ff7ff", this.reef.light);
-    this.shipLight.position.set(0, 0.02, -1.49);
+    this.shipLight.position.set(0, -.27, -1.48);
     this.player.add(this.shipLight);
     this.shotGlow = 0;
     this.actors = new Map();
@@ -588,7 +591,7 @@ export class ReefView {
       this.laneBands.push(band);
     }
     // стайка рыбок у самого дна — просто жизнь на фоне
-    const fishMaterial = new T.MeshStandardMaterial({ color: "#ffb37a", roughness: 0.5 });
+    const fishMaterial = new T.MeshStandardMaterial({ color: "#ffc45c", roughness: 0.55, vertexColors: true });
     this.school = new T.InstancedMesh(fishGeometry(), fishMaterial, 16);
     this.school.frustumCulled = false;
     this.scene.add(this.school);
@@ -597,6 +600,7 @@ export class ReefView {
       this.fish.push({ x: (i % 4 - 1.5) * 0.7 + Math.sin(i * 7.3) * 0.3, z: (Math.floor(i / 4) - 1.5) * 0.6 + Math.cos(i * 4.1) * 0.3, phase: i * 1.7 });
     }
     this.schoolPath = { from: -1, z: 2, start: -99 };
+    this.turtle = makeReefTurtle(this.scene);
     // вспышки взрывов: пул светящихся пятен
     this.flashes = [];
     for (let i = 0; i < 18; i++) {
@@ -679,7 +683,7 @@ export class ReefView {
       this.composer.addPass(new OutputPass());
     }
     this.reef.shafts.visible = this.preset.shafts;
-    this.reef.caustic.uCaustic.value = this.preset.caustic ? 0.24 : 0;
+    this.reef.caustic.uCaustic.value = level === "high" ? .116 : this.preset.caustic ? .088 : .036;
     this.resize();
   }
 
@@ -1015,6 +1019,7 @@ export class ReefView {
         });
         ud.turrets.forEach(t => (t.visible = ud.tuck < 0.6));
       }
+      if (e.kind === "boss") animateKraken(model, time, Math.max(0, alarm), this.reduced);
       model.userData.limbs?.forEach((limb, i) => {
         if (e.kind === "titan") {
           // клешни: щёлкают в засаде, широко раскрыты в броске
@@ -1141,7 +1146,7 @@ export class ReefView {
       fx.ring.material.dispose();
       this.scene.remove(fx.ring);
     }
-    this.ripples.length = this.particles.length = this.chunks.length = 0;
+    this.ripples.length = this.particles.length = this.chunks.length = this.wake.length = 0;
     this.updateActors({ enemies: [], shots: [], pearls: [], capsules: [] }, this.visualTime);
   }
 
@@ -1150,31 +1155,64 @@ export class ReefView {
     const t = this.visualTime;
     const idle = game.mode === "menu";
     const p = game.player;
-    const heroScale = idle ? (this.aspect > 1.16 ? 2.55 : 2.22) : 1;
+    const heroScale = idle ? (this.aspect > 1.16 ? 2.85 : 2.26) : 1.14;
     this.player.position.set(idle ? this.aspect > 1.16 ? 4.9 : 0 : p.x,
-      idle ? 2.65 + Math.sin(t * 1.9) * 0.17 : 1.4 + Math.sin(t * 4.5) * 0.06,
-      idle ? -2.8 : p.z);
-    const yaw = idle ? -0.92 + Math.sin(t * 0.85) * 0.38 : p.yaw;
+      idle ? 2.33 + (this.reduced ? 0 : Math.sin(t * 1.55) * .17) : 1.4 + (this.reduced ? 0 : Math.sin(t * 4.5) * .057),
+      idle ? -1.7 : p.z);
+    const yaw = idle ? -2.26 + (this.reduced ? 0 : Math.sin(t * .81) * .19) : p.yaw;
     const delta = T.MathUtils.euclideanModulo(yaw - this.player.rotation.y + Math.PI, TAU) - Math.PI;
     this.player.rotation.y += delta * Math.min(1, dt * (idle ? 5 : 14));
-    this.player.rotation.z = idle ? 0.14 : T.MathUtils.clamp(-p.vx * 0.024, -0.31, 0.31);
-    this.player.rotation.x = idle ? -0.09 : T.MathUtils.clamp(p.vz * 0.018, -0.18, 0.18);
+    this.player.rotation.z = idle ? .135 : T.MathUtils.clamp(-p.vx * .030, -.29, .29);
+    this.player.rotation.x = idle ? -.05 : T.MathUtils.clamp(p.vz * .021, -.19, .19);
     this.player.scale.setScalar(heroScale);
-    this.player.userData.propeller.rotation.z += dt * (idle ? 4.5 : 8.4);
+    const speed = Math.hypot(p.vx, p.vz);
+    this.player.userData.propeller.rotation.z += dt * (this.reduced ? 0 : idle ? 4.7 : 6.3 + speed * .74);
     this.player.visible = p.health > 0;
+    this.lamp.visible = this.player.visible;
+    this.lamp.position.copy(this.player.position);
+    this.lamp.rotation.y = this.player.rotation.y;
+    this.lamp.scale.setScalar(idle ? heroScale * .68 : heroScale);
+    this.lampMaterial.opacity = idle ? .68 : .51;
+    for (let i = 0; i < this.player.userData.controlFins.length; i++) {
+      const side = i ? 1 : -1;
+      const fin = this.player.userData.controlFins[i];
+      const goal = this.reduced ? 0 : idle
+        ? .07 * Math.sin(t * 1.4 + i)
+        : T.MathUtils.clamp(-p.vz * .039 + p.vx * side * .041, -.27, .27);
+      fin.rotation.x += (goal - fin.rotation.x) * Math.min(1, dt * 13);
+    }
     this.player.userData.barrels[0].visible = p.barrels >= 2;
     this.player.userData.barrels[1].visible = p.barrels >= 3;
-    // пузырьки из-под винта, пока лодка движется
+    // Short, rising bubble wake responds only to visible propulsion.
     this.trail -= dt;
-    if (!idle && this.trail <= 0 && p.health > 0 && Math.hypot(p.vx, p.vz) > 2.5 && this.particles.length < 380) {
-      this.trail = 0.07;
-      const back = this.player.rotation.y;
-      this.particles.push({
-        x: p.x + Math.sin(back) * 1.5 + (Math.random() - 0.5) * 0.3, y: 1.3, z: p.z + Math.cos(back) * 1.5 + (Math.random() - 0.5) * 0.3,
-        vx: -p.vx * 0.12, vz: -p.vz * 0.12, vy: 0.9 + Math.random() * 0.8,
-        life: 0.5 + Math.random() * 0.35, size: 0.05 + Math.random() * 0.06, tint: BUBBLE,
-      });
+    if (!this.reduced && !idle && this.trail <= 0 && p.health > 0 && speed > 1.8 && this.wake.length < 55) {
+      this.trail = .058;
+      const yaw = this.player.rotation.y, sin = Math.sin(yaw), cos = Math.cos(yaw);
+      for (let i = 0; i < 2; i++) {
+        const jitter = (Math.random() - .5) * .44;
+        this.wake.push({
+          x: p.x + sin * 1.7 + jitter * cos, y: 1.28 + Math.random() * .12, z: p.z + cos * 1.7 - jitter * sin,
+          vx: sin * (.8 + Math.random() * .75) - p.vx * .15, vz: cos * (.8 + Math.random() * .75) - p.vz * .15,
+          vy: .90 + Math.random() * .83, life: .72 + Math.random() * .44,
+        });
+      }
     }
+    let count = 0;
+    for (const bubble of this.wake) {
+      bubble.life -= dt;
+      if (bubble.life <= 0) continue;
+      bubble.x += bubble.vx * dt;
+      bubble.y += bubble.vy * dt;
+      bubble.z += bubble.vz * dt;
+      this.wake[count] = bubble;
+      const at = count++ * 3;
+      this.wakePositions[at] = bubble.x + Math.sin(t * 4 + bubble.vy * 2) * .11;
+      this.wakePositions[at + 1] = bubble.y;
+      this.wakePositions[at + 2] = bubble.z;
+    }
+    this.wake.length = count;
+    this.wakePoints.geometry.setDrawRange(0, count);
+    this.wakePoints.geometry.attributes.position.needsUpdate = count > 0;
     const lanes = game.lanes || [];
     this.laneBands.forEach((band, i) => {
       const lane = lanes[i];
@@ -1231,18 +1269,26 @@ export class ReefView {
     this.shipLight.visible = this.shotGlow > 0;
     this.shipLight.material.opacity = this.shotGlow * 0.56;
     this.shipLight.scale.setScalar(1.35 + this.shotGlow * 0.35);
+    const bubbleAttr = this.edgeBubbles.geometry.attributes.position;
+    for (let i = 0; i < bubbleAttr.count; i++) {
+      const phase = i * 1.583;
+      const life = ((this.reduced ? 0 : t * (.055 + i % 4 * .012)) + i * .38197) % 1;
+      const edge = (i % 2 ? 1 : -1) * (this.bounds.x + .26 + (i % 5) * .37);
+      bubbleAttr.setXYZ(i, edge + Math.sin(life * 7 + phase) * .34, .18 + life * 5.4, -15.0 + (i * 3.81) % 27.5);
+    }
+    bubbleAttr.needsUpdate = true;
     if (!this.reduced) {
-      this.reef.sand.offset.set(t * 0.012, Math.sin(t * 0.24) * 0.08);
+      this.reef.time.value = t;
       this.reef.plankton.position.set(Math.sin(t * 0.33) * 1.5, Math.sin(t * 0.18) * 0.7, Math.cos(t * 0.26) * 0.5);
       this.reef.caustic.uTime.value = t;
       this.reef.shafts.children.forEach(shaft => {
-        shaft.rotation.z = -0.55 + Math.sin(t * 0.3 + shaft.userData.phase) * 0.06;
-        shaft.material.opacity = 0.11;
+        shaft.rotation.z = -.34 + Math.sin(t * .29 + shaft.userData.phase) * .074;
       });
     }
     this.freezeLook += ((game.freeze > 0 ? 1 : 0) - this.freezeLook) * Math.min(1, dt * 4);
     this.paintDepth(idle ? 0 : game.theme ?? Math.max(0, game.wave - 1), dt);
     this.swim(t, dt);
+    this.turtle.swim(t, this.reduced, this.bounds.x);
     this.updateActors(game, t);
     this.effects(dt);
     this.shake = Math.max(0, this.shake - dt * 1.6);
@@ -1261,7 +1307,8 @@ export class ReefView {
     const ice = this.freezeLook;
     this.scene.background.lerp(ice > 0.01 ? this.mix(theme.bg, ice) : theme.bg, k);
     this.scene.fog.color.lerp(ice > 0.01 ? this.mix(theme.fog, ice) : theme.fog, k);
-    this.reef.shaftMat.color.lerp(theme.key, k);
+    this.scene.fog.density += ((index === 0 ? .012 : index === 11 ? .012 : .014) - this.scene.fog.density) * k;
+    this.reef.shaftMat.color.lerp(theme.sky, k);
     this.reef.caustic.uTint.value.lerp(theme.sky, k);
     this.reef.floorMat.color.lerp(theme.floor, k);
     hemi.color.lerp(theme.sky, k);
@@ -1304,8 +1351,8 @@ export class ReefView {
     const heading = Math.atan2(path.from * span * 2, -path.tilt); // нос рыбки смотрит в −z
     this.fish.forEach((fish, i) => {
       const wave = this.reduced ? 0 : Math.sin(t * 9 + fish.phase);
-      this.dummy.position.set(cx + fish.x + Math.sin(t * 0.7 + fish.phase) * 0.2, 0.05 + (i % 3) * 0.14, cz + fish.z + Math.cos(t * 0.9 + fish.phase) * 0.2);
-      this.dummy.rotation.set(0, heading + wave * 0.22, 0);
+      this.dummy.position.set(cx + fish.x + Math.sin(t * 0.7 + fish.phase) * 0.2, 0.14 + (i % 3) * .23 + (this.reduced ? 0 : Math.sin(t * 1.65 + fish.phase) * .18), cz + fish.z + Math.cos(t * 0.9 + fish.phase) * 0.2);
+      this.dummy.rotation.set(.07 * wave, heading + wave * .26, .13 * wave);
       this.dummy.scale.setScalar(0.8 + (i % 4) * 0.12);
       this.dummy.updateMatrix();
       this.school.setMatrixAt(i, this.dummy.matrix);

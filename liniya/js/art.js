@@ -4,7 +4,7 @@ export const TAU = Math.PI * 2;
 
 // Тоша, Мята, Черничка
 export const FOLK = [
-  { name: "Тоша", col: "#ff9a3c", hi: "#ffd08a", dark: "#b8561a", belly: "#ffe3b8" },
+  { name: "Тоша", col: "#08bfc1", hi: "#b6fff1", dark: "#09616f", belly: "#71ebd6" },
   { name: "Мята", col: "#35c99a", hi: "#9ff0cf", dark: "#167a5b", belly: "#d4fbe9" },
   { name: "Черничка", col: "#7b84ff", hi: "#c4c8ff", dark: "#3d3fae", belly: "#e3e4ff" },
 ];
@@ -49,8 +49,165 @@ export function groundShadow(c, x, y, r, k = 1) {
   c.fill();
 }
 
+// Тоша с обложки, отдельно от цветных жителей карты. Лапы остаются у исходной точки контакта.
+function tosha(c, x, y, r, o) {
+  const t = o.t || 0, mood = o.mood || "idle", worried = mood === "fear", joy = mood === "joy";
+  const look = o.look || [0, 0];
+  const bx = look[0] * .06;
+  const breathe = o.squash || 0;
+  const w = 1 + breathe + Math.sin(t * 3.4) * .022;
+  const h = 1 - breathe - (worried ? .04 : 0);
+  c.save();
+  c.translate(x, y + r);
+  c.scale(r * w, r * h);
+  c.translate(0, -1.02);
+  c.rotate(look[0] * .045);
+  function radial(x, y, size, colors, lx = -.26, ly = -.32) {
+    const g = c.createRadialGradient(x+size*lx, y+size*ly, 0, x, y, size);
+    for (const [k,v] of colors) g.addColorStop(k,v);
+    return g;
+  }
+  const coat = [[0,"#a4fff2"],[.28,"#54e9dc"],[.57,"#13bfc3"],[.86,"#087e91"],[1,"#164a67"]];
+  const paw = [[0,"#9cfbea"],[.33,"#48ded2"],[.70,"#1394a0"],[1,"#164e67"]];
+  const shadow = radial(0,.66,1.27,[[0,"#08556e"],[1,"#153f63"]]);
+  c.fillStyle = shadow;
+  ellipse(c, 0, .06, 1.16, .95);
+  c.fill();
+
+  // Разнонаправленные пряди по краю, разделённые светом и контровым бликом.
+  const body = radial(0,.02,1.26,coat,-.46,-.57);
+  c.fillStyle = body;
+  c.beginPath();
+  const n = 48;
+  for (let i=0;i<n;i++) {
+    const a=TAU*i/n, b=TAU*(i+.58)/n, z=TAU*(i+1)/n;
+    const k=1.04+.026*Math.sin(i*9.7)+.031*Math.cos(i*13.4);
+    if (!i) c.moveTo(1.13, .025);
+    c.quadraticCurveTo(Math.cos(b)*1.25*k, Math.sin(b)*1.05*k+.025, Math.cos(z)*1.13, Math.sin(z)*.98+.025);
+  }
+  c.closePath();
+  c.fill();
+  c.save();
+  c.clip();
+  c.lineCap="round";
+  for (let j=0;j<68;j++) {
+    const a=j*2.39996, d=.57+(j%17)*.026, x=Math.cos(a)*d*1.14, y=Math.sin(a)*d;
+    if (y>.3 && Math.abs(x)<.68) continue;
+    const l=.085+(j%7)*.021;
+    const rim=(y<-.18 || x<-.55);
+    c.strokeStyle = rim ? [ "rgba(176,255,245,.47)", "rgba(106,234,232,.31)", "rgba(14,101,127,.23)" ][j%3]
+      : ["rgba(19,81,106,.18)","rgba(135,242,235,.16)","rgba(4,107,117,.29)"][j%3];
+    c.lineWidth=.014+(j%4)*.008;
+    c.beginPath();
+    c.moveTo(x,y);
+    c.quadraticCurveTo(x+Math.cos(a+.48)*l, y+Math.sin(a+.48)*l, x+Math.cos(a)*l*1.6, y+Math.sin(a)*l*1.6);
+    c.stroke();
+  }
+  c.restore();
+
+  const flop = Math.sin(t * (worried ? 12 : 3.5))*.052+look[0]*.1;
+  c.save();
+  c.translate(0,-.7);
+  c.rotate(flop);
+  c.fillStyle=radial(0,-.19,.76,coat,-.12,-.57);
+  c.beginPath();
+  c.moveTo(-.56,.04);
+  c.bezierCurveTo(-.61,-.3,-.48,-.46,-.36,-.49);
+  c.quadraticCurveTo(-.43,-.29,-.23,-.22);
+  c.bezierCurveTo(-.28,-.64,-.05,-.78,.14,-.68);
+  c.quadraticCurveTo(-.04,-.55,.09,-.28);
+  c.bezierCurveTo(.26,-.59,.48,-.53,.61,-.34);
+  c.quadraticCurveTo(.37,-.36,.33,-.12);
+  c.quadraticCurveTo(.52,-.30,.72,-.09);
+  c.quadraticCurveTo(.23,-.15,.42,.18);
+  c.closePath();
+  c.fill();
+  c.strokeStyle="rgba(170,255,245,.67)";
+  c.lineWidth=.034;
+  c.lineCap="round";
+  c.beginPath();
+  c.moveTo(-.17,-.37); c.quadraticCurveTo(-.18,-.60,.07,-.67);
+  c.moveTo(.23,-.29); c.quadraticCurveTo(.36,-.45,.49,-.41);
+  c.stroke();
+  c.restore();
+
+  const blink = o.blink || 0;
+  for(const side of [-1,1]) {
+    const ux=side*.33+bx, uy= -.28 - side * bx * .65;
+    c.save();
+    c.translate(ux,uy);
+    c.rotate(side*(-.21)+look[0]*.13);
+    const g = c.createLinearGradient(0,-.30,0,.33);
+    g.addColorStop(0,"#bedadb");g.addColorStop(.31,"#fffff8");g.addColorStop(.74,"#fcfffc");g.addColorStop(1,"#99c3cb");
+    c.lineCap="round";
+    if (joy || mood==="hurt" || mood==="sleep" || blink > .7) {
+      c.strokeStyle="#164d61"; c.lineWidth=.073;
+      c.beginPath(); c.moveTo(-.17,.03);
+      c.quadraticCurveTo(0, joy ? -.23 : .14,.16,.03);
+      c.stroke();
+    } else {
+      ellipse(c,0,0,.30,(worried?.32:.29)*(1-blink*.85));
+      c.fillStyle=g; c.fill(); c.strokeStyle="#29677e"; c.lineWidth=.055; c.stroke();
+      c.save(); c.clip();
+      const xx=look[0]*.115, yy=look[1]*.135-.045, rr=worried?.149:.166;
+      c.fillStyle=radial(xx,yy,rr,[[0,"#093954"],[.63,"#10566e"],[.82,"#16a2a3"],[1,"#073e63"]]);
+      ellipse(c,xx,yy,rr,rr*1.09); c.fill();
+      c.fillStyle="#101d32"; ellipse(c,xx,yy-.02,rr*.69,rr*.76); c.fill();
+      c.fillStyle="#fff"; ellipse(c,xx-.052,yy-.069,.061,.041,-.34); c.fill();
+      c.fillStyle="#c1fbff"; ellipse(c,xx+.056,yy+.055,.02,.025); c.fill();
+      c.restore();
+    }
+    c.restore();
+    c.strokeStyle="#166275"; c.lineWidth=.09; c.lineCap="round";
+    c.beginPath();
+    c.moveTo(ux+side*.22,uy-.29);
+    c.quadraticCurveTo(ux+side*.07,uy-(worried?.34:.43),ux-side*.13,uy-(worried?.45:.34));
+    c.stroke();
+  }
+  const mouthY = worried ? .25 : .20;
+  c.beginPath();
+  if (worried || mood === "hurt") {
+    c.moveTo(-.21,mouthY+.08); c.bezierCurveTo(-.13,mouthY-.19,.13,mouthY-.17,.23,mouthY+.06);
+    c.quadraticCurveTo(.16,mouthY+.15,-.21,mouthY+.08);
+  } else {
+    c.moveTo(-.18,mouthY-.025); c.quadraticCurveTo(0,mouthY+.05,.18,mouthY-.032);
+    c.quadraticCurveTo(0,mouthY+(joy?.29:.12),-.18,mouthY-.025);
+  }
+  c.closePath();
+  c.fillStyle="#20263f"; c.fill();
+  c.save();c.clip();
+  c.fillStyle="#f68592"; ellipse(c,.054,mouthY+.12,.13,.057);c.fill();
+  c.fillStyle="#fff8e4";
+  ellipse(c,-.061,mouthY-.081,.048,.057);c.fill();
+  ellipse(c,.034,mouthY-.090,.044,.055);c.fill();
+  c.restore();
+
+  for (const side of [-1,1]) {
+    const step = o.step != null ? Math.max(0,side*Math.sin(o.step))*.12 : 0;
+    const x=side*.41, y=.82-step;
+    c.fillStyle=radial(x,y,.4,paw);
+    ellipse(c,x,y,.39,.2,side*.12);c.fill();
+    c.strokeStyle="rgba(12,86,110,.55)"; c.lineWidth=.022;
+    for(const n of [-1,1]) {c.beginPath();c.moveTo(x+n*.11,y+.08);c.quadraticCurveTo(x+n*.10,y+.12,x+n*.12,y+.17);c.stroke();}
+    const px=side*(worried?.43:.63);
+    const py=(worried?.49:joy?.47:.58)+Math.sin(t*7+side)*.035;
+    c.fillStyle=radial(px,py,.35,paw);
+    ellipse(c,px,py,.36,.25,side*.57);c.fill();
+    c.strokeStyle="rgba(6,87,108,.43)";
+    for (const n of [0,1,2]) {
+      c.beginPath();c.moveTo(px+side*(.04+n*.067),py+.025+n*.023);
+      c.quadraticCurveTo(px+side*(.01+n*.062),py+.07+n*.028,px+side*(.015+n*.050),py+.14+n*.02); c.stroke();
+    }
+  }
+  c.restore();
+  if (o.hat) {
+    c.save(); c.translate(x,y); hat(c,o.hat,r,t); c.restore();
+  }
+}
+
 // o: { t, mood: idle|fear|hurt|joy|eat|sleep|walk, look: [dx, dy], blink: 0..1, squash, angle (катится), step }
 export function critter(c, x, y, r, kind, o = {}) {
+  if (kind === 0 && o.angle == null) return tosha(c, x, y, r, o);
   const f = FOLK[kind] || FOLK[0];
   const t = o.t || 0;
   const mood = o.mood || "idle";
@@ -129,6 +286,35 @@ export function critter(c, x, y, r, kind, o = {}) {
   c.lineWidth = r * 0.075;
   c.strokeStyle = f.dark;
   c.stroke();
+  // Короткие блики по ворсу дают объём, не меняя силуэт коллайдера.
+  c.save();
+  c.lineCap = "round";
+  c.lineWidth = r * 0.028;
+  const furAlpha = c.globalAlpha;
+  for (let i = 0; i < 18; i++) {
+    const a = 0.2 + i * TAU / 18;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const depth = 0.66 + (i % 5) * 0.049;
+    c.strokeStyle = dy < 0 || dx < -0.5 ? f.hi : f.dark;
+    c.globalAlpha = furAlpha * (dy < 0 ? 0.48 : 0.27);
+    c.beginPath();
+    c.moveTo(r * (dx * depth + dy * 0.025), r * (dy * depth - dx * 0.025));
+    c.quadraticCurveTo(r * (dx * (depth + 0.08) + dy * 0.055), r * (dy * (depth + 0.08) - dx * 0.055), r * dx * (depth + 0.11), r * dy * (depth + 0.11));
+    c.stroke();
+  }
+  c.restore();
+  // Rounded front paws visually frame the face while leaving the body bounds alone.
+  for (const side of [-1, 1]) {
+    const lift = mood === "fear" ? .19 : 0;
+    const px = side * r * .54, py = r * (.48 - lift) + side * step * .5;
+    const paw = c.createRadialGradient(px-r*.08, py-r*.10, 0, px, py, r*.34);
+    paw.addColorStop(0, f.hi);
+    paw.addColorStop(.65, f.col);
+    paw.addColorStop(1, f.dark);
+    c.fillStyle = paw;
+    ellipse(c, px, py, r*.24, r*.18, side * -.32);
+    c.fill();
+  }
   // чёлка
   c.fillStyle = f.hi;
   c.beginPath();
@@ -140,7 +326,7 @@ export function critter(c, x, y, r, kind, o = {}) {
   // животик
   c.fillStyle = f.belly;
   c.globalAlpha = 0.85;
-  ellipse(c, 0, r * 0.38, r * 0.5, r * 0.4);
+  ellipse(c, 0, r * 0.4, r * 0.33, r * 0.34);
   c.fill();
   c.globalAlpha = 1;
   // щёчки
@@ -177,16 +363,25 @@ export function critter(c, x, y, r, kind, o = {}) {
     const big = mood === "fear" ? 1.18 : 1;
     const blink = o.blink || 0;
     for (const s of [-1, 1]) {
-      c.fillStyle = "#fff";
-      ellipse(c, s * ex, ey, r * 0.21 * big, r * 0.25 * big * (1 - blink * 0.9));
+      const white = c.createLinearGradient(0, ey-r*.24, 0, ey+r*.26);
+      white.addColorStop(0, "#fffefa");
+      white.addColorStop(.68, "#ffffff");
+      white.addColorStop(1, "#e1cdd4");
+      c.fillStyle = white;
+      ellipse(c, s * ex, ey, r * 0.23 * big, r * 0.25 * big * (1 - blink * 0.9));
       c.fill();
       c.strokeStyle = "rgba(60,30,40,.35)";
       c.lineWidth = r * 0.03;
       c.stroke();
       if (blink < 0.6) {
         const pr = mood === "fear" ? r * 0.08 : r * 0.12;
-        c.fillStyle = "#2a1626";
-        ellipse(c, s * ex + look[0] * r * 0.07, ey + look[1] * r * 0.07 + r * 0.02, pr, pr * 1.1 * (1 - blink));
+        const ix = s * ex + look[0] * r * 0.07;
+        const iy = ey + look[1] * r * 0.07 + r * 0.02;
+        c.fillStyle = f.dark;
+        ellipse(c, ix, iy, pr*1.22, pr*1.29*(1-blink));
+        c.fill();
+        c.fillStyle = "#26182e";
+        ellipse(c, ix, iy, pr, pr * 1.1 * (1 - blink));
         c.fill();
         c.fillStyle = "#fff";
         ellipse(c, s * ex + look[0] * r * 0.07 - pr * 0.35, ey + look[1] * r * 0.07 - pr * 0.4, pr * 0.38, pr * 0.38);
@@ -199,7 +394,7 @@ export function critter(c, x, y, r, kind, o = {}) {
       for (const s of [-1, 1]) {
         c.beginPath();
         c.moveTo(s * (ex - r * 0.16), ey - r * 0.36);
-        c.lineTo(s * (ex + r * 0.12), ey - r * 0.44);
+        c.quadraticCurveTo(s * ex, ey - r * .50, s * (ex + r * .14), ey - r * .37);
         c.stroke();
       }
     }
@@ -236,66 +431,71 @@ export function critter(c, x, y, r, kind, o = {}) {
   c.restore();
 }
 
-// Злой жук: тёмный блестящий панцирь, сердитые брови, жужжащие крылья
-export function bug(c, x, y, r, t, phase, dir = 1) {
-  c.save();
-  c.translate(x, y);
-  c.scale(dir, 1);
-  const flap = 0.35 + 0.65 * Math.abs(Math.sin(t * 46 + phase));
-  c.fillStyle = "rgba(220,240,255,0.55)";
-  c.strokeStyle = "rgba(120,140,190,0.6)";
-  c.lineWidth = 1;
-  for (const s of [-0.5, 0.25]) {
-    ellipse(c, s * r, -r * 0.95, r * 0.55, r * 0.95 * flap, s * 0.8);
-    c.fill();
-    c.stroke();
+// Три вида жуков; жужжание, наклон по скорости и гримаса отскока.
+export function bug(c, x, y, r, t, phase, dir = 1, vy = 0, vx = 2, rebound = 0, species = Math.floor(phase * 2.71) % 3) {
+  const [hi,mid,dark,spot] = [
+    ["#ffc093","#f94a4f","#a82a55","#451935"],
+    ["#fff7b2","#ffd240","#ca7a25","#3c273f"],
+    ["#eac2ff","#a478ed","#612897","#3c235e"],
+  ][species];
+  const hit = rebound > 0;
+  const f = Math.abs(Math.sin(t * 46 + phase));
+  c.save(); c.translate(x,y); c.scale(dir*r,r);
+  c.rotate(Math.atan2(vy,Math.max(1.8,Math.abs(vx)))*.29+Math.sin(t*16+phase)*.07+(hit?(1-rebound)*rebound*2.6:0));
+  c.scale(1-rebound*.16,1+rebound*.12);
+  c.lineCap="round";
+  // Крылья с прожилкой и блики, разная фаза взмаха.
+  for (const s of [-1,1]) {
+    const wy = -.67 - f*.35 + s*.17, wx=s*.36 - .24;
+    c.save(); c.translate(wx,wy); c.rotate(s*(.55+f*.42));
+    const wg=c.createLinearGradient(-.26,-.62,.28,.46);
+    wg.addColorStop(0,"rgba(255,255,255,.91)"); wg.addColorStop(1,"rgba(201,193,245,.35)");
+    ellipse(c,0,-.18,.34,.44+f*.27);
+    c.fillStyle=wg;c.fill();c.strokeStyle="rgba(255,255,255,.72)";c.lineWidth=.055;c.stroke();
+    c.beginPath(); c.moveTo(0,.08); c.quadraticCurveTo(-.14,-.29,.07,-.6-f*.13);c.stroke();
+    c.restore();
   }
-  // жало
-  c.fillStyle = "#1c0a2a";
-  c.beginPath();
-  c.moveTo(-r * 1.05, -r * 0.1);
-  c.lineTo(-r * 1.55, r * 0.15);
-  c.lineTo(-r * 1.0, r * 0.3);
-  c.fill();
-  const g = c.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r * 1.3);
-  g.addColorStop(0, "#b46cf0");
-  g.addColorStop(0.55, "#6a2aa8");
-  g.addColorStop(1, "#33115a");
-  ellipse(c, 0, 0, r * 1.18, r);
-  c.fillStyle = g;
-  c.fill();
-  c.lineWidth = r * 0.14;
-  c.strokeStyle = "#1c0a2a";
-  c.stroke();
-  c.strokeStyle = "rgba(255,255,255,0.35)";
-  c.lineWidth = r * 0.12;
-  c.beginPath();
-  c.arc(-r * 0.2, -r * 0.1, r * 0.62, 3.6, 4.6);
-  c.stroke();
-  // глаза
-  for (const s of [0.22, 0.72]) {
-    c.fillStyle = "#fff";
-    ellipse(c, s * r, -r * 0.18, r * 0.24, r * 0.27);
-    c.fill();
-    c.fillStyle = "#e0203a";
-    ellipse(c, s * r + r * 0.07, -r * 0.14, r * 0.11, r * 0.13);
-    c.fill();
+  c.strokeStyle="#39223e"; c.lineWidth=.145;
+  for(const s of [-1,1]) for (let i=0;i<3;i++) {
+    const xx=-.48+i*.46, foot=s===1?.93:-.02, stride=Math.sin(t*16+i*1.6+phase)*.14;
+    c.beginPath();c.moveTo(xx,.17);c.lineTo(xx-.22,.55+(s===-1?.07:0));c.lineTo(xx-.35+stride,foot+(hit?.14:0));c.stroke();
   }
-  c.strokeStyle = "#1c0a2a";
-  c.lineWidth = r * 0.16;
-  c.lineCap = "round";
-  c.beginPath();
-  c.moveTo(r * 0.0, -r * 0.55);
-  c.lineTo(r * 0.42, -r * 0.36);
-  c.moveTo(r * 0.52, -r * 0.36);
-  c.lineTo(r * 0.95, -r * 0.55);
-  c.stroke();
-  // усики
-  c.lineWidth = r * 0.08;
-  c.beginPath();
-  c.moveTo(r * 0.7, -r * 0.8);
-  c.quadraticCurveTo(r * 1.0, -r * 1.4, r * 1.35, -r * 1.25);
-  c.stroke();
+  const shell=c.createRadialGradient(-.47,-.55,.07,-.04,0,1.25);
+  shell.addColorStop(0,hi);shell.addColorStop(.41,mid);shell.addColorStop(1,dark);
+  ellipse(c,-.08,0,1.03,.86);c.fillStyle=shell;c.fill();c.strokeStyle=dark;c.lineWidth=.085;c.stroke();
+  c.save();c.clip();
+  c.fillStyle=spot;
+  if (species===1) {
+    c.beginPath();c.moveTo(-.79,-.67);c.quadraticCurveTo(-.48,-.1,-.60,.82);c.lineTo(-.35,.90);c.quadraticCurveTo(-.18,-.09,-.48,-.82);c.fill();
+    c.beginPath();c.moveTo(-.13,-.86);c.quadraticCurveTo(.21,-.19,.04,.79);c.lineTo(.32,.82);c.quadraticCurveTo(.45,-.04,.18,-.90);c.fill();
+  } else for (const [x,y,a] of [[-.64,-.07,.23],[-.40,-.48,.13],[-.34,.4,.15],[-.86,.42,.10]]) {
+    ellipse(c,x,y,a,a*.83,-.35);c.fill();
+  }
+  c.strokeStyle="rgba(255,252,239,.67)";c.lineWidth=.073;
+  c.beginPath();c.moveTo(-.78,-.31);c.quadraticCurveTo(-.68,-.58,-.38,-.64);c.stroke();
+  c.restore();
+  // Тёмная маска, усы с бусинами, выразительные глаза и открывшийся при ударе рот.
+  const face=c.createRadialGradient(.49,-.4,.11,.41,0,.73);
+  face.addColorStop(0,"#624259");face.addColorStop(1,"#291c35");
+  ellipse(c,.49,.06,.55,.63);c.fillStyle=face;c.fill();
+  c.strokeStyle="#30243d";c.lineWidth=.105;
+  for(const s of [-1,1]){
+    c.beginPath();c.moveTo(.28+s*.19,-.46);c.quadraticCurveTo(.31+s*.41,-1.13,.37+s*.52,-1.16+(s*.12)+f*.08);c.stroke();
+    ellipse(c,.37+s*.52,-1.16+s*.12+f*.08,.11,.11);c.fillStyle="#38263e";c.fill();
+  }
+  for(const s of [.26,.70]){
+    ellipse(c,s,-.12,.23,hit?.29:.23,s*.28-.17);c.fillStyle="#fffcf0";c.fill();
+    ellipse(c,s+(hit?-.048:.07),-.115,.099,.11); c.fillStyle="#251e35";c.fill();
+    ellipse(c,s+(hit?-.08:.046),-.155,.037,.039); c.fillStyle="#fff";c.fill();
+    c.strokeStyle="#382439";c.lineWidth=.105;
+    c.beginPath();c.moveTo(s-.17,hit?-.47:-.44);c.quadraticCurveTo(s,-.42,s+.16,hit?-.46:-.26);c.stroke();
+  }
+  if(hit){
+    ellipse(c,.47,.29,.26,.23);c.fillStyle="#241b32";c.fill();
+    ellipse(c,.49,.39,.12,.064);c.fillStyle="#ff8293";c.fill();
+  } else {
+    c.strokeStyle="#f2989a";c.lineWidth=.055;c.beginPath();c.moveTo(.34,.34);c.quadraticCurveTo(.47,.25,.59,.28);c.stroke();
+  }
   c.restore();
 }
 
@@ -519,33 +719,25 @@ export function icicle(c, verts) {
 // Гнездо злых жуков: шишковатый улей
 export function nest(c, x, y, t, rage = 0) {
   c.save();
-  c.translate(x + Math.sin(t * 30) * rage * 2, y);
-  c.strokeStyle = "#5a3a2a";
-  c.lineWidth = 4;
-  c.beginPath();
-  c.moveTo(0, -46);
-  c.lineTo(0, -400);
-  c.stroke();
-  const rows = [
-    [-30, 26],
-    [-8, 40],
-    [16, 44],
-    [38, 34],
-  ];
-  for (const [dy, w] of rows) {
-    const g = c.createLinearGradient(0, dy - 14, 0, dy + 14);
-    g.addColorStop(0, "#8a5a8a");
-    g.addColorStop(1, "#4a2a52");
-    c.fillStyle = g;
-    ellipse(c, 0, dy, w, 15);
-    c.fill();
-    c.strokeStyle = "#2a1430";
-    c.lineWidth = 3;
-    c.stroke();
+  c.translate(x,y);
+  c.strokeStyle="#604660";c.lineWidth=4;
+  const sway=Math.sin(t*(rage>.6?19:2.5))*rage*2.7;
+  c.beginPath();c.moveTo(0,-400);c.quadraticCurveTo(0,-115,sway,-43);c.stroke();
+  c.translate(sway,0);c.rotate(sway*.037);
+  const rows=[[-34,22,12],[-18,34,14],[1,41,17],[21,39,19],[38,27,13]];
+  for(const [dy,w,h] of rows){
+    const g=c.createRadialGradient(-w*.27,dy-h*.55,1,7,dy,w+4);
+    g.addColorStop(0,"#ffdca4");g.addColorStop(.33,"#d49772");g.addColorStop(.65,"#a36b7a");g.addColorStop(1,"#593b64");
+    ellipse(c,0,dy,w,h);
+    c.fillStyle=g;c.fill();c.strokeStyle="#634760";c.lineWidth=1.6;c.stroke();
+    c.strokeStyle="rgba(255,215,151,.40)";c.lineWidth=2.2;
+    c.beginPath();c.moveTo(-w*.75,dy-1);c.quadraticCurveTo(-w*.4,dy-h*.8,w*.41,dy-h*.55);c.stroke();
+    c.strokeStyle="rgba(111,71,86,.31)";c.lineWidth=1.1;
+    c.beginPath();c.moveTo(-w*.6,dy+5);c.quadraticCurveTo(0,dy+h*.67,w*.53,dy+3);c.stroke();
   }
-  c.fillStyle = "#1a0a1e";
-  ellipse(c, 0, 18, 12, 10);
-  c.fill();
+  ellipse(c,8,24,16,12,-.16);c.fillStyle="#a67473";c.fill();
+  ellipse(c,8,23,12,9.5,-.16);c.fillStyle="#40263e";c.fill();
+  ellipse(c,9,23,7,7,-.16);c.fillStyle="#261c32";c.fill();
   c.restore();
 }
 

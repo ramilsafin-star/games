@@ -1112,7 +1112,7 @@ function glasshouse(p, g, paint, cz = 0) {
       t: y,
     });
   }
-  loft(p, rings, glass, g.power ?? 3.6);
+  loft(p, rings, g.material || glass, g.power ?? 3.6);
   const roof = [];
   for (let i = 0; i <= 8; i++) {
     const z = g.z1 - 0.06 + ((g.z2 - g.z1 + 0.12) * i) / 8,
@@ -1121,7 +1121,7 @@ function glasshouse(p, g, paint, cz = 0) {
       z: z + cz,
       w: (2 * g.w1 + 0.05) * (0.86 + 0.14 * end),
       b: g.top - 0.05,
-      t: g.top + 0.012 + 0.03 * end,
+      t: g.top + 0.012 + 0.03 * end + (g.roofLift || 0),
     });
   }
   loft(p, roof, g.roof || paint, 3.4);
@@ -1265,6 +1265,177 @@ ROAD_SPECS.ev = {
     top: 1.50, roof: surface("#172832", 0.8, 0.17),
   },
 };
+// Only the starter car has the cover's four passengers. Share their palette
+// and batch each head independently so the passengers can look into turns.
+function mascotFamily(p) {
+  const seat = surface("#45324a", 0, 0.81),
+    chestnut = surface("#613420", 0, 0.64),
+    walnut = surface("#40251e", 0, 0.67),
+    dark = surface("#30202a", 0, 0.8),
+    cream = surface("#fff2db", 0, 0.56),
+    hat = surface("#e43833", 0, 0.63),
+    peach = surface("#ffc08f", 0, 0.59),
+    tan = surface("#e99b67", 0, 0.57);
+
+  // A low dashboard and parcel shelf give the transparent cabin a real interior.
+  box(p, 0, 1.150, -0.622, 1.26, 0.073, 0.25, seat, 0.035);
+  box(p, 0, 1.161, 0.69, 1.27, 0.053, 0.46, seat, 0.025);
+  // Local -Z is forward: taller boy in the rear, small girl between the adults.
+  for (const [x, y, z, k, shirt, skin, style] of [
+    [-0.40, 1.45, -0.25, 1.00, "#377bca", tan, "driver"],
+    [0.39, 1.43, -0.25, 1.00, "#ffb72b", peach, "waves"],
+    [-0.18, 1.50, 0.28, 0.83, "#50aa5d", peach, "cap"],
+    [0.015, 1.398, -0.32, 0.77, "#e65c99", peach, "pigtails"],
+  ]) {
+    const hair = style === "driver" ? walnut : chestnut;
+    const person = (dx, dy, dz, rx, ry, rz, mat) =>
+      ell(p, x + dx * k, y + dy * k, z + dz * k, rx * k, ry * k, rz * k, mat);
+    person(0, -0.18, 0.116, 0.169, 0.226, 0.082, seat);
+    person(0, -0.207, 0, 0.172, 0.167, 0.125, surface(shirt, 0, 0.69));
+    const head = new T.Group();
+    head.name = "mascotHead_" + style;
+    head.position.set(x, y - 0.09 * k, z);
+    p.add(head);
+    const feature = (dx, dy, dz, rx, ry, rz, mat) =>
+      ell(head, dx * k, (dy + 0.09) * k, dz * k, rx * k, ry * k, rz * k, mat);
+    feature(0, 0.015, 0.021, 0.144, 0.155, 0.127, hair);
+    feature(0, -0.012, -0.036, 0.118, 0.120, 0.10, skin);
+    for (const side of [-1, 1]) {
+      feature(side * 0.114, -0.027, -0.046, 0.028, 0.032, 0.026, skin);
+      feature(side * 0.046, 0.014, -0.123, 0.029, 0.035, 0.013, cream);
+      feature(side * 0.046, 0.013, -0.134, 0.014, 0.021, 0.008, dark);
+      if (style === "waves" || style === "pigtails") {
+        feature(side * 0.122, -0.063, 0.013, 0.066, 0.087, 0.065, chestnut);
+        if (style === "pigtails")
+          feature(side * 0.127, -0.019, -0.009, 0.033, 0.019, 0.039, surface(shirt, 0, 0.69));
+      }
+    }
+    feature(0, -0.024, -0.136, 0.025, 0.025, 0.024, skin);
+    if (style === "driver")
+      feature(0, -0.078, -0.075, 0.112, 0.058, 0.056, walnut);
+    feature(0, -0.069, -0.131, 0.053, 0.029, 0.015, dark);
+    feature(0, -0.058, -0.144, 0.041, 0.010, 0.005, cream);
+    if (style === "cap") {
+      feature(0, 0.108, 0.008, 0.14, 0.081, 0.131, hat);
+      feature(0, 0.104, -0.059, 0.095, 0.058, 0.072, cream);
+      feature(0, 0.081, -0.128, 0.143, 0.019, 0.084, hat);
+      rod(p, [x + 0.11, y - 0.13, z], [x + 0.18, y + 0.095, z - 0.02],
+        0.037, surface(shirt, 0, 0.69));
+      person(0.216, 0.114, -0.024, 0.039, 0.042, 0.032, skin);
+    } else {
+      feature(style === "driver" ? 0.032 : -0.037, 0.089, -0.049, 0.106, 0.048, 0.077, hair);
+    }
+    bake(head);
+    if (style === "driver") {
+      const wheel = new T.TorusGeometry(0.118, 0.016, 6, 18);
+      wheel.rotateX(-0.45);
+      mesh(p, wheel, dark, x, 1.208, z - 0.28);
+      for (const side of [-1, 1])
+        person(side * 0.107, -0.215, -0.286, 0.036, 0.039, 0.033, skin);
+    }
+  }
+}
+
+// A compact, full 3D version of the garage mascot. Material tags keep paint
+// and rim customization working and the wheel nodes retain the standard rig.
+function mascot(p, paint) {
+  const base = ROAD_SPECS.compact;
+  const o = {
+    ...base, W: 1.99, r: 0.365, nose: 0.05, tail: 0.04, round: 0.23, power: 3.2,
+    top: [[-1.96, 0.92], [-1.77, 1.06], [-1.21, 1.16], [-0.75, 1.18],
+      [0.85, 1.18], [1.50, 1.11], [1.96, 0.86]],
+    belt: [[-1.96, 0.71], [0, 0.88], [1.96, 0.8]],
+    glass: {
+      ...base.glass, base: 1.13, top: 1.77, z0: -0.85, z1: -0.38, z2: 0.86,
+      z3: 1.5, power: 2.85, w1: 0.68, roof: paint, roofLift: 0.008,
+      material: new T.MeshStandardMaterial({
+        color: "#7fbce0", metalness: 0.12, roughness: 0.22,
+        transparent: true, opacity: 0.24, depthWrite: false,
+      }),
+    },
+  };
+  const body = shell(p, o, paint);
+  glasshouse(p, o.glass, paint);
+  mascotFamily(p);
+  const cream = surface("#fff3d4", 0.01, 0.36),
+    iris = surface("#a26525", 0.08, 0.32),
+    pupils = surface("#271718", 0.1, 0.26),
+    red = surface("#ef6259", 0.02, 0.48),
+    warmChrome = surface("#827b67", 0.55, 0.25),
+    stripe = surface("#fff0cf", 0.06, 0.34);
+  for (const side of [-1, 1]) {
+    const x = side * 0.647;
+    ell(p, x, 0.846, -1.85, 0.245, 0.255, 0.155, warmChrome);
+    ell(p, x, 0.855, -1.985, 0.204, 0.213, 0.074, cream);
+    ell(p, x - side * 0.031, 0.854, -2.046, 0.104, 0.111, 0.032, iris);
+    ell(p, x - side * 0.038, 0.86, -2.075, 0.061, 0.067, 0.013, pupils);
+    ell(p, x - side * 0.063, 0.899, -2.084, 0.023, 0.024, 0.012, cream);
+    box(p, x, 0.538, -1.947, 0.23, 0.082, 0.11, lamp("#ffd36a", 0.5), 0.03);
+    box(p, side * 0.63, 0.782, 1.905, 0.21, 0.139, 0.17, tail, 0.05);
+    box(p, side * 0.66, 0.61, 1.881, 0.134, 0.057, 0.11, cream, 0.02);
+    ell(p, side * 0.93, 1.14, -0.47, 0.185, 0.096, 0.131, paint);
+    for (const wz of o.wheels) wheel(p, side * 0.89, wz, o.r, 0.31);
+    // Hood stripes follow the shell instead of hovering over sharp slopes.
+    for (const [from, to] of [[-1.83, -0.87], [1.49, 1.885]]) {
+      const positions = [], indices = [];
+      const width = side * 0.126;
+      for (let i = 0; i <= 21; i++) {
+        const z = from + (to - from) * i / 21;
+        const close = Math.sqrt(1 - (1 - Math.min(1, (1.96 - Math.abs(z)) / o.round)) ** 2);
+        const y = body.top(z) - (1 - close) * (body.top(z) - body.belt(z)) * 0.55 + 0.009;
+        positions.push(width - 0.076, y, z, width + 0.076, y, z);
+        if (i < 21) {
+          const k = i * 2;
+          indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+        }
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+      g.setIndex(indices);
+      g.computeVertexNormals();
+      mesh(p, g, stripe, 0, 0, 0);
+    }
+    const roofStripe = box(p, side * 0.126, 1.817, 0.24, 0.15, 0.007, 0.90, stripe, 0.003);
+    roofStripe.castShadow = false;
+  }
+  // Curved lip, shaded opening and inset white grin, matching the cover's
+  // open-mouth expression rather than floating solid ellipses across the grille.
+  function faceShape(mat, depth, trace) {
+    const shape = new T.Shape();
+    trace(shape);
+    const geo = new T.ShapeGeometry(shape, 16);
+    geo.rotateY(Math.PI);
+    mesh(p, geo, mat, 0, 0, depth);
+  }
+  faceShape(surface("#aa441a", 0.08, 0.51), -1.975, (s) => {
+    s.moveTo(-0.435, 0.841);
+    s.quadraticCurveTo(0, 0.701, 0.435, 0.841);
+    s.bezierCurveTo(0.357, 0.366, -0.357, 0.366, -0.435, 0.841);
+  });
+  faceShape(pupils, -1.986, (s) => {
+    s.moveTo(-0.411, 0.817);
+    s.quadraticCurveTo(0, 0.688, 0.411, 0.817);
+    s.bezierCurveTo(0.329, 0.405, -0.329, 0.405, -0.411, 0.817);
+  });
+  faceShape(cream, -1.994, (s) => {
+    s.moveTo(-0.354, 0.795);
+    s.quadraticCurveTo(0, 0.696, 0.354, 0.795);
+    s.bezierCurveTo(0.294, 0.656, -0.294, 0.656, -0.354, 0.795);
+  });
+  faceShape(red, -1.993, (s) => {
+    s.moveTo(-0.225, 0.574);
+    s.quadraticCurveTo(-0.153, 0.657, -0.01, 0.601);
+    s.quadraticCurveTo(0.155, 0.651, 0.225, 0.574);
+    s.quadraticCurveTo(0, 0.476, -0.225, 0.574);
+  });
+  box(p, 0, 0.421, -1.990, 1.64, 0.12, 0.19, warmChrome, 0.052);
+  for (const side of [-1, 1])
+    box(p, side * 0.39, 0.424, -2.05, 0.14, 0.17, 0.14, warmChrome, 0.05);
+  box(p, 0, 0.49, 1.925, 1.62, 0.13, 0.20, warmChrome, 0.045);
+  box(p, 0, 0.735, 1.951, 0.63, 0.16, 0.047, cream, 0.033);
+  for (let i = 0; i < 3; i++)
+    box(p, (i - 1) * 0.12, 0.739, 1.978, 0.05, 0.031, 0.008, trim);
+}
 function roadCar(p, type, paint) {
   const kind = CARS[type].kind,
     o = (type === "ev" ? ROAD_SPECS.ev : ROAD_SPECS[kind]) || ROAD_SPECS.sedan,
@@ -2433,7 +2604,7 @@ export function wreckParts(type) {
   wrecks.set(type, wreck);
   return wreck;
 }
-const CONCEPT_TYPES = ["racer", "coupe", "hyper", "comet", "neon"];
+const CONCEPT_TYPES = ["coupe", "hyper", "comet", "neon"];
 // Модель догрузилась позже старта: простые заготовки больше не нужны
 export function forgetConceptCars() {
   for (const type of CONCEPT_TYPES) templates.delete(type);
@@ -2474,7 +2645,8 @@ export function vehicle(type, mode = false) {
           box(p, s * size.x * 0.48, size.y * 0.36, 0, 0.03, 0.05, size.z * 0.5, lamp("#ff37c7", 2));
       }
     } else {
-      if (type === "tank") tank(p, paint);
+      if (type === "racer" && !lod) mascot(p, paint);
+      else if (type === "tank") tank(p, paint);
       else if (type === "truck") truck(p, paint);
       else if (type === "tractor") tractor(p, paint);
       else if (["fire", "ambulance", "bus", "icecream", "van"].includes(type))
@@ -2487,7 +2659,8 @@ export function vehicle(type, mode = false) {
     p.traverse((n) => {
       if (!n.isMesh || !n.geometry) return;
       n.geometry.computeBoundingSphere();
-      if (n.geometry.boundingSphere.radius < 0.9) n.castShadow = false;
+      if (n.geometry.boundingSphere.radius < 0.9 ||
+        (type === "racer" && !lod && n.material.transparent)) n.castShadow = false;
     });
     // Мягкая контактная тень: машина стоит на земле, а не парит над ней
     const bounds = new T.Box3(),
@@ -2535,6 +2708,8 @@ export function vehicle(type, mode = false) {
   });
   return clone;
 }
+const reduceMascotMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const passengerStyles = ["driver", "waves", "cap", "pigtails"];
 export function pose(model, type, time, travel, ability, steer, recoil, stroke = 0) {
   for (const wheel of model.userData.wheels) {
     wheel.quaternion
@@ -2548,6 +2723,19 @@ export function pose(model, type, time, travel, ability, steer, recoil, stroke =
   }
   if (type === "tank") animateTracks(model, travel);
   const part = model.userData.parts;
+  if (part.mascotHead_driver) {
+    const soft = reduceMascotMotion.matches;
+    const turn = soft ? 0 : T.MathUtils.clamp(steer, -0.55, 0.55);
+    for (let i = 0; i < passengerStyles.length; i++) {
+      const head = part["mascotHead_" + passengerStyles[i]];
+      const phase = i * 1.7;
+      head.rotation.set(
+        soft ? 0 : 0.026 * Math.sin(time * 2.3 + phase) + 0.048 * Math.sin(travel * 3.8 + phase) * Math.min(1, Math.abs(travel)),
+        soft ? 0 : (i === 0 ? 0.47 : 0.31) * turn + 0.058 * Math.sin(time * 1.29 + phase),
+        soft ? 0 : -0.35 * turn + 0.038 * Math.sin(time * 1.7 + phase),
+      );
+    }
+  }
   if (part.trailer) part.trailer.rotation.y = steer * 0.35;
   if (part.blade) {
     const extend = bladeExtension(stroke);

@@ -19,7 +19,7 @@ import {
   balloons,
   butterfly,
   bulbs,
-} from "./models.js?v=9a8ed783";
+} from "./models.js?v=stitched-van-1";
 
 const clamp = T.MathUtils.clamp,
   mix = T.MathUtils.lerp;
@@ -82,6 +82,7 @@ export class Park {
 
     const van = truck(this.scene);
     this.sign = van.spin;
+    this.awning = van.awning;
     this.van = van.body;
     this.vanY = van.body.position.y;
     this.bunch = balloons(this.scene);
@@ -168,6 +169,12 @@ export class Park {
     }
     this.scene.add(this.confetti);
     this.dummy = new T.Object3D();
+    // One small instanced cloud for the landing of the new scoop.
+    this.creamPuffs = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0),
+      new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 10);
+    this.creamPuffs.frustumCulled = false;
+    this.creamPuffs.visible = false;
+    this.scene.add(this.creamPuffs);
     this.sparkles = group(this.scene);
     for (let i = 0; i < 12; i++) {
       const bit = orb(
@@ -352,6 +359,10 @@ export class Park {
     const rock = motion * Math.max(0, 1 - sinceGive / 0.9);
     this.van.position.y = this.vanY + motion * Math.sin(t * 21) * 0.004 + Math.sin(rock * Math.PI) * 0.03;
     this.van.rotation.z = Math.sin(sinceGive * 14) * 0.012 * rock;
+    const fabricTime=motion ? Math.floor(t*28)/28 : 0;
+    if(fabricTime!==this.fabricTime || rock>0){
+      this.fabricTime=fabricTime;this.awning(fabricTime,motion,rock);
+    }
     // Щенок живой: дышит, виляет, иногда оглядывается, а от угощения гостя скачет от радости
     const glad = motion * Math.max(0, 1 - Math.max(0, sinceGive - 0.5) / 1.6) * (sinceGive > 0.5 ? 1 : 0);
     const idleHop = (t * 0.33) % 5 < 0.5 ? Math.abs(Math.sin(((t * 0.33) % 5) / 0.5 * Math.PI * 2)) * 0.07 : 0;
@@ -474,11 +485,9 @@ export class Park {
   }
   decorate(kind) {
     this.clearDecoration();
-    this.decor = topping(
-      this.treat,
-      kind,
-      1.11 + (this.scoops.length - 1) * 0.51,
-    );
+    const top = this.scoops.at(-1);
+    this.decor = topping(this.treat, kind, top.position.y);
+    this.decor.scale.copy(top.scale);
     this.parts.push(this.decor);
   }
   aim(clientX, clientY) {
@@ -657,6 +666,23 @@ export class Park {
       motion * (0.5 * Math.sin(give * Math.PI) + give * hop);
     this.treat.rotation.z = mix(0, -0.25, give);
     this.treat.scale.setScalar(mix(1.25, 0.72, give) * spring);
+    const scoopAge = t - this.bounce - 0.28;
+    this.creamPuffs.visible = !!motion && !!this.scoops.length && !give && scoopAge > 0 && scoopAge < 0.45;
+    if (this.creamPuffs.visible) {
+      const q = scoopAge / 0.45;
+      this.creamPuffs.material.opacity = 0.8 * (1 - q);
+      for (let i = 0; i < this.creamPuffs.count; i++) {
+        const a = i * 2.39996, r = 0.44 + q * (0.42 + i % 3 * 0.17);
+        this.dummy.position.set(worktop.x + Math.cos(a) * r,
+          worktop.y + (this.scoops.length - 1) * 0.64 + 1.24 + 0.39 * Math.sin(q * Math.PI),
+          worktop.z + Math.sin(a) * r);
+        this.dummy.rotation.set(i, a, q * 2);
+        this.dummy.scale.setScalar((0.045 + i % 3 * 0.019) * (1 - q * 0.8));
+        this.dummy.updateMatrix();
+        this.creamPuffs.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.creamPuffs.instanceMatrix.needsUpdate = true;
+    }
     if (this.scoops.length) {
       const top = this.scoops.at(-1),
         p = clamp((t - this.bounce) * 3, 0, 1);
@@ -668,6 +694,10 @@ export class Park {
           motion *
           (p < 1 ? -0.12 * (1 - p) : Math.sin(q * Math.PI * 2.5) * (1 - q) * 0.2);
       top.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
+      if (this.decor) {
+        this.decor.position.y = top.position.y;
+        this.decor.scale.copy(top.scale);
+      }
     }
     this.animateWorld(t, dt, motion);
     if (this.miss) {

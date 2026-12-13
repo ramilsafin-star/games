@@ -83,7 +83,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(38, 1, 0.1, 200);
-scene.add(new T.HemisphereLight(0xd6ecff, 0x39407a, 1.25));
+scene.add(new T.HemisphereLight(0xe0f3ff, 0xae9082, 1.68));
 const sun = new T.DirectionalLight(0xfff0d0, 2.7);
 sun.position.set(6, 7, 8);
 sun.castShadow = true;
@@ -96,7 +96,10 @@ scene.add(sun);
 const mat = (color, extra = {}) => new T.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true, ...extra });
 const glow = (color) => new T.MeshBasicMaterial({ color });
 
-// Звёзды и мягкое сияние вокруг планеты
+// Two depth layers of stars sit behind the garden, not on the rotating world.
+const starField=new T.Group();
+starField.name="Planetka deep starfield";
+scene.add(starField);
 {
   const n = 420,
     pos = new Float32Array(n * 3);
@@ -106,7 +109,15 @@ const glow = (color) => new T.MeshBasicMaterial({ color });
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.BufferAttribute(pos, 3));
-  scene.add(new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 0.35, transparent: true, opacity: 0.9 })));
+  starField.add(new T.Points(g,new T.PointsMaterial({color:"#d1d8ff",size:.24,depthWrite:false,transparent:true,opacity:.77})));
+  const glints=new T.BufferGeometry();
+  const bright=new Float32Array(78*3);
+  for(let i=0;i<78;i++) {
+    const theta=i*2.3999632, radius=.9*Math.sqrt(i/78);
+    bright.set([Math.cos(theta)*radius*43,Math.sin(theta)*radius*36,-26-(i%5)*2.3],i*3);
+  }
+  glints.setAttribute("position",new T.BufferAttribute(bright,3));
+  starField.add(new T.Points(glints,new T.PointsMaterial({color:"#ffefc9",size:.12,depthWrite:false,transparent:true,opacity:.79})));
   const cv = document.createElement("canvas");
   cv.width = cv.height = 128;
   const x = cv.getContext("2d"),
@@ -124,6 +135,96 @@ const glow = (color) => new T.MeshBasicMaterial({ color });
 // Планета крутится целиком: всё, что на ней растёт и живёт, — её дети
 const world = new T.Group();
 scene.add(world);
+// Акварельные облачные островки позади планеты (один инстанс-пакет).
+const cloudPuffs = new T.InstancedMesh(new T.SphereGeometry(1, 12, 8),
+  new T.MeshStandardMaterial({ color: "#eaf7ff", roughness: 1 }), 35);
+cloudPuffs.frustumCulled = false;
+scene.add(cloudPuffs);
+const cloudMatrix = new T.Matrix4(), cloudOrigin = V(), cloudSize = V(), cloudRotation = new T.Quaternion();
+function driftClouds(t) {
+  const edge = camera.position.z * Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+  for (let i = 0; i < 7; i++) {
+    const z = -6 - (i % 3) * 2.5;
+    const spread = (edge * camera.aspect * (1 - z / camera.position.z) + 2.8);
+    const x = ((((i * 0.618 + t * (0.008 + i * 0.0007)) % 1) + 1) % 1 * 2 - 1) * spread;
+    const y = edge * [-0.60, 0.50, -0.75, 0.70, -0.40, 0.32, 0.60][i];
+    for (let k = 0; k < 5; k++) {
+      const dome = 0.43 + 0.3 * Math.sin(k / 4 * Math.PI);
+      cloudOrigin.set(x + (k - 2) * 0.66, y + dome * 0.4, z - k * 0.08);
+      cloudSize.set(dome * 1.65, dome, dome);
+      cloudPuffs.setMatrixAt(i * 5 + k, cloudMatrix.compose(cloudOrigin, cloudRotation, cloudSize));
+    }
+  }
+  cloudPuffs.instanceMatrix.needsUpdate = true;
+}
+const skyButton=el("sky");
+function setSky(space,saveChoice=true) {
+  document.body.dataset.sky=space ? "space" : "day";
+  skyButton.textContent=space ? "🌌" : "☀️";
+  skyButton.setAttribute("aria-pressed",String(space));
+  starField.visible=space;
+  cloudPuffs.visible=!space;
+  if(!space && camera.position.z) driftClouds(0);
+  if(saveChoice) localStorage.setItem("planetka_sky",space ? "space" : "day");
+}
+setSky(localStorage.getItem("planetka_sky")==="space",false);
+skyButton.addEventListener("click",()=>setSky(!starField.visible));
+// Ручей проложен по склону; последний уступ поднимает воду над каменным обрывом.
+function surface(lat, lon) {
+  return V(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
+}
+function creek(f) {
+  return {
+    lat: -0.60 + f * 1.32,
+    lon: -0.19 + 0.15 * Math.sin(f * 9.8) + 0.30 * f,
+    width: 0.105 + 0.17 * Math.exp(-((f - 0.08) ** 2) / 0.007),
+    lift: 0.057 + 0.19 * Math.exp(-((f - 0.29) ** 2) / 0.012),
+  };
+}
+const streamGeo = new T.PlaneGeometry(1, 1, 8, 56);
+const streamUV = streamGeo.attributes.uv, streamPos = streamGeo.attributes.position;
+for (let i = 0; i < streamPos.count; i++) {
+  const f = streamUV.getY(i), u = streamUV.getX(i) - 0.5;
+  const c = creek(f);
+  const n = surface(c.lat, c.lon + u * c.width).multiplyScalar(R + c.lift);
+  streamPos.setXYZ(i, n.x, n.y, n.z);
+}
+streamGeo.computeBoundingSphere();
+const streamTime = { value: 0 };
+const stream = new T.Mesh(streamGeo, new T.ShaderMaterial({
+  uniforms: { uTime: streamTime },
+  transparent: true, depthWrite: false, side: T.DoubleSide,
+  vertexShader: `varying vec2 vUV; void main(){vUV=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: `
+    uniform float uTime; varying vec2 vUV;
+    void main() {
+      float edge = smoothstep(0.,0.15,vUV.x) * (1.-smoothstep(0.85,1.,vUV.x));
+      float ribbon = 0.5 + 0.5 * sin(vUV.x*39. + vUV.y*9. + sin(vUV.y*17.+uTime*2.));
+      float foam = smoothstep(0.58,0.96, sin(vUV.y*51.+uTime*5.+sin(vUV.x*19.)*0.8)*ribbon);
+      float fall = smoothstep(0.11,0.18,vUV.y) * (1.-smoothstep(0.27,0.34,vUV.y));
+      float pool = (1.-smoothstep(0.04,0.18,vUV.y)) * (0.25+0.48*ribbon);
+      float streak = smoothstep(0.32,0.86,sin(vUV.x*71.+sin(vUV.y*5.+uTime*2.))) * fall;
+      vec3 water = mix(vec3(0.04,0.66,0.85),vec3(0.86,0.99,1.), clamp(0.37*foam+pool+0.23*ribbon+0.52*streak,0.,1.));
+      float fade = smoothstep(0.,0.06,vUV.y)*(1.-smoothstep(0.94,1.,vUV.y));
+      gl_FragColor=vec4(water,fade*edge*0.98);
+    }`,
+}));
+world.add(stream);
+const sproutRings = Array.from({ length: 5 }, () => {
+  const mesh = new T.Mesh(new T.RingGeometry(0.93, 1, 32).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: "#efffc0", transparent: true, depthWrite: false, side: T.DoubleSide }));
+  mesh.visible = false;
+  world.add(mesh);
+  return { mesh, age: 1 };
+});
+let ringCursor = 0;
+function growthRing(n) {
+  const p = sproutRings[ringCursor++ % sproutRings.length];
+  seat(p.mesh, n, 0.065);
+  p.age = 0;
+  p.mesh.visible = true;
+}
+
 const PALETTES = [
   { land: ["#6fcf5f", "#58bd57", "#8fdc6a", "#e8d58a"], petals: ["#ff6fa8", "#ffd23f", "#ffffff", "#c58bff", "#ff8a4a"], crown: ["#3fae5b", "#57c06a"] },
   { land: ["#ffb7a0", "#ff9f8f", "#ffd0a8", "#fff0c4"], petals: ["#ff4f8b", "#7fe0ff", "#ffffff", "#b77cff", "#ffe14a"], crown: ["#ff7fb0", "#ffa0c8"] },
@@ -135,8 +236,9 @@ function buildPlanet() {
   if (planet) {
     world.remove(planet);
     planet.geometry.dispose();
+    planet.material.dispose();
   }
-  const geo = new T.IcosahedronGeometry(R, 11);
+  const geo = new T.IcosahedronGeometry(R, 34);
   const p = geo.attributes.position,
     colors = new Float32Array(p.count * 3),
     c = new T.Color(),
@@ -148,17 +250,29 @@ function buildPlanet() {
     a.multiplyScalar(1 + bump(a) * 0.012);
     p.setXYZ(i, a.x, a.y, a.z);
   }
-  for (let f = 0; f < p.count; f += 3) {
-    a.set(0, 0, 0);
-    for (let k = 0; k < 3; k++) a.add(V().fromBufferAttribute(p, f + k));
-    a.divideScalar(3);
-    const n = bump(a) + Math.sin(a.x * 4.3 + a.y * 3.1 + seed) * 0.25;
-    c.set(palette.land[n > 0.42 ? 3 : n > 0.12 ? 2 : n > -0.25 ? 0 : 1]).offsetHSL(0, 0, rand(-0.02, 0.02));
-    for (let k = 0; k < 3; k++) colors.set([c.r, c.g, c.b], (f + k) * 3);
+  const stone = new T.Color(), lichen = new T.Color(), strata = new T.Color(), normal = new Float32Array(p.count * 3);
+  const grass = palette.land.map((h) => new T.Color(h));
+  stone.set("#765137");
+  lichen.set("#ad7750");
+  for (let i = 0; i < p.count; i++) {
+    a.fromBufferAttribute(p, i);
+    const n = bump(a), mote = Math.sin(a.x * 32 + a.y * 45) * Math.cos(a.z * 36 - a.y * 22);
+    const turf = 0.5 + n * 0.48;
+    c.copy(grass[1]).lerp(grass[0], turf).lerp(grass[2], turf * turf * 0.86);
+    const rim = -0.14 + 0.13 * Math.sin(Math.atan2(a.x, a.z) * 5 + 0.6)
+      + 0.052 * Math.sin(a.x * 10 + a.z * 8);
+    const bank = 1 - T.MathUtils.smoothstep(a.y / R, rim - 0.13, rim + 0.08);
+    const bands = 0.38 + 0.24 * Math.sin(a.y * 19 + a.x * 2 + a.z * 1.7)
+      + 0.18 * Math.sin(a.x * 9 - a.z * 6 + a.y * 3);
+    c.lerp(strata.copy(stone).lerp(lichen, bands), bank * 0.91);
+    c.offsetHSL(0, 0, mote * 0.021);
+    colors.set([c.r, c.g, c.b], i * 3);
+    a.normalize();
+    normal.set([a.x, a.y, a.z], i * 3);
   }
   geo.setAttribute("color", new T.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  planet = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
+  geo.setAttribute("normal", new T.BufferAttribute(normal, 3));
+  planet = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
   planet.receiveShadow = true;
   world.add(planet);
 }
@@ -196,6 +310,133 @@ const part = (geo, material, sx, sy, sz) => {
   m.scale.set(sx, sy ?? sx, sz ?? sx);
   return m;
 };
+// Micro-scene is purely decorative: it is not saved, picked, watered or scored.
+// Start with an open lawn. Low scenery yields visually to anything the player adds.
+const detailBins = [];
+const sceneryMaterial = new T.MeshStandardMaterial({ roughness: 0.91 });
+function makeScenery() {
+  let seq = 1932;
+  const r = () => ((seq = (Math.imul(1664525, seq) + 1013904223) >>> 0) / 4294967296);
+  const lowRock = new T.IcosahedronGeometry(1, 1);
+  const twig = new T.CylinderGeometry(0.65, 1, 1, 7);
+  const tip = new T.ConeGeometry(1, 1, 7);
+  const buckets = new Map([[lowRock, []], [GEO.ball, []], [tip, []], [twig, []]]);
+  const roll = new T.Quaternion(), frame = new T.Quaternion(), o = V(), sc = V();
+  function add(shape, n, x, y, z, sx, sy, sz, color, angle = 0, priority = false) {
+    frame.setFromUnitVectors(UP, n);
+    o.set(x, y, z).applyQuaternion(frame).addScaledVector(n, R);
+    sc.set(sx, sy, sz);
+    roll.setFromAxisAngle(UP, angle).premultiply(frame);
+    buckets.get(shape).push({ n, matrix: new T.Matrix4().compose(o, roll, sc), color, priority });
+  }
+  const clay = ["#9b795a", "#b48767", "#856757", "#a99b84", "#bf9f82"];
+  const moss = ["#4c941f", "#70af24", "#9acd38", "#5b9b26"];
+  const paletteOf = (colors) => colors[Math.floor(r() * colors.length)];
+  // Stone outcrops around the floating island, with overhanging tufts along the rim.
+  for (let i = 0; i < 53; i++) {
+    const lon = i * TAU / 53, lat = -0.24 + 0.14 * Math.sin(lon * 5 + 0.6) + (r() - 0.5) * 0.27;
+    const n = surface(lat, lon), size = 0.13 + r() * 0.21;
+    const c = creek((lat + 0.60) / 1.32);
+    if (Math.abs(lon - c.lon) < 0.26 || Math.abs(lon - c.lon - TAU) < 0.26) continue;
+    add(lowRock, n, 0, -0.095, 0, size, size * 0.88, size * 0.79, paletteOf(clay), r() * TAU);
+    for (let k = 0; k < 4; k++)
+      add(GEO.ball, n, (r() - 0.5) * size * 1.8, size * 0.36, -(0.13 + size * 0.28) + r() * 0.08,
+        0.06 + r() * 0.06, 0.042 + r() * 0.04, 0.054 + r() * 0.045, paletteOf(moss), r() * TAU);
+  }
+  // Small ivy chains hang down the exposed rim, clear of the stream and build sites.
+  const ivyLeaf = new T.SphereGeometry(1,8,6);
+  const ivyStem = new T.CylinderGeometry(.76,1,1,5);
+  buckets.set(ivyLeaf,[]);buckets.set(ivyStem,[]);
+  for(const [i,l0] of [-2.94,-2.36,-1.89,-1.40,-1.01,-.65,.43,.83,1.27,1.72,2.14,2.63].entries()){
+    const shade=["#3c7527","#5c9e2b","#82b539","#518e34"][i%4];
+    const bend=(k)=>surface(-.23-k*(.048+(i%3)*.008),l0+Math.sin(k*1.04+i)*.04);
+    let above=bend(0).multiplyScalar(R+.103);
+    for(let k=1;k<=8;k++){
+      const n=bend(k), here=n.clone().multiplyScalar(R+.09-k*.0025);
+      const direction=above.clone().sub(here), midpoint=above.clone().lerp(here,.5);
+      roll.setFromUnitVectors(UP,direction.clone().normalize());
+      sc.set(.017-k*.0011,direction.length(),.017-k*.0011);
+      buckets.get(ivyStem).push({n,matrix:new T.Matrix4().compose(midpoint,roll,sc),color:"#5b732d"});
+      const side=k%2?1:-1;
+      add(ivyLeaf,n,side*.063,.088,-.018,.091-k*.004,.031,.072-k*.0035,shade,k*.65+side*.6);
+      if(k<6)add(ivyLeaf,n,-side*.055,.09,.019,.073,.029,.065,"#6ea82f",k*.47);
+      above=here;
+    }
+  }
+  // Bank cobbles and white foam at the drop. Never put a cobble down the centre of the water.
+  for (let i = 0; i < 31; i++) {
+    const f = 0.1 + (i / 31) * 0.8, c = creek(f);
+    const side = i % 2 ? -1 : 1, n = surface(c.lat, c.lon + side * (c.width / 2 + 0.017 + r() * 0.025));
+    const s = 0.055 + r() * 0.075 + (i > 3 && i < 10 ? 0.068 : 0);
+    add(lowRock, n, 0, s * 0.28, 0, s, s * 0.88, s * 0.72, paletteOf(clay), r() * TAU);
+  }
+  for (let i = 0; i < 16; i++) {
+    const f = 0.046 + r() * 0.051, c = creek(f);
+    const n = surface(c.lat, c.lon + (r() - 0.5) * c.width * 0.77);
+    const s = 0.022 + r() * 0.046;
+    add(GEO.ball, n, 0, c.lift + 0.009, 0, s, s * 0.36, s * 0.82, i % 2 ? "#f5fdff" : "#b6efff");
+  }
+  // Sparse ground cover and wildflowers, shared by every palette.
+  for (let i = 0; i < 123; i++) {
+    const lon = r() * TAU - Math.PI, lat = -0.15 + r() * 1.43;
+    const c = creek((lat + 0.60) / 1.32);
+    if (Math.abs(lon - c.lon) < c.width / 2 + 0.045) continue;
+    const n = surface(lat, lon);
+    for (let k = 0; k < 4; k++)
+      add(GEO.ball, n, (r() - 0.5) * 0.17, 0.04 + r() * 0.033, (r() - 0.5) * 0.15,
+        0.022, 0.04 + r() * 0.045, 0.04 + r() * 0.029, paletteOf(moss), r() * TAU);
+    if (i % 6 === 0) {
+      const petal = paletteOf(["#fff2d6", "#ffba32", "#e781d7", "#d0a6ff"]);
+      for (let j = 0; j < 5; j++) {
+        const a = j * TAU / 5;
+        add(GEO.ball, n, Math.cos(a) * 0.033, 0.12, Math.sin(a) * 0.033, 0.03, 0.013, 0.026, petal, a);
+      }
+      add(GEO.ball, n, 0, 0.129, 0, 0.025, 0.018, 0.025, "#f5ae32");
+    }
+  }
+  // Offset windbreaks give the miniature height without occupying a playable cell.
+  for (const [lat, lon, size, spruce] of [[0.59,-1.23,1.05,false],[0.92,0.22,0.86,true],
+      [0.61,0.84,0.92,false],[0.78,1.11,0.83,true],[0.39,-2.36,0.87,true],[0.31,2.38,1.03,false]]) {
+    const n = surface(lat, lon);
+    const trunk = spruce ? "#84552b" : "#9c6035";
+    add(twig, n, 0, 0.19 * size, 0, 0.061 * size, 0.48 * size, 0.06 * size, trunk, 0, true);
+    if (spruce) {
+      for (let k = 0; k < 4; k++) {
+        const w = size * (0.32 - k * 0.059);
+        add(tip, n, 0, size * (0.34 + 0.167 * k), 0, w, size * (0.43 - 0.024 * k), w,
+          ["#287932","#398e37","#539e39","#6aad43"][k], k * 1.9, true);
+      }
+    } else {
+      const leaves = lon > 0 ? ["#ee7eaa","#fa9bbc","#f8b4d2","#df6499"] : ["#589824","#70b42b","#91c439","#80aa25"];
+      for (let k = 0; k < 21; k++) {
+        const a = k * 2.4, d = (k % 7) * 0.047 * size;
+        add(GEO.ball, n, Math.sin(a) * d, size * (0.64 - d * 0.49 + r() * 0.08), Math.cos(a) * d,
+          0.119 * size, 0.14 * size, 0.13 * size, paletteOf(leaves), a, true);
+        if (lon < 0 && k % 5 === 0)
+          add(GEO.ball, n, Math.sin(a) * d * 1.22, 0.47 * size, Math.cos(a) * d * 1.22,
+            0.042 * size, 0.043 * size, 0.042 * size, "#ff673f", a, true);
+      }
+    }
+  }
+  for (const [geometry, rows] of buckets) {
+    const mesh = new T.InstancedMesh(geometry, sceneryMaterial, rows.length);
+    if(geometry===ivyLeaf)mesh.name="Planet rim ivy leaves";
+    if(geometry===ivyStem)mesh.name="Planet rim ivy stems";
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    world.add(mesh);
+    rows.forEach((v, i) => mesh.setColorAt(i, new T.Color(v.color)));
+    detailBins.push({ mesh, rows });
+  }
+}
+const detailHidden = new T.Matrix4().makeScale(0, 0, 0);
+function refreshScenery() {
+  for (const { mesh, rows } of detailBins) {
+    rows.forEach((v, i) => mesh.setMatrixAt(i, items.some((it) => it.n.dot(v.n) > (v.priority ? 0.988 : 0.997)) ? detailHidden : v.matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 const GREEN = mat("#4caf50");
 const BUILD = {
   flower(v) {
@@ -231,7 +472,35 @@ const BUILD = {
     if (v % 2) {
       for (let i = 0; i < 3; i++) full.add(at(part(GEO.cone, crown, 0.42 - i * 0.1, 0.4, 0.42 - i * 0.1), 0, 0.55 + i * 0.25, 0));
     } else {
-      full.add(at(part(GEO.low, crown, 0.4), 0, 0.82, 0), at(part(GEO.low, crown, 0.28), 0.2, 0.62, 0.1), at(part(GEO.low, crown, 0.26), -0.2, 0.66, -0.08));
+      const dome=at(part(GEO.ball,crown,.345,.248,.322),0,.831,0);
+      full.add(dome);
+      const leafMat=[crown,crown.clone(),crown.clone()];
+      leafMat[1].color.offsetHSL(-.019,.025,.079);
+      leafMat[2].color.offsetHSL(.015,.02,-.044);
+      const apple=mat("#b9362b",{roughness:.36,metalness:.015});
+      const blossom=mat("#ffd2eb",{roughness:.68});
+      const fruits=new T.Group();
+      for(let i=0;i<8;i++){
+        const a=i/8*TAU+v*.144, x=Math.cos(a),z=Math.sin(a);
+        const limb=at(part(GEO.cyl,trunk,.024,.315,.024),x*.10,.495+(i%3)*.035,z*.1);
+        limb.quaternion.setFromUnitVectors(V(0,1,0),V(x*.7,.6,z*.7).normalize());
+        full.add(limb,at(part(GEO.ball,leafMat[i%3],.19,.172,.177),x*.218,.696+(i%3)*.049,z*.218));
+        for(let j=0;j<4;j++){
+          const a2=a+j*.91;
+          const leaf=at(part(GEO.ball,leafMat[(i+j)%3],.082,.041,.045),
+            x*.23+Math.cos(a2)*.128,.785+j*.044,z*.23+Math.sin(a2)*.128);
+          leaf.rotation.y=-a2;leaf.rotation.z=.24+j*.16;full.add(leaf);
+        }
+        if(palette===PALETTES[0]){
+          const ax=x*(.369+(i%3)*.027),ay=.744+(i%3)*.056,az=z*(.363+(i%3)*.027);
+          fruits.add(at(part(GEO.ball,apple,.061,.061,.057),ax,ay,az),
+            at(part(GEO.cyl,trunk,.006,.031,.006),ax,ay+.064,az));
+        }else if(palette===PALETTES[1]){
+          fruits.add(at(part(GEO.ball,blossom,.045,.045,.046),x*.31,.745,z*.31));
+        }
+      }
+      fruits.name="orchard-details";
+      full.add(fruits);
     }
     return { sprout, full };
   },
@@ -252,13 +521,102 @@ const BUILD = {
     const sprout = new T.Group(),
       full = new T.Group(),
       wall = mat(["#ffe9c4", "#ffd0dc", "#cfe8ff", "#e3f7c8"][v % 4]),
-      roof = mat(["#ff6b5a", "#7c6bff", "#ff9a3c", "#3fb8a0"][v % 4]);
-    full.add(at(part(GEO.box, wall, 0.46, 0.34, 0.4), 0, 0.17, 0));
-    const top = at(part(GEO.cone, roof, 0.4, 0.26, 0.36), 0, 0.47, 0);
-    top.rotation.y = Math.PI / 4;
-    full.add(top, at(part(GEO.box, mat("#8a5a3a"), 0.1, 0.18, 0.02), -0.08, 0.09, 0.2), at(part(GEO.box, glow("#ffe98a"), 0.11, 0.11, 0.02), 0.1, 0.2, 0.2));
-    full.add(at(part(GEO.box, roof, 0.07, 0.16, 0.07), 0.12, 0.52, -0.05));
-    return { sprout, full };
+      roof = mat(["#b94c36", "#c45e44", "#d58650", "#a94b38"][v % 4]);
+    const timber = mat("#9f582c"), darkWood = mat("#62351f");
+    const glass = new T.MeshStandardMaterial({ color: "#ffc554", emissive: "#c75d15", emissiveIntensity: 0.7, roughness: 0.29 });
+    const shingle = roof.clone();
+    shingle.color.offsetHSL(0, -0.02, 0.08);
+    const foundation = mat("#c6a37a");
+    const gable = new T.Shape();
+    gable.moveTo(-0.31, 0); gable.lineTo(0.31, 0); gable.lineTo(0, 0.27); gable.closePath();
+    full.add(at(part(GEO.box, foundation, 0.67, 0.065, 0.52), 0, 0.027, 0),
+      at(part(GEO.box, wall, 0.61, 0.41, 0.46), 0, 0.235, 0),
+      at(new T.Mesh(new T.ExtrudeGeometry(gable, { depth: 0.46, bevelEnabled: false }), wall), 0, 0.434, -0.23));
+    for (const side of [-1, 1]) {
+      const pitched = new T.Group();
+      pitched.position.set(side * 0.178, 0.595, 0);
+      pitched.rotation.z = -side * 0.72;
+      pitched.add(at(part(GEO.box, roof, 0.48, 0.055, 0.64), 0, 0, 0));
+      for (let k = 0; k < 5; k++) {
+        const tile = at(part(GEO.cyl, k % 2 ? shingle : roof, 0.025, 0.49, 0.025), 0, 0.036, -0.262 + k * 0.13);
+        tile.rotation.z = Math.PI / 2;
+        pitched.add(tile);
+      }
+      full.add(pitched);
+      const front = side * 0.236;
+      full.add(at(part(GEO.box, timber, 0.63, 0.032, 0.035), 0, 0.429, front),
+        at(part(GEO.box, timber, 0.033, 0.27, 0.035), 0, 0.549, front));
+      for (const x of [-0.198, 0.198]) {
+        full.add(at(part(GEO.box, darkWood, 0.133, 0.149, 0.02), x, 0.272, front),
+          at(part(GEO.box, glass, 0.096, 0.106, 0.019), x, 0.272, front + side * 0.01),
+          at(part(GEO.box, timber, 0.013, 0.112, 0.013), x, 0.272, front + side * 0.023),
+          at(part(GEO.box, timber, 0.106, 0.014, 0.013), x, 0.272, front + side * 0.023),
+          at(part(GEO.box, timber, 0.165, 0.035, 0.056), x, 0.196, front + side * 0.02));
+      }
+    }
+    const arch = new T.Shape();
+    arch.moveTo(-0.071, 0); arch.lineTo(0.071, 0); arch.lineTo(0.071, 0.173);
+    arch.absarc(0, 0.173, 0.071, 0, Math.PI, false); arch.closePath();
+    for (const side of [-1, 1]) {
+      const door = at(new T.Mesh(new T.ExtrudeGeometry(arch, { depth: 0.02, bevelEnabled: false }), timber), 0, 0.051, side * 0.232);
+      if (side < 0) door.rotation.y = Math.PI;
+      full.add(door, at(part(GEO.ball, glass, 0.016), side * 0.04, 0.148, side * 0.258),
+        at(part(GEO.box, foundation, 0.199, 0.048, 0.115), 0, 0.031, side * 0.26));
+    }
+    full.add(at(part(GEO.box, foundation, 0.102, 0.248, 0.099), 0.163, 0.646, -0.127),
+      at(part(GEO.box, timber, 0.125, 0.046, 0.123), 0.163, 0.782, -0.127));
+    for(let i=0;i<5;i++){
+      const y=.566+i*.044, m=i%2?foundation:mat("#a98965");
+      full.add(at(part(GEO.box,m,.112,.033,.026),.164+(i%2?.007:-.006),y,-.072),
+        at(part(GEO.box,m,.023,.033,.109),.216,y,-.127));
+    }
+    const brass=mat("#755130",{roughness:.45,metalness:.25});
+    for(const side of [-1,1]){
+      const z=side*.279;
+      full.add(at(part(GEO.box,glass,.037,.058,.037),side*.108,.303,z),
+        at(part(GEO.box,brass,.053,.012,.053),side*.108,.268,z),
+        at(part(GEO.box,brass,.056,.011,.056),side*.108,.336,z));
+      for(const i of [-1,1]) full.add(at(part(GEO.box,brass,.006,.061,.008),side*.108+i*.019,.302,z+side*.019));
+    }
+
+    for (const side of [-1,1]) {
+      const greenery=mat("#638e3c");
+      for(const wx of [-.198,.198])for(let i=0;i<4;i++){
+        const x=wx+(i-1.5)*.032, z=side*.28;
+        full.add(at(part(GEO.ball,greenery,.028,.026,.026),x,.226,z),
+          at(part(GEO.ball,mat(i%2?"#df7497":"#f3d16b"),.016,.016,.018),x,.251,z));
+      }
+    }
+    const trail = new T.InstancedMesh(GEO.low, mat("#fff1c8"), 12);
+    trail.name="Warm cottage stepping stones";
+    const p = new T.Object3D(), tint=new T.Color(), pebbles=["#dec097","#f0d8a6","#b7a481"];
+    for(const side of [-1,1]) for(let i=0;i<6;i++) {
+      const row=Math.floor(i/2), z=.352+row*.111, x=Math.sin(row*.71)*.135+(i%2?.052:-.026);
+      p.position.set(side*x,-z*z*.15+.052,side*z);
+      p.scale.set(.056+(i%3)*.008,.022,.046+(i%4)*.005);
+      p.rotation.set(0,i*.71+side*.4,0);p.updateMatrix();
+      const j=i+(side===1?6:0);
+      trail.setMatrixAt(j,p.matrix);trail.setColorAt(j,tint.set(pebbles[i%3]));
+    }
+    trail.computeBoundingSphere();trail.userData.cottageBatch=true;full.add(trail);
+    const flowerBed=new T.InstancedMesh(GEO.ball, mat("#ffffff"), 30);
+    const colors=["#e87aa3","#f3bb64","#bf84d3","#f8b5ae","#729e48"];
+    for(let i=0;i<flowerBed.count;i++){
+      const s=i<15?-1:1, k=i%15, x=s*(.25+.055*Math.sin(k*1.1)),z=s*(.335+.031*(k%5));
+      p.position.set(x,.076+(k%3)*.023-z*z*.10,z);
+      p.scale.set(.027,.018+(k%4)*.003,.024);
+      p.rotation.set(.34,k*.71,.17*s);p.updateMatrix();
+      flowerBed.setMatrixAt(i,p.matrix);flowerBed.setColorAt(i,tint.set(colors[k%5]));
+    }
+    flowerBed.computeBoundingSphere();flowerBed.userData.cottageBatch=true;full.add(flowerBed);
+    const smoke = [];
+    const smokeGeo=new T.SphereGeometry(1,8,6);
+    for(let i=0;i<4;i++){
+      const mat=new T.MeshStandardMaterial({color:"#fff3ea",transparent:true,opacity:.38,depthWrite:false,roughness:1});
+      const p=new T.Mesh(smokeGeo,mat);
+      p.castShadow=false; full.add(p);smoke.push(p);
+    }
+    return { sprout, full, smoke };
   },
 };
 
@@ -291,13 +649,18 @@ function addItem(type, n, v, grown, animate) {
   seat(g, n);
   g.scale.setScalar(BIG);
   shadowed(g);
+  b.full.children.forEach(p=>{
+    if (p.userData.cottageBatch) { p.castShadow=false;p.receiveShadow=true; }
+  });
+  b.smoke?.forEach(p=>{p.castShadow=false;p.receiveShadow=false;});
   world.add(g);
-  const it = { type, n: n.clone(), v, grown, g, inner, sprout: b.sprout, full: b.full, head: b.head, phase: Math.random() * TAU };
+  const it = { type, n: n.clone(), v, grown, g, inner, sprout: b.sprout, full: b.full, head: b.head, smoke:b.smoke, phase: Math.random() * TAU };
   b.full.scale.setScalar(grown ? 1 : 0.001);
   b.sprout.scale.setScalar(grown ? 0.001 : 1);
   b.full.visible = grown;
   b.sprout.visible = !grown;
   items.push(it);
+  refreshScenery();
   if (animate) {
     inner.scale.setScalar(0.001);
     tween(0.45, (p) => inner.scale.setScalar(Math.max(0.001, p)), back);
@@ -312,6 +675,7 @@ function grow(it, delay = 0) {
     if (!items.includes(it)) return;
     it.full.visible = true;
     Sound.grow();
+    growthRing(it.n);
     burst(it.n, ["#ffffff", "#ffe98a", "#9be7ff"], 8, 0.6);
     tween(0.6, (p) => {
       it.full.scale.setScalar(Math.max(0.001, p));
@@ -321,10 +685,18 @@ function grow(it, delay = 0) {
   }, delay * 1000);
 }
 
+function detachItem(it) {
+  world.remove(it.g);
+  for (const p of it.full.children) if (p.userData.cottageBatch) {
+    p.dispose();
+    p.material.dispose();
+  }
+}
 function removeItem(it) {
   items.splice(items.indexOf(it), 1);
+  refreshScenery();
   burst(it.n, ["#ffffff", "#d9d4e6"], 10, 0.8);
-  tween(0.25, (p) => it.inner.scale.setScalar(Math.max(0.001, 1 - p))).then(() => world.remove(it.g));
+  tween(0.25, (p) => it.inner.scale.setScalar(Math.max(0.001, 1 - p))).then(() => detachItem(it));
 }
 
 // ---------- Искры ----------
@@ -353,6 +725,20 @@ function burst(n, colors, count, speed, lift = 0.3) {
 const drops = [];
 const cloudMat = new T.MeshStandardMaterial({ color: "#ffffff", roughness: 1, transparent: true });
 const dropMat = new T.MeshBasicMaterial({ color: "#8fd4ff", transparent: true, opacity: 0.85 });
+function makeCloudFace() {
+  const c=document.createElement("canvas");c.width=128;c.height=76;
+  const x=c.getContext("2d");
+  x.lineCap="round";
+  x.strokeStyle="#443253"; x.lineWidth=7;
+  for(const a of [42,87]) {
+    x.beginPath();x.arc(a,33,7,Math.PI,0);x.stroke();
+    x.fillStyle="#ef9aad";x.beginPath();x.ellipse(a+(a<64?-6:6),46,9,5,0,0,TAU);x.fill();
+  }
+  x.beginPath();x.moveTo(58,42);x.quadraticCurveTo(64,53,71,42);x.stroke();
+  const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;
+  return texture;
+}
+const cloudFace=makeCloudFace(), cloudLook=V(), cloudBase=V(), cloudFront=V();
 function rain(n) {
   rains++;
   Sound.rain();
@@ -360,6 +746,8 @@ function rain(n) {
   const mats = cloudMat.clone();
   for (const [x, y, z, s] of [[0, 0, 0, 0.38], [0.34, -0.03, 0.05, 0.28], [-0.33, -0.04, -0.04, 0.3], [0.05, 0.14, 0.1, 0.26]]) g.add(at(part(GEO.ball, mats, s, s * 0.8, s), x, y, z));
   seat(g, n, 1.7);
+  const face=new T.Sprite(new T.SpriteMaterial({map:cloudFace,transparent:true,depthWrite:false}));
+  face.scale.set(.73,.43,1);g.add(face);
   world.add(g);
   const rainDrops = [];
   for (let i = 0; i < 26; i++) {
@@ -368,7 +756,7 @@ function rain(n) {
     g.add(d);
     rainDrops.push(d);
   }
-  const rec = { g, mats, rainDrops, t: 0 };
+  const rec = { g, mats, face, rainDrops, t: 0 };
   drops.push(rec);
   g.scale.setScalar(0.001);
   tween(0.3, (p) => g.scale.setScalar(Math.max(0.001, p)), back);
@@ -467,9 +855,15 @@ const MAKE = {
   },
   rainbow() {
     const g = new T.Group();
-    ["#ff5c7a", "#ff9e4a", "#ffd84a", "#5ed69a", "#58b4ff", "#a67cff"].forEach((c, i) => {
-      g.add(new T.Mesh(new T.TorusGeometry(1.15 - i * 0.07, 0.036, 6, 28, Math.PI), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85 })));
+    g.name="Planetka horizon rainbow";
+    ["#ff5275","#ff9344","#ffd646","#65d678","#41ccd6","#5b9cf4","#b492ff"].forEach((c,i)=>{
+      g.add(new T.Mesh(new T.TorusGeometry(1.07-i*.068,.041,8,42,Math.PI),
+        new T.MeshBasicMaterial({color:c})));
     });
+    const mist=mat("#faf3ef",{flatShading:false});
+    for(const [x,y,z,s] of [[.82,.06,.12,.17],[.99,.12,.13,.23],[1.18,.09,.09,.17]]) {
+      g.add(at(part(GEO.ball,mist,s,s*.64,s*.75),x,y,z));
+    }
     return { g, placed: false };
   },
 };
@@ -595,7 +989,15 @@ function animateVisitors(t, dt) {
   const rb = alive.rainbow;
   if (rb && !rb.placed) {
     rb.placed = true;
-    seat(rb.g, world.userData.lastRain || V(0.3, 0.9, 0.3).normalize(), -0.05);
+    // Let the full arch read on the horizon when discovered. It then remains
+    // attached to the 3D planet while the player turns the garden.
+    const inv=world.quaternion.clone().invert();
+    const up=V(.47,.88,-.12).normalize().applyQuaternion(inv);
+    const forward=V(0,0,1).applyQuaternion(inv);
+    forward.addScaledVector(up,-forward.dot(up)).normalize();
+    const right=V().crossVectors(up,forward).normalize();
+    rb.g.position.copy(up).multiplyScalar(R-.29);
+    rb.g.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right,up,forward));
   }
 }
 
@@ -608,8 +1010,9 @@ function updateHints() {
 
 // ---------- Новая планета ----------
 function newPlanet(next) {
-  for (const it of items) world.remove(it.g);
+  for (const it of items) detachItem(it);
   items = [];
+  refreshScenery();
   rains = 0;
   removeVisitors();
   world.userData.won = false;
@@ -749,6 +1152,7 @@ function touch(x, y) {
   }
   const it = addItem(tool, n, Math.floor(Math.random() * 12), tool === "house", true);
   Sound.plant();
+  growthRing(n);
   burst(n, ["#ffffff", "#9bff8a"], 6, 0.5);
   if (it.grown) setTimeout(checkVisitors, 500);
   save();
@@ -768,6 +1172,7 @@ function resize() {
   camera.position.set(0, 0, dist);
   camera.lookAt(0, 0, 0);
   camera.updateProjectionMatrix();
+  driftClouds(0);
 }
 addEventListener("resize", resize);
 
@@ -776,6 +1181,18 @@ function frame(ms) {
   const dt = Math.min(0.05, (ms - last) / 1000 || 0);
   last = ms;
   const t = ms / 1000;
+  if (!calm) streamTime.value = t;
+  if (!calm) {
+    if (cloudPuffs.visible) driftClouds(t);
+    if (starField.visible) starField.rotation.y=.026*Math.sin(t*.24);
+  }
+  for (const p of sproutRings) {
+    if (!p.mesh.visible) continue;
+    p.age = Math.min(1, p.age + dt * 1.7);
+    p.mesh.scale.setScalar(calm ? 0.41 : 0.13 + 0.48 * p.age);
+    p.mesh.material.opacity = 0.93 * (1 - p.age);
+    p.mesh.visible = p.age < 1;
+  }
   for (let i = tweens.length - 1; i >= 0; i--) {
     const tw = tweens[i];
     tw.t = Math.min(1, tw.t + dt / tw.d);
@@ -799,11 +1216,21 @@ function frame(ms) {
     const sway = it.type === "house" ? 0 : Math.sin(t * 1.8 + it.phase) * 0.06;
     it.inner.rotation.z = calm ? 0 : sway + Math.sin(t * 22) * 0.16 * joy;
     if (it.head) it.head.rotation.y = t * 0.6 + it.phase;
+    if(it.smoke)for(let k=0;k<it.smoke.length;k++){
+      const p=it.smoke[k], f=calm?(.20+k*.16):(t*.43+it.phase+k*.25)%1;
+      p.position.set(.163+f*f*.38,.815+f*.42,-.127+.06*f*Math.sin(f*4));
+      p.scale.set(.037+f*.088,.026+f*.058,.033+f*.081);
+      p.material.opacity=Math.max(0,.39*(1-f));
+    }
   }
   // тучки и капли
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i];
     d.t += dt;
+    d.g.getWorldPosition(cloudBase);
+    cloudLook.copy(camera.position).sub(cloudBase).normalize();
+    d.g.worldToLocal(cloudFront.copy(cloudBase).add(cloudLook.multiplyScalar(.368)));
+    d.face.position.copy(cloudFront);d.face.material.opacity=d.mats.opacity;
     for (const r of d.rainDrops) {
       const u = r.userData,
         k = (d.t * 1.6 + u.ph) % 1;
@@ -814,6 +1241,8 @@ function frame(ms) {
     if (d.t > 1.5) d.mats.opacity = Math.max(0, 1 - (d.t - 1.5) / 0.5);
     if (d.t > 2) {
       world.remove(d.g);
+      d.face.material.dispose();
+      d.mats.dispose();
       drops.splice(i, 1);
     }
   }
@@ -836,7 +1265,9 @@ function frame(ms) {
 }
 
 world.quaternion.setFromEuler(new T.Euler(0.35, 0.4, 0));
+makeScenery();
 load();
+refreshScenery();
 setTool("flower");
 resize();
 requestAnimationFrame(frame);

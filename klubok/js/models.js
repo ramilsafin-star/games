@@ -63,8 +63,19 @@ function eyes(parent, x, y, z, r = 0.085, spread = 1) {
 // ---------- Котёнок Пуговка ----------
 export function kitten() {
   const g = new T.Group();
-  const fur = matte("#ffa04a", { roughness: 0.7 }),
-    dark = matte("#e0702a", { roughness: 0.7 }),
+  const nap = canvasTexture(192, 96, (ctx, w, h) => {
+    ctx.fillStyle = "#b5b5b5"; ctx.fillRect(0, 0, w, h);
+    let s = 97;
+    const random = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 1450; i++) {
+      const x = random() * w, y = random() * h, shade = 110 + Math.floor(random() * 120);
+      ctx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+      ctx.lineWidth = 0.45 + random() * 0.6;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 1.4, y + 3, x + 3.2, y + 5.3); ctx.stroke();
+    }
+  });
+  const fur = matte("#f49237", { roughness: 0.78, bumpMap: nap, bumpScale: 0.012 }),
+    dark = matte("#c65b25", { roughness: 0.8, bumpMap: nap, bumpScale: 0.008 }),
     white = matte("#fff6ec", { roughness: 0.75 }),
     pink = matte("#ff9fb8", { roughness: 0.6 });
   const body = new T.Group();
@@ -91,22 +102,49 @@ export function kitten() {
   skull.scale.set(1.12, 0.96, 1);
   skull.castShadow = true;
   head.add(skull);
-  const muzzle = at(ball(0.14, white, 16, 12), 0, -0.1, 0.26);
-  muzzle.scale.set(1.35, 0.8, 0.8);
-  head.add(muzzle);
-  head.add(at(ball(0.045, pink, 10, 8), 0, -0.04, 0.37));
-  const mouth = at(new T.Mesh(new T.TorusGeometry(0.035, 0.009, 6, 12, pie), EYE_D), 0, -0.12, 0.36);
-  mouth.rotation.z = pie;
+  const chin = at(ball(0.128, white, 18, 12), 0, -0.172, 0.265);
+  chin.scale.set(1.22, 0.68, 0.72);
+  head.add(chin);
+  const mouth = at(ball(0.107, matte("#562039"), 16, 12), 0, -0.147, 0.333);
+  mouth.scale.set(0.82, 0.52, 0.25);
   head.add(mouth);
-  const eyeL = eyes(head, 0.13, 0.04, 0.26, 0.085);
+  const tongue = at(ball(0.041, pink, 14, 9), 0.005, -0.167, 0.354);
+  tongue.scale.set(1.15, 0.63, 0.38);
+  head.add(tongue);
+  for (const sign of [-1, 1]) {
+    const muzzle = at(ball(0.116, white, 18, 14), sign * 0.085, -0.095, 0.309);
+    muzzle.scale.set(1.20, 0.68, 0.64);
+    head.add(muzzle);
+  }
+  const nose = at(ball(0.045, glossy("#ee7187", {roughness: 0.4}), 12, 10), 0, -0.056, 0.388);
+  nose.scale.set(1.17, 0.73, 0.67);
+  head.add(nose);
+  const iris = glossy("#81a823", {roughness: 0.2}), irisRim = glossy("#35591e");
+  const eyeL = [-1, 1].map(sign => {
+    const e = new T.Group(); e.position.set(sign * 0.145, 0.049, 0.254); e.rotation.y = sign * 0.18;
+    const meshes = [[0.119, EYE_D, 0, 0, 0.004, 0.76], [0.105, EYE_W, 0,0.001,0.023,0.71], [0.074,irisRim,sign*-0.008,-0.002,0.077,0.38], [0.064,iris,sign*-0.009,-0.001,0.088,0.29], [0.043,EYE_D,sign*-0.010,0.004,0.106,0.19], [0.016,SHINE,-0.027,0.032,0.115,0.3]];
+    for (const [radius, mat, x, y, z, depth] of meshes) {
+      const m = at(ball(radius, mat, 16, 11), x,y,z); m.scale.z = depth; e.add(m);
+    }
+    head.add(e); return e;
+  });
+  const line = (pts,r,mat) => new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),10,r,5,false),mat);
+  for (const side of [-1, 1]) {
+    head.add(line([[0.075*side,0.287,0.139],[0.103*side,0.243,0.214],[0.083*side,0.182,0.268]],0.015,dark));
+    for (let j=0;j<2;j++) {
+      const y=-j*0.061;
+      head.add(line([[side*0.343,y,0.102],[side*0.332,y-0.007,0.146],[side*0.304,y-0.013,0.197]],0.015,dark));
+    }
+  }
   for (const s of [-1, 1]) {
-    const ear = at(new T.Mesh(new T.ConeGeometry(0.12, 0.22, 4), fur), s * 0.2, 0.28, -0.02);
-    ear.rotation.set(0, pie / 4, -s * 0.32);
-    head.add(ear);
+    const ear = new T.Group(); ear.position.set(s * 0.226, 0.234, 0.018); ear.rotation.z = -s * 0.28;
+    const earShape = new T.Shape(); earShape.moveTo(-0.109,-0.014); earShape.quadraticCurveTo(-0.107,0.151,-0.034,0.248);
+    earShape.quadraticCurveTo(-0.013,0.273,0.014,0.242); earShape.quadraticCurveTo(0.097,0.152,0.12,-0.01); earShape.closePath();
+    const rim = new T.Mesh(new T.ExtrudeGeometry(earShape,{depth:0.045,bevelEnabled:true,bevelSegments:2,bevelThickness:0.018,bevelSize:0.02,curveSegments:7}),fur);
+    const inner = new T.Mesh(new T.ShapeGeometry(earShape,8),pink);
+    inner.scale.set(0.69,0.79,1); inner.position.set(0,0.028,0.063);
+    ear.add(rim, inner); head.add(ear);
     (head.userData.ears ||= []).push(ear);
-    const inner = at(new T.Mesh(new T.ConeGeometry(0.065, 0.13, 4), pink), s * 0.195, 0.26, 0.025);
-    inner.rotation.set(0, pie / 4, -s * 0.32);
-    head.add(inner);
     // Усы
     for (let k = -1; k <= 1; k++) {
       const wh = at(new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.22, 4), white), s * 0.2, -0.08 + k * 0.03, 0.3);
@@ -143,9 +181,19 @@ export function kitten() {
   // Хвост
   const tail = new T.Group();
   tail.position.set(0, 0.42, -0.32);
-  const curve = new T.CatmullRomCurve3([new T.Vector3(0, 0, 0), new T.Vector3(0, 0.12, -0.2), new T.Vector3(0, 0.38, -0.26), new T.Vector3(0.06, 0.56, -0.16)]);
-  tail.add(new T.Mesh(new T.TubeGeometry(curve, 20, 0.055, 8, false), fur));
-  tail.add(at(ball(0.065, white, 10, 8), 0.06, 0.56, -0.16));
+  const curve = new T.CatmullRomCurve3([new T.Vector3(0, 0, 0), new T.Vector3(0.02, 0.15, -0.28), new T.Vector3(0.13, 0.43, -0.35), new T.Vector3(0.24, 0.66, -0.26),new T.Vector3(0.29,0.725,-0.13)]);
+  const tg = new T.TubeGeometry(curve, 36, 0.084, 10, false), p = tg.attributes.position;
+  const cols=[], mid=new T.Vector3(), pale=new T.Color("#ffe2bc"), amber=new T.Color("#f58b36"), red=new T.Color("#c2632b");
+  for(let i=0;i<p.count;i++){
+    const u=Math.floor(i/11)/36;curve.getPointAt(u,mid);
+    const rad=1.0+Math.sin(u*pie)*0.27-u*0.30;
+    p.setXYZ(i,mid.x+(p.getX(i)-mid.x)*rad,mid.y+(p.getY(i)-mid.y)*rad,mid.z+(p.getZ(i)-mid.z)*rad);
+    const tone=amber.clone().lerp(red,0.30+0.29*Math.sin(u*29)).lerp(pale,T.MathUtils.smoothstep(u,0.78,0.96));
+    cols.push(tone.r,tone.g,tone.b);
+  }
+  p.needsUpdate=true; tg.setAttribute("color",new T.Float32BufferAttribute(cols,3)); tg.computeVertexNormals();
+  tail.add(new T.Mesh(tg,matte("#ffffff",{vertexColors:true,bumpMap:nap,bumpScale:0.008})));
+  tail.add(at(ball(0.059, white, 12, 9), 0.29, 0.725, -0.13));
   body.add(tail);
   return { g, body, head, legs, tail, bell, eyes: eyeL };
 }
@@ -171,7 +219,7 @@ const yarnTex = canvasTexture(256, 128, (x, w, h) => {
 });
 export function yarnBall(r = 0.24) {
   const g = new T.Group();
-  const m = new T.Mesh(new T.SphereGeometry(r, 24, 18), new T.MeshStandardMaterial({ map: yarnTex, roughness: 0.75, emissive: new T.Color(YARN), emissiveIntensity: 0.12 }));
+  const m = new T.Mesh(new T.SphereGeometry(r, 24, 18), new T.MeshStandardMaterial({ map: yarnTex, roughness: 0.64, bumpMap:yarnTex, bumpScale:r*0.11, emissive: new T.Color(YARN), emissiveIntensity: 0.25 }));
   m.castShadow = true;
   g.add(m);
   // Волшебный ореол

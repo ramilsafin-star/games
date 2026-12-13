@@ -1,7 +1,7 @@
 // Art shared by the garage, vehicle portraits and the four playable arenas.
 const DerbyArt = (() => {
   const T = THREE;
-  const palette = { terminal: 0x575860, shanghai: 0x3b4356, uralmash: 0x5c514d, gobi: 0xae7948 };
+  const palette = { terminal: 0x4b5164, shanghai: 0x3b4356, uralmash: 0x5c514d, gobi: 0xae7948 };
   const coarse = matchMedia('(pointer: coarse)').matches;
   const wetMaps = new Set(['terminal', 'shanghai']);
   const grain = new T.TextureLoader().load('assets/track-grain.jpg');
@@ -422,7 +422,7 @@ const DerbyArt = (() => {
     const p = c.getContext('2d');
     p.filter =
       {
-        terminal: 'none',
+        terminal: 'saturate(.91) brightness(.92)',
         shanghai: 'saturate(.65) brightness(.35) hue-rotate(12deg)',
         uralmash: 'saturate(.64) sepia(.39) brightness(.70)',
         gobi: 'sepia(.44) saturate(.96) brightness(1.12)',
@@ -442,6 +442,7 @@ const DerbyArt = (() => {
     return tex;
   }
   function road(mapId) {
+    const dock = mapId === 'terminal';
     const sand = mapId === 'gobi',
       wet = wetMaps.has(mapId);
     const mat = new T.MeshStandardMaterial({
@@ -454,6 +455,9 @@ const DerbyArt = (() => {
         derbyGrain: { value: grain },
         derbyReflection: { value: reflectTarget?.texture || grain },
         derbyProjection: { value: reflectionVP },
+        derbyClock: roadClock,
+        derbyRunner: { value: quayRunner },
+        derbyRunnerTint: { value: quayTint },
       });
       s.vertexShader =
         'varying vec3 vRoad;\n' +
@@ -462,7 +466,7 @@ const DerbyArt = (() => {
           '#include <begin_vertex>\n vRoad=(modelMatrix*vec4(position,1.0)).xyz;',
         );
       s.fragmentShader =
-        'varying vec3 vRoad; uniform sampler2D derbyGrain,derbyReflection; uniform mat4 derbyProjection;\n' +
+        'varying vec3 vRoad; uniform sampler2D derbyGrain,derbyReflection; uniform mat4 derbyProjection; uniform float derbyClock; uniform vec4 derbyRunner; uniform vec3 derbyRunnerTint;\n' +
         s.fragmentShader
           .replace(
             '#include <map_fragment>',
@@ -470,9 +474,17 @@ const DerbyArt = (() => {
           vec2 roadUV=vRoad.xz;
           vec3 grit=texture2D(derbyGrain,roadUV*0.34).rgb;
           float relief=texture2D(derbyGrain,roadUV*.032).g*.64+texture2D(derbyGrain,roadUV*.081+vec2(.34,.71)).g*.36;
-          float puddle=${wet ? 'smoothstep(.44,.62,relief)' : '0.0'};
+          float puddle=${dock ? 'smoothstep(.42,.64,relief)*smoothstep(.37,.57,texture2D(derbyGrain,roadUV*.056+vec2(.51,.21)).r)*1.25' : wet ? 'smoothstep(.44,.62,relief)' : '0.0'};
           float grainLight=grit.r*.76+.57;
           diffuseColor.rgb*=grainLight*(.68+.58*relief)*mix(1.0,.55,puddle);
+          ${dock ? `// Weathered concrete panels and perpendicular expansion grooves.
+          vec2 slab=vRoad.xz/vec2(8.6,6.8);
+          slab.x+=floor(slab.y)*.5;
+          vec2 slabDist=abs(fract(slab+.5)-.5);
+          vec2 slabAA=clamp(fwidth(slab),vec2(.004),vec2(.035));
+          vec2 seams=vec2(1.)-smoothstep(vec2(.003),vec2(.012)+slabAA,slabDist);
+          float seam=max(seams.x,seams.y)*(.63+.37*grit.b);
+          diffuseColor.rgb*=1.-seam*.36;` : ''}
           ${sand ? 'diffuseColor.rgb*=.90+.10*sin(roadUV.x*4.4+roadUV.y*1.2+4.0*relief);' : ''}`,
           )
           .replace(
@@ -491,11 +503,29 @@ const DerbyArt = (() => {
                 ? `
           vec4 clip=derbyProjection*vec4(vRoad,1.);
           vec2 uv=clip.xy/max(.001,clip.w)*.5+.5;
-          vec2 ripple=(grit.rb-.5)*vec2(.005,.0025);
+          float tremor=sin(roadUV.x*1.9+roadUV.y*1.2-derbyClock*2.6);
+          vec2 ripple=(grit.rb-.5)*vec2(${dock ? '.008,.003' : '.005,.0025'})+vec2(tremor,-tremor*.4)*.0018;
           float edge=smoothstep(.0,.04,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
           vec3 reflection=texture2D(derbyReflection,clamp(uv+ripple,.001,.999)).rgb;
           float grazing=pow(1.-abs(normalize(cameraPosition-vRoad).y),2.);
-          outgoingLight=mix(outgoingLight,reflection,puddle*edge*(.075+.33*grazing));`
+          outgoingLight=mix(outgoingLight,reflection,puddle*edge*(${dock ? '.09+.49*grazing' : '.12+.37*grazing'}));
+          ${dock ? `// On low-detail settings, the ground still catches the dock's colored boundary lamps.
+          bool alongX=abs(vRoad.x)>abs(vRoad.z);
+          float apron=alongX?abs(abs(vRoad.x)-79.):abs(abs(vRoad.z)-79.);
+          float lane=alongX?vRoad.z:vRoad.x;
+          float laneStrip=abs(mod(lane+69.+14.5,29.)-14.5);
+          float pools=exp(-.029*apron*apron-.25*laneStrip*laneStrip);
+          float laneIndex=floor((lane+69.+14.5)/29.);
+          vec3 lamp=mix(vec3(.035,.31,.52),vec3(.72,.23,.041),mod(laneIndex,2.));
+          outgoingLight += lamp*pools*(.18+puddle*.39)*(.61+grit.r*.39);
+          vec2 carDelta=vRoad.xz-derbyRunner.xy;
+          vec2 carFront=derbyRunner.zw;
+          float along=dot(carDelta,carFront),cross=dot(carDelta,vec2(carFront.y,-carFront.x));
+          float skirtDist=abs(cross)-1.21;
+          float skirt=exp(-skirtDist*skirtDist*4.-along*along*.18);
+          float tailDist=along+2.25;
+          float tail=exp(-tailDist*tailDist*.43-cross*cross*1.25);
+          outgoingLight+=(derbyRunnerTint*skirt+vec3(.22,.012,.014)*tail)*(.37+.62*puddle)*(.55+grit.r*.45);` : ''}`
                 : ''
             }
           gl_FragColor = vec4(outgoingLight,diffuseColor.a);`,
@@ -508,16 +538,31 @@ const DerbyArt = (() => {
   const reflectCam = new T.PerspectiveCamera(),
     reflectionVP = new T.Matrix4();
   const direction = new T.Vector3();
+  const roadClock = { value: 0 };
+  const quayRunner = new T.Vector4(1000, 1000, 0, 1);
+  const quayTint = new T.Color();
+  function quaysideAccent(actor) {
+    if (!actor?.alive || !['iskra', 'volt'].includes(actor.spec.id)) {
+      quayRunner.set(1000, 1000, 0, 1);
+      return;
+    }
+    quayRunner.set(actor.x, actor.z, Math.sin(actor.yaw), Math.cos(actor.yaw));
+    if (actor.spec.id === 'volt') quayTint.setRGB(.17, .044, .48);
+    else quayTint.setRGB(.020, .29, .38);
+    quayTint.multiplyScalar(Math.max(0, 1 - actor.y * .28));
+  }
   let reflectTarget,
     lastReflection = -Infinity,
     reflecting = false;
   function reflectionOn(id) {
     reflecting = wetMaps.has(id);
+    quaysideAccent(null);
     lastReflection = -Infinity;
     if (reflecting && !reflectTarget)
       reflectTarget = new T.WebGLRenderTarget(coarse ? 256 : 448, coarse ? 160 : 256, { depthBuffer: true });
   }
   function reflect(renderer, scene, camera, now) {
+    roadClock.value = now * 0.001;
     if (!reflecting || now - lastReflection < (coarse ? 160 : 90)) return;
     lastReflection = now;
     camera.updateMatrixWorld();
@@ -672,6 +717,27 @@ const DerbyArt = (() => {
     t.encoding = T.sRGBEncoding;
     t.anisotropy = 4;
     const mat = new T.MeshStandardMaterial({ map: t, roughness: 0.78 });
+    if (id === 'terminal') {
+      const lamps = document.createElement('canvas');
+      lamps.width = 512; lamps.height = 128;
+      const l = lamps.getContext('2d');
+      l.fillStyle = '#000'; l.fillRect(0, 0, 512, 128);
+      for (let x = 26; x < 512; x += 128) {
+        const color = x % 256 === 26 ? '#62e4ff' : '#f8aa58';
+        for (const ctx of [l, p]) {
+          ctx.fillStyle = color;
+          ctx.fillRect(x, 14, 79, 4);
+        }
+      }
+      t.needsUpdate = true;
+      const emission = new T.CanvasTexture(lamps);
+      emission.wrapS = T.RepeatWrapping;
+      emission.repeat.x = 14;
+      emission.encoding = T.sRGBEncoding;
+      mat.emissive.set(0xffffff);
+      mat.emissiveMap = emission;
+      mat.emissiveIntensity = 1.25;
+    }
     for (let side = 0; side < 4; side++) {
       const g = new T.Group();
       g.rotation.y = (side * Math.PI) / 2;
@@ -746,7 +812,7 @@ const DerbyArt = (() => {
         [-31, 99, 27],
         [63, 100, 30],
       ]) {
-        const orange = 0xd0803f,
+        const orange = 0xdb873c,
           iron = 0x394556;
         for (const fx of [-9, 9])
           for (const fz of [-4, 4]) {
@@ -771,7 +837,11 @@ const DerbyArt = (() => {
           const x = -96 + i * 48,
             z = s * (117 + (i % 2) * 9),
             height = 7 + (i % 3) * 2;
-          box(x, height / 2, z, 41, height, 18, 0x4d5965);
+          const shell = [0x38586b, 0x583854, 0x7d463a][i % 3];
+          box(x, height / 2, z, 41, height, 18, shell);
+          for (let j = 0; j < 19; j++) {
+            box(x - 19 + 2.08 * j, height * 0.41, z - s * 9.05, 0.29, height * 0.74, 0.37, 0x394756);
+          }
           box(x, height + 0.28, z, 43, 0.55, 19, 0x293c50);
           for (let j = 0; j < 9; j++)
             box(x - 18 + j * 4.4, height * 0.71, z - s * 9.1, 3, 0.86, 0.18, j % 4 === 0 ? 0xe0ae71 : 0x81969d);
@@ -853,6 +923,214 @@ const DerbyArt = (() => {
     });
     inst.frustumCulled = false;
     arena.add(inst);
+  }
+  // A decorative elevated service walk frames the container yard. It lives
+  // outside the walls and has no collision, pathing or actor data.
+  // Distant animated scenery: the visual rig stays outside the driveable arena.
+  function suspendedCargo(parent, slots) {
+    const cargoParts = [];
+    function part(color, x, y, z, w, h, depth) {
+      cargoParts.push({ color, x, y, z, w, h, depth });
+    }
+    part(0x9f4d36, 0, 0, 0, 7.8, 2.85, 3.2);
+    for (const z of [-1.62, 1.62]) {
+      for (let x = -3.48; x <= 3.5; x += 0.41) part(0x773b2e, x, 0, z, 0.092, 2.46, 0.11);
+      for (const y of [-1.3, 1.3]) part(0x462e29, 0, y, z, 7.85, 0.14, 0.16);
+      part(0xe4cfa8, -2.35, 0.74, z * 1.08, 1.83, 0.32, 0.056);
+    }
+    for (const x of [-3.88, 3.88]) {
+      for (const z of [-1.54, 1.54]) part(0x342f2c, x, 0, z, 0.18, 2.95, 0.18);
+      for (const z of [-0.76, 0.76]) part(0x453731, x * 1.02, 0, z, 0.09, 2.52, 0.09);
+    }
+    part(0xe5a34d, 0, 1.68, 0, 8.04, 0.30, 2.5);
+    const geometry = new T.BoxGeometry(1, 1, 1);
+    const metal = new T.MeshStandardMaterial({ roughness: 0.73, metalness: 0.18 });
+    const trolleyMaterial = new T.MeshStandardMaterial({ color: 0x4d5658, metalness: 0.25, roughness: 0.62 });
+    const frame = new T.Object3D();
+    const color = new T.Color();
+    const rigs = slots.map(({x,y,z}, i) => {
+      const rail = new T.Group(), swing = new T.Group();
+      rail.position.set(x, y, z);
+      rail.add(swing);
+      parent.add(rail);
+      const trolley = new T.Mesh(geometry, trolleyMaterial);
+      trolley.scale.set(4.3, 1.15, 2.55);
+      trolley.position.y = 0.55;
+      rail.add(trolley);
+      const rope = new T.InstancedMesh(geometry, trolleyMaterial, 4);
+      const cargo = new T.InstancedMesh(geometry, metal, cargoParts.length);
+      cargoParts.forEach((p, index) => {
+        frame.position.set(p.x, p.y, p.z);
+        frame.scale.set(p.w, p.h, p.depth);
+        frame.updateMatrix();
+        cargo.setMatrixAt(index, frame.matrix);
+        cargo.setColorAt(index, color.setHex(p.color).convertSRGBToLinear());
+      });
+      cargo.frustumCulled = rope.frustumCulled = false;
+      swing.add(rope, cargo);
+      return {rail, swing, rope, cargo, z, phase: i * 1.58};
+    });
+    let time = 0;
+    function tick(dt, still) {
+      if (!still) time += dt;
+      for (const rig of rigs) {
+        const a = still ? rig.phase : time * 0.38 + rig.phase;
+        // Move along the overhead rail, then lift. Tiny roll keeps the weight readable.
+        const length = 11.6 + Math.sin(a * 2 - rig.phase) * 2.15;
+        rig.rail.position.z = rig.z + Math.sin(a) * 7.5;
+        rig.swing.rotation.x = still ? 0 : Math.cos(a) * 0.044;
+        rig.cargo.position.y = -length - 1.72;
+        let index = 0;
+        for (const x of [-1.83, 1.83]) for (const z of [-0.88, 0.88]) {
+          frame.position.set(x, -length * 0.5, z);
+          frame.scale.set(0.10, length, 0.10);
+          frame.updateMatrix();
+          rig.rope.setMatrixAt(index++, frame.matrix);
+        }
+        rig.rope.instanceMatrix.needsUpdate = true;
+      }
+    }
+    tick(0, false);
+    return { tick, inspect: () => rigs.map(r => [r.rail.position.z, r.cargo.position.y, r.swing.rotation.x]) };
+  }
+
+  function quayWalk(arena, half) {
+    const steelParts = [], practicals = [];
+    const put = (parts, color, x, y, z, w, h, d, angle = 0) =>
+      parts.push([color, x, y, z, w, h, d, angle]);
+    for (const side of [-1, 0, 1]) {
+      const quay = new T.Group();
+      quay.rotation.y = side === 0 ? 0 : -side * Math.PI/2;
+      arena.add(quay);
+      const iron = 0x26374a, beam = 0x3c526a, rail = 0x62778a;
+      const z = -half - (side === 0 ? 10 : 12);
+      const floor = side === 0 ? 18 : side < 0 ? 13.4 : 16.4;
+      for (let i=0; i<(side === 0 ? 5 : 10); i++) {
+        const x = -83 + i*18.5;
+        for (const q of [-1, 1]) {
+          put(steelParts, iron, x, floor*.48, z+q*2.7, 1.0, floor*.96, 1.05);
+          put(steelParts, beam, x, floor*.17, z+q*2.7, 1.4, floor*.34, 1.5);
+          put(steelParts, beam, x-4.25, floor-3.8, z+q*2.7, .4, 10.1, .53, -.98);
+          put(steelParts, rail, x+3.45, floor+.83, z+q*2.69, .16, 1.53, .18);
+          put(steelParts, rail, x-3.45, floor+.83, z+q*2.69, .16, 1.53, .18);
+        }
+        put(steelParts, iron, x, floor-.38, z, 18.5, .82, 5.65);
+        for (const q of [-1, 1]) {
+          put(steelParts, rail,x,floor+1.52,z+q*2.69,18.5,.15,.15);
+          put(steelParts, beam,x,floor+.74,z+q*2.69,18.5,.09,.13);
+          put(steelParts, beam,x,floor-.79,z+q*2.69,18.5,.20,.16);
+        }
+        const amber=i%3===0, color=amber?0xffbd82:0x9fe5ff;
+        put(practicals,color,x+4.4,floor-.19,z+2.86,3.8,.24,.14);
+        if (!coarse) {
+          const halo = new T.Sprite(new T.SpriteMaterial({
+            map: weatherSprite('lamp'), color, opacity:.58, transparent:true,
+            blending:T.AdditiveBlending, depthWrite:false
+          }));
+          halo.position.set(x+4.4,floor-.12,z+3.04);
+          halo.scale.set(7.2,3.5,1);
+          quay.add(halo);
+        }
+      }
+      const color = new T.Color(), item = new T.Object3D();
+      for (const [parts, mat] of [
+        [steelParts, new T.MeshStandardMaterial({roughness:.65,metalness:.28})],
+        [practicals, new T.MeshBasicMaterial()],
+      ]) {
+        const group = new T.InstancedMesh(new T.BoxGeometry(1,1,1),mat,parts.length);
+        parts.forEach(([hex,x,y,z,w,h,d,angle],i)=>{
+          item.position.set(x,y,z); item.scale.set(w,h,d); item.rotation.z=angle;
+          item.updateMatrix(); group.setMatrixAt(i,item.matrix);
+          group.setColorAt(i,color.setHex(hex).convertSRGBToLinear());
+        });
+        group.frustumCulled=false;
+        quay.add(group);
+      }
+      steelParts.length = practicals.length = 0;
+    }
+  }
+
+  // A capped, deterministic wheel wake. It reads the simulated car and uses
+  // its own art-only sequence so it cannot change gameplay randomness.
+  function quaySpray(parent) {
+    const count = coarse ? 36 : 64;
+    const g = new T.BufferGeometry();
+    const p = new Float32Array(count*3), fx = new Float32Array(count*3);
+    const fields = ['position','aSpray'].map((name,i)=>{
+      const attr = new T.BufferAttribute(i ? fx : p,3);
+      attr.setUsage(T.DynamicDrawUsage);
+      g.setAttribute(name,attr);
+      return attr;
+    });
+    const m = new T.ShaderMaterial({
+      transparent:true, depthWrite:false,
+      uniforms:{ sprTex:{value:weatherSprite('wake')}, screenH:{value:window.innerHeight} },
+      vertexShader:`
+        attribute vec3 aSpray; uniform float screenH; varying vec2 vSpray;
+        void main(){
+          vec4 view=modelViewMatrix*vec4(position,1.);
+          gl_PointSize=clamp(aSpray.x*screenH/max(1.,-view.z),1.,156.);
+          gl_Position=projectionMatrix*view;
+          vSpray=aSpray.yz;
+        }`,
+      fragmentShader:`
+        uniform sampler2D sprTex; varying vec2 vSpray;
+        void main(){
+          vec2 uv=gl_PointCoord;
+          float cloud=texture2D(sprTex,vec2(vSpray.y<.5?uv.x:1.-uv.x,uv.y)).a;
+          vec3 shade=mix(vec3(.24,.36,.46),vec3(.61,.46,.39),vSpray.y);
+          // A narrow refractive-looking edge around individual spray droplets.
+          float glint=pow(max(0.,1.-length(vec2((uv.x-.41)*2.1,(uv.y-.36)*2.5))),5.);
+          float grains=pow(fract(sin(dot(floor(uv*19.),vec2(23.713,71.911)))*4819.1),9.);
+          gl_FragColor=vec4(shade + vec3(.38,.47,.59)*(glint*.65+grains*.39),vSpray.x*cloud);
+          #include <encodings_fragment>
+        }`,
+    });
+    const wake = new T.Points(g,m);
+    wake.frustumCulled=false;
+    wake.renderOrder=1;
+    parent.add(wake);
+    const drops = Array.from({length:count},()=>({life:0}));
+    let cursor=0, emission=0, phase=0;
+    return (actor,dt) => {
+      m.uniforms.screenH.value=window.innerHeight;
+      const moving=actor?.alive && !actor.airborne && actor.speed>7;
+      emission+=dt;
+      if (moving && emission>(coarse ? .080 : .049)) {
+        emission=0;
+        const sine=Math.sin(actor.yaw),cosine=Math.cos(actor.yaw),rear=actor.spec.bodyL*.34;
+        const heavy=actor.drifting ? 1 : Math.min(.60,actor.speed*.012);
+        for (const side of [-1,1]) {
+          const d=drops[cursor];
+          cursor=(cursor+1)%count;
+          const jitter=.5+.5*Math.sin(++phase*2.399963);
+          const wheel=actor.spec.bodyW*.43*side;
+          d.x=actor.x-sine*rear+cosine*wheel;
+          d.y=actor.y+.19;
+          d.z=actor.z-cosine*rear-sine*wheel;
+          d.vx=actor.vx*.12+side*cosine*(1.15+jitter*1.15)-sine*1.34;
+          d.vy=.23+heavy*.61;
+          d.vz=actor.vz*.12-side*sine*(1.15+jitter*1.15)-cosine*1.34;
+          d.life=d.max=.35+heavy*.38+jitter*.17;
+          d.size=.57+heavy*.76+jitter*.43;
+          d.alpha=.25+heavy*.31;
+          d.warm=side<0 ? .7 : .23;
+        }
+      }
+      drops.forEach((d,i)=>{
+        const j=i*3;
+        d.life=Math.max(0,d.life-dt);
+        if (d.life>0) {
+          d.x+=d.vx*dt; d.y+=d.vy*dt; d.z+=d.vz*dt;
+          const age=1-d.life/d.max;
+          p[j]=d.x; p[j+1]=d.y; p[j+2]=d.z;
+          fx[j]=d.size*(.6+age*1.6);
+          fx[j+1]=d.alpha*Math.min(1,age*11)*Math.pow(1-age,1.3);
+          fx[j+2]=d.warm;
+        } else fx[j+1]=0;
+      });
+      fields.forEach(attr=>attr.needsUpdate=true);
+    };
   }
   function fitShowroom(room) {
     const steel = finish(0x586574, 0.52, 0.45),
@@ -1017,7 +1295,13 @@ const DerbyArt = (() => {
     mesh(g, top, gunmetal);
   }
 
-  const tailLens = finish(0xc83a42, 0.23, 0.33),
+  const tailLens = shared(new T.MeshStandardMaterial({
+      color: 0xc13e45, emissive: 0x8c1f25, emissiveIntensity: .65, roughness: .23, metalness: .33
+    })),
+    iceTrim = shared(new T.MeshStandardMaterial({
+      color: 0x37a9b5, emissive: 0x075462, emissiveIntensity: .42, roughness: .28, metalness: .45
+    })),
+    violetTrim = finish(0x9670dd, .25, .6),
     stripeFinish = finish(0x313741, 0.37, 0.33);
   function rearDeck(parent, rear, hull, id) {
     const key = 'deck-' + id;
@@ -1083,6 +1367,18 @@ const DerbyArt = (() => {
         const hit = ray.intersectObject(hull)[0];
         return hit ? hit.point.clone().add(new T.Vector3(0, 0, -0.055)) : null;
       });
+      if (!truck) {
+        const trim = [];
+        const path = [
+          [-.87,.44],[-.65,.40],[-.34,.37],[0,.365],[.34,.37],[.65,.40],[.87,.44],
+        ].map(([x,y]) => {
+          ray.set(new T.Vector3(x, y, -4), new T.Vector3(0,0,1));
+          const hit = ray.intersectObject(hull)[0];
+          return new T.Vector3(x, y, hit ? hit.point.z - .12 : -2.32 + Math.abs(x) * .065);
+        });
+        trim.push(new T.TubeGeometry(new T.CatmullRomCurve3(path), 22, .046, 7, false));
+        cachedGeometry.set(key + 'bumper-trim', shared(merge(trim)));
+      }
       if (points.every(Boolean)) {
         const curve = new T.CatmullRomCurve3(points);
         lower.push(new T.TubeGeometry(curve, 32, truck ? 0.095 : 0.075, 8, false));
@@ -1113,6 +1409,17 @@ const DerbyArt = (() => {
     mesh(rear, cachedGeometry.get(key + 'valance'), rubber);
     const g = cachedGeometry.get(key + 'lens');
     if (g.getAttribute('position')?.count) mesh(rear, g, tailLens);
+    const trim = cachedGeometry.get(key + 'bumper-trim');
+    if (trim) {
+      mesh(rear, trim, id === 'volt' ? violetTrim : iceTrim);
+      for (const sign of [-1, 1]) {
+        const pin = geometry(key + '-marker-' + sign, () => {
+          const points = [new T.Vector3(sign*.66,.392,-2.36), new T.Vector3(sign*.81,.416,-2.31)];
+          return new T.TubeGeometry(new T.CatmullRomCurve3(points), 8, .024, 6, false);
+        });
+        mesh(rear, pin, id === 'volt' ? violetCore : blueCore);
+      }
+    }
   }
   function sandstone(index, height) {
     const positions = [],
@@ -1219,6 +1526,20 @@ const DerbyArt = (() => {
     const rain = mode === 'rain',
       sand = mode === 'sand',
       spark = mode === 'sparks';
+    if (mode === 'wake') {
+      // Accumulate small, overlapping droplets into a broken spray silhouette.
+      for (let i=0;i<32;i++) {
+        const a=i*2.399963, r=Math.sqrt(i/32), x=Math.cos(a)*r*26, y=Math.sin(a)*r*13;
+        const size=5+(i%7)*1.15;
+        const puff=p.createRadialGradient(x,y,0,x,y,size);
+        puff.addColorStop(0,'rgba(255,255,255,.52)');
+        puff.addColorStop(1,'rgba(255,255,255,0)');
+        p.fillStyle=puff; p.fillRect(x-size,y-size,size*2,size*2);
+      }
+      const texture=shared(new T.CanvasTexture(c));
+      weatherTextures.set(mode,texture);
+      return texture;
+    }
     p.rotate(rain ? 0.16 : sand ? -0.26 : spark ? 0.45 : 0);
     p.scale(rain ? 0.084 : sand ? 0.94 : spark ? 0.22 : 1, rain ? 1 : sand ? 0.3 : spark ? 0.9 : 0.66);
     const g = p.createRadialGradient(0, 0, 0, 0, 0, 30);
@@ -1264,6 +1585,10 @@ const DerbyArt = (() => {
     skyTexture,
     road,
     paintedTrack,
+    quayWalk,
+    suspendedCargo,
+    quaySpray,
+    quaysideAccent,
     barricades,
     skyline,
     reflectionOn,

@@ -16,7 +16,7 @@ import {
 import { SoundEngine } from './audio.js';
 import { TrackSpline } from './track.js?v=unified-1';
 import { preloadAllAssets } from './assets.js';
-import { buildWorld } from './world.js?v=unified-1';
+import { buildWorld } from './world.js?v=quality-1';
 import { createSkaterModel } from './skater.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1853,7 +1853,7 @@ function updateChaseCamera(dt) {
   }
 
   // Subtle dynamic horizon tilt into sweeping carves & road banking
-  const roll = Math.max(-0.12, Math.min(0.12, -p.lean * 0.065 + fr.bank * 0.4));
+  const roll = lowMotion.matches ? 0 : Math.max(-0.12, Math.min(0.12, -p.lean * 0.065 + fr.bank * 0.4));
   camera.up.set(Math.sin(roll), Math.cos(roll), 0).normalize();
 
   // Elevated look-ahead angled downward from above so FULL hero skater, skateboard & golden ring sit cleanly ABOVE the bottom slider!
@@ -1868,7 +1868,7 @@ function updateChaseCamera(dt) {
   camera.lookAt(camLook);
 
   // Clean punchy FOV (never stretches so wide that the hero skater looks tiny!)
-  const targetFov = 58 + speedRatio * 5.5 + (p.nitroActive ? 5.5 : 0);
+  const targetFov = lowMotion.matches ? 58 : 58 + speedRatio * 5.5 + (p.nitroActive ? 5.5 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
   camera.updateProjectionMatrix();
 }

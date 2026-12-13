@@ -1,7 +1,7 @@
 :root {
   font: 16px/1.26 ui-rounded, "SF Pro Rounded", "Avenir Next", system-ui, sans-serif;
   color: #173b3b;
-  background: #87cf7e;
+  background: #b6d9cf;
   color-scheme: light;
 }
 
@@ -447,8 +447,13 @@ dialog .portal-link {
 }
 
 @media (max-width: 560px) {
+  header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+  }
   .level-pill {
-    max-width: calc(100vw - 170px);
+    max-width: 100%;
     gap: 7px;
     padding: 4px 10px 4px 4px;
   }

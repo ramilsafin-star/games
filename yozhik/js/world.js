@@ -5,6 +5,8 @@ import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=f915e1e0";
 import { RoundedBoxGeometry } from "../vendor/three/RoundedBoxGeometry.js?v=f915e1e0";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=f915e1e0";
 import { polish } from "./gfx.js?v=f915e1e0";
+import { buildPostman, buildMailCart, buildSealedLetter } from "./postman.js?v=post-satchel-4";
+import { mountainRidges, woodland, foreground, waterfall } from "./scenery.js?v=post-route-2";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=f915e1e0";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=f915e1e0";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=f915e1e0";
@@ -20,12 +22,12 @@ const RAIL_COLORS = ["#ff4f6d", "#3f8cff", "#ffb02e", "#9b5cff", "#20c997", "#ff
 
 export const THEMES = {
   meadow: {
-    sky: ["#4fc3ff", "#bfeaff", "#f4fbff"],
-    fog: "#d6f1ff",
-    grass: "#62d26f",
-    grass2: "#86e07a",
-    lip: "#45b95a",
-    dirt: ["#d39a5f", "#b8763f", "#8f5733"],
+    sky: ["#488ec0", "#b7dde5", "#f4ead3"],
+    fog: "#c5e1e2",
+    grass: "#548c49",
+    grass2: "#9bb15e",
+    lip: "#507d45",
+    dirt: ["#b38256", "#946342", "#674539"],
     far: ["#8fd6a0", "#76c991", "#a7e0b4"],
     peaks: "#9cc8f0",
     trees: ["#3fbf5a", "#5bd46d", "#2fa04c", "#7fdc6a"],
@@ -33,9 +35,9 @@ export const THEMES = {
     flowers: ["#ff6fa8", "#ffd23f", "#ffffff", "#b47cff", "#ff8f3f"],
     water: "#3fb6ff",
     rock: "#b6a7c9",
-    sun: 0xfff1d6,
-    hemi: [0xffffff, 0x8fd18f],
-    tower: ["#ffb36b", "#7ec8ff"],
+    sun: 0xffe6bd,
+    hemi: [0xe8f5ff, 0xc3b387],
+    tower: ["#b67b50", "#5a8490"],
   },
   autumn: {
     sky: ["#ff8f6b", "#ffc89a", "#fff1dc"],
@@ -50,7 +52,7 @@ export const THEMES = {
     trunk: "#6e4325",
     flowers: ["#ff5f5f", "#ffd23f", "#ff9f3f", "#ffffff"],
     water: "#3aa8e8",
-    rock: "#a08ab5",
+    rock: "#8d7e76",
     sun: 0xffd9b0,
     hemi: [0xfff0e0, 0xd9a050],
     tower: ["#ff8f8f", "#8fb8ff"],
@@ -138,68 +140,6 @@ const glowSprite = (color, size, opacity = 0.9) => {
 };
 
 // ---------- Ёжик в вагончике и другие вагончики ----------
-function hedgehog() {
-  const g = new T.Group();
-  const fur = matte("#9a6b4a", { roughness: 0.9 }),
-    spike = matte("#5a3a28", { roughness: 0.7 }),
-    face = matte("#f2d2aa", { roughness: 0.7 });
-  const body = new T.Mesh(new T.SphereGeometry(0.27, 24, 18), fur);
-  body.scale.set(1, 0.95, 0.95);
-  g.add(body);
-  // Иголки — на спине и макушке
-  const cone = new T.ConeGeometry(0.045, 0.2, 6);
-  for (let k = 0; k < 46; k++) {
-    const u = k / 46,
-      a = u * pie * 9,
-      polar = 0.25 + u * 1.25;
-    const dir = new T.Vector3(-Math.cos(polar) * 0.9 - 0.2, Math.sin(polar) * 0.9 + 0.15, Math.sin(a) * 0.75).normalize();
-    if (dir.x > 0.25) continue;
-    const m = new T.Mesh(cone, spike);
-    m.position.copy(dir).multiplyScalar(0.26);
-    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
-    g.add(m);
-  }
-  // Мордочка смотрит вперёд-вбок, к зрителю
-  const head = new T.Group();
-  head.position.set(0.14, 0.05, 0.08);
-  g.add(head);
-  const muzzle = new T.Mesh(new T.SphereGeometry(0.15, 20, 14), face);
-  muzzle.scale.set(1.25, 0.9, 1);
-  muzzle.position.set(0.08, -0.02, 0.06);
-  head.add(muzzle);
-  const nose = new T.Mesh(new T.SphereGeometry(0.045, 14, 10), glossy("#2a1a1e", { roughness: 0.2 }));
-  nose.position.set(0.25, 0.0, 0.08);
-  head.add(nose);
-  for (const s of [-1, 1]) {
-    const eye = new T.Mesh(new T.SphereGeometry(0.045, 14, 10), glossy("#1d1420", { roughness: 0.15 }));
-    eye.position.set(0.1, 0.08, 0.06 + s * 0.08);
-    head.add(eye);
-    const shine = new T.Mesh(new T.SphereGeometry(0.014, 8, 6), new T.MeshBasicMaterial({ color: "#ffffff" }));
-    shine.position.set(0.13, 0.1, 0.08 + s * 0.08);
-    head.add(shine);
-    (head.userData.eyes ||= []).push(eye, shine);
-    const cheek = new T.Mesh(new T.SphereGeometry(0.035, 10, 8), matte("#ff9fb0"));
-    cheek.scale.set(1, 0.6, 0.4);
-    cheek.position.set(0.12, -0.03, 0.12 + s * 0.06);
-    head.add(cheek);
-  }
-  // Фуражка почтальона
-  const cap = new T.Group();
-  cap.position.set(0.02, 0.22, 0);
-  cap.rotation.z = -0.15;
-  const top = new T.Mesh(new T.CylinderGeometry(0.16, 0.15, 0.1, 24), glossy("#2f6bff"));
-  cap.add(top);
-  const visor = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.02, 20, 1, false, -pie / 2, pie), glossy("#1d3f99"));
-  visor.position.set(0.1, -0.04, 0);
-  cap.add(visor);
-  const badge = new T.Mesh(new T.CircleGeometry(0.035, 16), glossy("#ffd23f", { metalness: 0.6, roughness: 0.25 }));
-  badge.position.set(0.13, 0.01, 0.07);
-  badge.rotation.y = 1.0;
-  cap.add(badge);
-  g.add(cap);
-  g.userData.head = head;
-  return g;
-}
 function parcel() {
   const g = new T.Group();
   const box = new T.Mesh(new RoundedBoxGeometry(0.38, 0.32, 0.36, 2, 0.04), matte("#d9a066", { roughness: 0.75 }));
@@ -210,6 +150,23 @@ function parcel() {
   const bow = new T.Mesh(new T.TorusGeometry(0.05, 0.02, 8, 16), string);
   bow.position.y = 0.19;
   g.add(bow);
+  const card = new T.Mesh(new T.PlaneGeometry(0.24, 0.13), new T.MeshBasicMaterial({ map: canvasTexture(128, 72, (c, w, h) => {
+    c.fillStyle = "#fff1c8";
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 13; i++) {
+      c.fillStyle = i % 2 ? "#567fc3" : "#d86858";
+      c.fillRect(i * 10, 0, 7, 5);
+      c.fillRect(i * 10, h - 5, 7, 5);
+    }
+    c.fillStyle = "#d86858";
+    c.fillRect(94, 15, 20, 19);
+    c.fillStyle = "#80674e";
+    c.fillRect(15, 31, 59, 3);
+    c.fillRect(15, 43, 48, 3);
+  }) }));
+  card.position.set(0, 0.02, 0.184);
+  card.rotation.z = -0.09;
+  g.add(card);
   return g;
 }
 // Вагончики: id → построение кузова. Колёса, ёжик и посылка у всех общие
@@ -224,24 +181,44 @@ function wagonModel(skin) {
     body = new T.Group();
   g.add(body);
   const wheels = [];
-  const wheelMat = glossy("#33313f", { roughness: 0.4 }),
-    hub = glossy("#e8eef7", { metalness: 0.8, roughness: 0.2 });
-  const wheel = new T.CylinderGeometry(0.13, 0.13, 0.08, 20);
-  wheel.rotateX(pie / 2);
-  for (const x of [-0.3, 0.3])
-    for (const z of [-0.27, 0.27]) {
+  const wheelMat = matte("#594335", { roughness: 0.73, metalness: 0.12 }),
+    wheelRim = matte("#7b6e60", { roughness: 0.52, metalness: 0.29 }),
+    hub = glossy("#dcac5c", { metalness: 0.6, roughness: 0.28 });
+  const wheel = new T.CylinderGeometry(0.142, 0.142, 0.078, 20).rotateX(pie / 2);
+  const rim = new T.TorusGeometry(0.123, 0.014, 7, 24);
+  const center = new T.CylinderGeometry(0.049, 0.063, 0.124, 14).rotateX(pie / 2);
+  const spoke = new T.BoxGeometry(0.204, 0.015, 0.102);
+  const studGeo = new T.SphereGeometry(.016,8,6), beadGeo = new T.TorusGeometry(.065,.011,5,16), rivetPose=new T.Object3D();
+  for (const x of [-0.337, 0.337])
+    for (const z of [-0.225, 0.225]) {
       const w = new T.Group();
-      w.position.set(x, -0.2, z);
-      w.add(new T.Mesh(wheel, wheelMat));
-      const h = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.1, 12).rotateX(pie / 2), hub);
-      w.add(h);
-      const spoke = new T.Mesh(new T.BoxGeometry(0.2, 0.025, 0.09), hub);
-      w.add(spoke);
+      w.position.set(x, -0.18, z);
+      w.add(new T.Mesh(wheel, wheelMat), new T.Mesh(center, hub));
+      const lip = new T.Mesh(rim, wheelRim);
+      const side = Math.sign(z);
+      lip.position.z = side * .042;
+      const hubRing=new T.Mesh(beadGeo,hub);hubRing.position.z=side*.067;
+      w.add(lip,hubRing);
+      const bolts=new T.InstancedMesh(studGeo,hub,4);
+      for(let j=0;j<4;j++){
+        const a=j*pie*.5;
+        rivetPose.position.set(.090*Math.cos(a),.090*Math.sin(a),side*.054);
+        rivetPose.updateMatrix();
+        bolts.setMatrixAt(j,rivetPose.matrix);
+      }
+      bolts.computeBoundingSphere();
+      w.add(bolts);
+      for (let i = 0; i < 3; i++) {
+        const s = new T.Mesh(spoke, wheelRim);
+        s.rotation.z = i * pie / 3;
+        w.add(s);
+      }
       body.add(w);
       wheels.push(w);
     }
   let smoke = null,
-    flame = null;
+    flame = null,
+    lamps = [];
   if (skin === "train") {
     const red = glossy("#ff4f6d"),
       dark = glossy("#2b2b3d");
@@ -293,30 +270,28 @@ function wagonModel(skin) {
     crown.position.set(0, 0.24, 0);
     body.add(crown);
   } else {
-    const red = glossy("#ff4f6d");
-    const box = new T.Mesh(new RoundedBoxGeometry(0.95, 0.36, 0.62, 3, 0.07), red);
-    box.position.y = -0.02;
-    body.add(box);
-    const band = new T.Mesh(new RoundedBoxGeometry(0.97, 0.07, 0.64, 2, 0.03), glossy("#ffd23f", { metalness: 0.5, roughness: 0.25 }));
-    band.position.y = 0.07;
-    body.add(band);
-    const sign = new T.Mesh(new T.CircleGeometry(0.1, 20), new T.MeshBasicMaterial({ map: stampTexture("#2f6bff") }));
-    sign.position.set(0, -0.02, 0.315);
-    body.add(sign);
+    lamps = buildMailCart(body);
+    for(const lamp of lamps){
+      const flameGlow=glowSprite("#ffbb53",.43,.67);
+      flameGlow.material.depthWrite=false;
+      flameGlow.position.set(.041,.016,0);lamp.add(flameGlow);
+      lamp.userData.flameGlow=flameGlow;
+    }
   }
-  const hog = hedgehog();
-  hog.position.set(0.12, skin === "rocket" ? 0.36 : 0.32, 0);
-  hog.scale.setScalar(skin === "rocket" ? 0.85 : 1);
-  body.add(hog);
+  const hog = buildPostman();
+  hog.group.position.set(0.015, skin === "rocket" ? 0.42 : 0.25, 0);
+  hog.group.userData.seat = hog.group.position.y;
+  hog.group.scale.setScalar(skin === "rocket" ? 0.83 : 1.12);
+  body.add(hog.group);
   const box = parcel();
-  box.position.set(-0.24, skin === "train" ? 0.44 : 0.3, 0);
+  box.position.set(-0.34, skin === "train" ? 0.42 : 0.23, -0.017);
   box.scale.setScalar(0.85);
   body.add(box);
   body.scale.setScalar(1.4);
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
-  return { group: g, body, wheels, head: hog.userData.head, parcel: box, smoke, flame };
+  return { group: g, body, wheels, hog, parcel: box, smoke, flame, lamps };
 }
 
 // ---------- Мир ----------
@@ -327,19 +302,19 @@ export class World {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     // Нейтральная кривая бережёт насыщенность цветов (ACES делала картинку бледной)
     this.renderer.toneMapping = T.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 0.94;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     this.scene = new T.Scene();
     const pmrem = new T.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.47;
     pmrem.dispose();
     this.camera = new T.PerspectiveCamera(30, 1, 0.5, 400);
-    this.hemi = new T.HemisphereLight(0xffffff, 0x88cc88, 1.1);
+    this.hemi = new T.HemisphereLight(0xffffff, 0x88cc88, 0.84);
     this.scene.add(this.hemi);
-    this.sun = new T.DirectionalLight(0xfff1d6, 2.4);
-    this.sun.position.set(6, 24, 18);
+    this.sun = new T.DirectionalLight(0xffe6bd, 2.15);
+    this.sun.position.set(-5, 24, 16);
     this.sun.target.position.set(12, 6, 0);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -353,7 +328,7 @@ export class World {
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
-    this.scene.fog = new T.Fog(0xd6f1ff, 75, 230);
+    this.scene.fog = new T.Fog(0xc5e1e2, 24, 112);
     this.level = new T.Group();
     this.railGroup = new T.Group();
     this.fx = new T.Group();
@@ -375,6 +350,12 @@ export class World {
     polish(this.composer);
     this.glow = { on: true, slow: 0, seen: 0 };
     this.focus = null;
+    this.cinematic = "edit";
+    this.cameraAim = new T.Vector3();
+    this.cameraMatrix = new T.Matrix4();
+    this.cameraUp = new T.Vector3(0, 1, 0);
+    this.cameraDest = new T.Vector3();
+    this.cameraTurn = new T.Quaternion();
     this.resize = () => {
       const w = canvas.clientWidth,
         h = canvas.clientHeight;
@@ -408,7 +389,7 @@ export class World {
     this.camera.updateProjectionMatrix();
     this.home = this.camera.position.clone();
     this.homeQ = this.camera.quaternion.clone();
-    if (this.view && !this.focus) {
+    if (this.view && this.cinematic === "edit" && !this.focus) {
       this.view.p.copy(this.home);
       this.view.q.copy(this.homeQ);
     }
@@ -459,12 +440,17 @@ export class World {
     this.sun.color.setHex(th.sun);
     const L = this.level;
     L.add(this.terrain(level, th, R));
-    for (const w of level.water) L.add(this.water(w, th));
+    for (const w of level.water) {
+      L.add(this.water(w, th));
+      this.cascades.push(waterfall(w, level, th, L, R));
+    }
     for (const r of level.rocks) L.add(this.rock(r, th));
     if (level.tunnel) L.add(this.tunnel(level.tunnel, th));
     for (const z of level.nodraw) L.add(this.noDraw(z));
     this.backdrop(level, th, R);
     this.decor(level, th, R);
+    woodland(level, th, L, R);
+    foreground(level, th, L, R);
     this.stations(level, th);
     if (level.boost) L.add(this.booster(level.boost));
     this.rings = level.rings.map((p, i) => {
@@ -507,6 +493,7 @@ export class World {
     this.recipient = null;
     this.flags = [];
     this.waters = [];
+    this.cascades = [];
     this.clouds = [];
     this.boostChevrons = null;
   }
@@ -528,7 +515,10 @@ export class World {
         if (z < -2) y += Math.max(0, Math.sin(x * 0.35 + z * 0.4) * 0.6 + Math.sin(x * 0.9 + z) * 0.25) * Math.min(1, (-2 - z) / 6);
         if (z === FRONT) y -= 0.08;
         pos.push(x, y, z);
-        c.copy(c1).lerp(c2, 0.5 + 0.5 * Math.sin(x * 1.7 + z * 2.3) * Math.cos(x * 0.6 - z));
+        // Long, natural patches keep the puzzle's path legible against the grass.
+        const grain = Math.sin(x*0.67+z*0.56)*Math.cos(x*0.41-z*0.58);
+        const detail = Math.sin(x*4.8-z*0.8)*Math.cos(z*4.2+x*1.6);
+        c.copy(c1).lerp(c2, clamp(0.44 + 0.29*grain + 0.13*detail,0,1));
         col.push(c.r, c.g, c.b);
       }
     });
@@ -706,6 +696,35 @@ export class World {
     m.castShadow = m.receiveShadow = true;
     const g = new T.Group();
     g.add(m);
+    // Layer angular stone faces on the bevel, never outside the collision polygon.
+    const inset = (x,y) => {
+      let inside=false;
+      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+        const [ax,ay]=poly[i], [bx,by]=poly[j];
+        if ((ay>y)!==(by>y) && x < (bx-ax)*(y-ay)/(by-ay)+ax) inside=!inside;
+      }
+      return inside;
+    };
+    const fR=rng(poly.length*733+Math.round(poly[0][0]*41));
+    const loX=Math.min(...poly.map(p=>p[0])), hiX=Math.max(...poly.map(p=>p[0]));
+    const pieces=[];
+    for (let i=0;i<115;i++){
+      const x=loX+(hiX-loX)*fR(), y=lo+(hi-lo)*fR(), size=0.18+fR()*0.49;
+      if ([[-size,0],[size,0],[0,size],[0,-size]].every(([dx,dy])=>inset(x+dx,y+dy))) pieces.push([x,y,size]);
+    }
+    const stoneTiles=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),matte("#ffffff",{flatShading:true}),pieces.length);
+    const d=new T.Object3D();
+    pieces.forEach(([x,y,size],i)=>{
+      d.position.set(x,y,0.61+fR()*0.19);
+      d.scale.set(size*(0.62+fR()*0.61),size*(0.69+fR()*0.54),0.14+fR()*0.15);
+      d.rotation.set(fR()*0.75,fR()*0.85,fR()*pie);
+      d.updateMatrix();
+      stoneTiles.setMatrixAt(i,d.matrix);
+      const moss = th.snow ? new T.Color("#bbd1df") : new T.Color("#8a8760");
+      stoneTiles.setColorAt(i,base.clone().lerp(moss, fR()<0.22 ? 0.57 : 0.05).multiplyScalar(0.66+fR()*0.56));
+    });
+    stoneTiles.receiveShadow=true;
+    g.add(stoneTiles);
     // Кристаллы на камне — для красоты
     const R = rng(poly.length * 31 + Math.round(poly[0][0] * 10));
     const gem = new T.OctahedronGeometry(0.22, 0);
@@ -723,9 +742,22 @@ export class World {
   // Тоннель: тёмная глубина за рельсами, фонарики и каменная арка спереди
   tunnel([x0, x1, y0, y1], th) {
     const g = new T.Group();
-    const back = new T.Mesh(new T.PlaneGeometry(x1 - x0, y1 - y0 + 0.4), new T.MeshStandardMaterial({ color: "#3a2a4a", roughness: 1 }));
+    const back = new T.Mesh(new T.PlaneGeometry(x1 - x0, y1 - y0 + 0.4), new T.MeshStandardMaterial({ color: "#392b27", roughness: 1 }));
     back.position.set((x0 + x1) / 2, (y0 + y1) / 2, -1.9);
     g.add(back);
+    // Decorative stone voussoirs sit behind the rail plane and leave the full opening clear.
+    const stone = new T.DodecahedronGeometry(0.62, 0);
+    const mat = matte("#a18c9a", { flatShading: true });
+    const mid = (x0 + x1) / 2;
+    const rx = (x1 - x0) / 2;
+    for (let i = 0; i < 13; i++) {
+      const a = i * pie / 12;
+      const rock = new T.Mesh(stone, mat);
+      rock.position.set(mid + Math.cos(a) * rx, y1 - 0.65 + Math.sin(a) * 0.59, -1.03);
+      rock.rotation.z = a + i * 0.25;
+      rock.scale.set(0.83, 0.83 + (i % 3) * 0.16, 0.9);
+      g.add(rock);
+    }
     for (const z of [-1.9, 0.6]) {
       for (const x of [x0 + 0.5, x1 - 0.5]) {
         const lamp = new T.Mesh(new T.SphereGeometry(0.12, 12, 8), new T.MeshBasicMaterial({ color: "#ffe28a" }));
@@ -736,7 +768,17 @@ export class World {
         g.add(glow);
       }
     }
-    const light = new T.PointLight(0xffd59a, 6, 7, 1.5);
+    const crystal = new T.CylinderGeometry(0,0.23,0.84,5);
+    const amber = glossy("#f4a34d", { emissive:"#ef8c31", emissiveIntensity:0.65, roughness:0.36, flatShading:true });
+    for (let j=0;j<13;j++) {
+      const edge = j<6 ? x0+0.34 : x1-0.41;
+      const stone = new T.Mesh(crystal,amber);
+      stone.scale.setScalar(0.45+0.4*Math.abs(Math.sin(j*3.1)));
+      stone.position.set(edge+(j%3)*0.32-0.24,y0+0.29+Math.sin(j*2.7)*0.18,-1.37-0.18*(j%3));
+      stone.rotation.z=Math.cos(j*2.6)*0.48;
+      g.add(stone);
+    }
+    const light = new T.PointLight(0xffbf6d, 6, 7, 1.5);
     light.position.set((x0 + x1) / 2, y1 - 0.8, -0.6);
     g.add(light);
     return g;
@@ -801,35 +843,18 @@ export class World {
   }
   backdrop(level, th, R) {
     const L = this.level;
-    // Дальние горы и холмы
-    for (let k = 0; k < 9; k++) {
-      const x = -14 + k * 6.5 + R() * 3,
-        h = 9 + R() * 9;
-      const m = new T.Mesh(new T.ConeGeometry(5 + R() * 3, h, 6 + Math.floor(R() * 3)), matte(th.peaks, { flatShading: true }));
-      m.position.set(x, h / 2 - 1, -55 - R() * 15);
-      L.add(m);
-      if (level.world !== "autumn") {
-        const cap = new T.Mesh(new T.ConeGeometry(2.2, h * 0.3, 7), matte("#ffffff", { flatShading: true }));
-        cap.position.set(x, h - 1 - h * 0.15 + 0.05, m.position.z + 0.5);
-        L.add(cap);
-      }
-    }
-    for (let k = 0; k < 8; k++) {
-      const m = new T.Mesh(new T.SphereGeometry(6 + R() * 4, 20, 12), matte(th.far[k % th.far.length]));
-      m.scale.y = 0.45;
-      m.position.set(-10 + k * 6 + R() * 2, -1.5, -32 - R() * 8);
-      L.add(m);
-    }
+    mountainRidges(level, th, L, R);
     // Облака
-    for (let k = 0; k < 7; k++) {
+    const cloudMat = matte("#fff8e9", { emissive: "#c7e4f9", emissiveIntensity: 0.23 });
+    for (let k = 0; k < 6; k++) {
       const cloud = new T.Group();
       for (let p = 0; p < 5; p++) {
-        const s = new T.Mesh(new T.SphereGeometry(1 + R() * 0.8, 16, 12), new T.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#ffffff", emissiveIntensity: 0.25 }));
+        const s = new T.Mesh(new T.SphereGeometry(1 + R() * 0.8, 16, 12), cloudMat);
         s.position.set(p * 1.1 - 2.2, Math.sin(p) * 0.4, R() * 0.5);
         s.scale.y = 0.75;
         cloud.add(s);
       }
-      cloud.position.set(-8 + k * 6.5 + R() * 3, 15 + R() * 5, -22 - R() * 14);
+      cloud.position.set(-10 + k * 10 + R() * 4, 17 + R() * 5, -29 - R() * 17);
       cloud.userData.speed = 0.25 + R() * 0.35;
       L.add(cloud);
       this.clouds.push(cloud);
@@ -850,7 +875,7 @@ export class World {
     this.flock = { x: -10 - R() * 10, y: 13 + R() * 3, z: -18 };
     this.airBalloons = [];
     const stripes = [["#ff4f6d", "#ffd23f"], ["#3f8cff", "#ffffff"], ["#9b5cff", "#7dff9a"]];
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 2; k++) {
       const b = new T.Group();
       const tex = canvasTexture(64, 16, (x) => {
         for (let i = 0; i < 8; i++) {
@@ -869,68 +894,22 @@ export class World {
         rope.position.set(sx * 0.22, -1.42, 0);
         b.add(rope);
       }
-      b.position.set(-4 + k * 13 + R() * 4, 12 + R() * 4, -26 - R() * 10);
+      b.position.set(12 + k * 13 + R() * 4, 13 + R() * 2.9, -32 - R() * 14);
       b.userData = { y: b.position.y, ph: R() * 6 };
       L.add(b);
       this.airBalloons.push(b);
     }
     // Солнце
     const sun = glowSprite("#fff4c0", 9, 0.9);
-    sun.position.set(27, 20, -45);
+    sun.position.set(-8, 24, -45);
     L.add(sun);
     const disc = new T.Mesh(new T.CircleGeometry(1.6, 32), new T.MeshBasicMaterial({ color: "#fff7d6", fog: false }));
     disc.position.copy(sun.position);
     L.add(disc);
   }
-  tree(th, R, kind) {
-    const g = new T.Group();
-    const trunk = new T.Mesh(new T.CylinderGeometry(0.1, 0.14, 0.9, 8), matte(th.trunk));
-    trunk.position.y = 0.45;
-    g.add(trunk);
-    const color = th.trees[Math.floor(R() * th.trees.length)];
-    if (kind === "pine") {
-      for (let k = 0; k < 3; k++) {
-        const c = new T.Mesh(new T.ConeGeometry(0.75 - k * 0.18, 0.9, 8), matte(color, { flatShading: true }));
-        c.position.y = 1.0 + k * 0.5;
-        g.add(c);
-        if (th.snow) {
-          const s = new T.Mesh(new T.ConeGeometry(0.42 - k * 0.1, 0.35, 8), matte("#ffffff"));
-          s.position.y = 1.32 + k * 0.5;
-          g.add(s);
-        }
-      }
-    } else {
-      const crown = new T.Mesh(new T.IcosahedronGeometry(0.75, 1), matte(color, { flatShading: true }));
-      crown.position.y = 1.35;
-      crown.scale.set(1, 0.95, 1);
-      g.add(crown);
-      const c2 = new T.Mesh(new T.IcosahedronGeometry(0.5, 1), matte(color, { flatShading: true }));
-      c2.position.set(0.45, 1.05, 0.2);
-      g.add(c2);
-    }
-    g.traverse((o) => {
-      if (o.isMesh) o.castShadow = true;
-    });
-    return g;
-  }
   decor(level, th, R) {
     const L = this.level;
-    const near = (x) => {
-      const p = platforms(level);
-      return (x > p.start[0] - 0.8 && x < p.start[1] + 0.4) || (x > p.finish[0] - 0.4 && x < p.finish[1] + 0.8);
-    };
     const wet = (x) => level.water.some((w) => x > w[0] - 0.6 && x < w[1] + 0.6);
-    // Деревья позади поля
-    for (let k = 0; k < 34; k++) {
-      const x = -6 + R() * 36,
-        z = -2.6 - R() * 13;
-      if (wet(x)) continue;
-      const t = this.tree(th, R, th.snow || R() < 0.35 ? "pine" : "round");
-      t.position.set(x, groundAt(level, x) - 0.05, z);
-      t.scale.setScalar(0.8 + R() * 0.9);
-      t.rotation.y = R() * 6;
-      L.add(t);
-    }
     // Домики деревни вдали
     for (let k = 0; k < 5; k++) {
       const x = -2 + k * 6 + R() * 3;
@@ -948,51 +927,6 @@ export class World {
       h.traverse((o) => o.isMesh && (o.castShadow = true));
       L.add(h);
     }
-    // Цветы, травка и грибочки на переднем крае — низкие, не загораживают рельсы
-    const stem = new T.CylinderGeometry(0.015, 0.015, 0.22, 5);
-    const petal = new T.SphereGeometry(0.07, 8, 6);
-    for (let k = 0; k < 60; k++) {
-      const x = -4 + R() * 32;
-      if (wet(x) || near(x)) continue;
-      const z = 0.9 + R() * 1.5,
-        y = groundAt(level, x);
-      const f = new T.Group();
-      if (th.snow) {
-        const s = new T.Mesh(new T.SphereGeometry(0.12 + R() * 0.12, 10, 8), matte("#ffffff"));
-        s.scale.y = 0.5;
-        f.add(s);
-      } else if (R() < 0.75) {
-        const st = new T.Mesh(stem, matte("#3f9f4a"));
-        st.position.y = 0.11;
-        f.add(st);
-        const color = th.flowers[Math.floor(R() * th.flowers.length)];
-        for (let p = 0; p < 5; p++) {
-          const pe = new T.Mesh(petal, matte(color));
-          pe.position.set(Math.cos((p / 5) * pie * 2) * 0.07, 0.24, Math.sin((p / 5) * pie * 2) * 0.07);
-          pe.scale.y = 0.5;
-          f.add(pe);
-        }
-        const mid = new T.Mesh(petal, matte("#ffd23f"));
-        mid.position.y = 0.25;
-        mid.scale.setScalar(0.6);
-        f.add(mid);
-      } else {
-        const cap = new T.Mesh(new T.SphereGeometry(0.13, 12, 8, 0, pie * 2, 0, pie / 2), glossy("#ff4f4f"));
-        cap.position.y = 0.16;
-        f.add(cap);
-        const leg = new T.Mesh(new T.CylinderGeometry(0.04, 0.05, 0.16, 8), matte("#fff6e6"));
-        leg.position.y = 0.08;
-        f.add(leg);
-        for (let d = 0; d < 3; d++) {
-          const dot = new T.Mesh(new T.SphereGeometry(0.025, 6, 4), matte("#ffffff"));
-          dot.position.set(Math.cos(d * 2) * 0.08, 0.25, Math.sin(d * 2) * 0.08);
-          f.add(dot);
-        }
-      }
-      f.position.set(x, y, z);
-      f.scale.setScalar(0.9 + R() * 0.6);
-      L.add(f);
-    }
   }
   // Почта (старт) и станция (финиш) на башенках
   stations(level, th) {
@@ -1002,21 +936,32 @@ export class World {
       const g = new T.Group();
       const base = Math.min(groundAt(level, x0), groundAt(level, x1), groundAt(level, (x0 + x1) / 2)) - 0.3;
       const h = top - base;
-      const body = new T.Mesh(new RoundedBoxGeometry(x1 - x0, h, 1.7, 3, 0.12), glossy(color, { roughness: 0.55, clearcoat: 0.3 }));
+      const body = new T.Mesh(new RoundedBoxGeometry(x1 - x0, h, 1.67, 2, 0.10), matte(color));
+      const frame = matte(th.snow ? "#715c53" : "#754a35");
+      const edgeGeom = new T.BoxGeometry(0.14,h,0.12);
+      for (const side of [x0+0.12, x1-0.12]) {
+        const trim = new T.Mesh(edgeGeom, frame);
+        trim.position.set(side,base+h/2,0.67);
+        g.add(trim);
+      }
+      const stripeGeom = new T.BoxGeometry(x1-x0+0.02,0.073,1.71);
       body.position.set((x0 + x1) / 2, base + h / 2, -0.2);
       body.castShadow = body.receiveShadow = true;
       g.add(body);
       // Окошки и полоски по башне
-      const win = new T.MeshStandardMaterial({ color: "#fff6c8", emissive: "#ffd86b", emissiveIntensity: 0.35, roughness: 0.4 });
+      const win = new T.MeshStandardMaterial({ color: "#ffde96", emissive: "#d38d38", emissiveIntensity: 0.48, roughness: 0.51 });
       for (let y = base + 1; y < top - 0.8; y += 1.4) {
         const w = new T.Mesh(new RoundedBoxGeometry(0.42, 0.55, 0.06, 2, 0.08), win);
-        w.position.set((x0 + x1) / 2, y, 0.67);
+        w.position.set((x0+x1)/2,y,0.68);
         g.add(w);
-        const stripe = new T.Mesh(new T.BoxGeometry(x1 - x0 + 0.02, 0.08, 1.72), matte("#ffffff"));
-        stripe.position.set((x0 + x1) / 2, y + 0.7, -0.2);
+        const mullion = new T.Mesh(new T.BoxGeometry(0.048,0.60,0.045),frame);
+        mullion.position.copy(w.position).z += 0.042;
+        g.add(mullion);
+        const stripe = new T.Mesh(stripeGeom, frame);
+        stripe.position.set((x0+x1)/2,y+0.64,-0.2);
         g.add(stripe);
       }
-      const deck = new T.Mesh(new RoundedBoxGeometry(x1 - x0 + 0.3, 0.16, 1.9, 2, 0.05), matte("#c98b55"));
+      const deck = new T.Mesh(new RoundedBoxGeometry(x1 - x0 + 0.3, 0.16, 1.9, 2, 0.05), matte("#986746"));
       deck.position.set((x0 + x1) / 2, top - 0.12, -0.2);
       deck.castShadow = deck.receiveShadow = true;
       g.add(deck);
@@ -1030,28 +975,44 @@ export class World {
     wall.position.y = 0.62;
     post.add(wall);
     const roofShape = new T.Shape([new T.Vector2(-1.15, 0), new T.Vector2(1.15, 0), new T.Vector2(0, 0.85)]);
-    const roof = new T.Mesh(new T.ExtrudeGeometry(roofShape, { depth: 1.2, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 }), glossy("#ff5f5f"));
+    const roof = new T.Mesh(new T.ExtrudeGeometry(roofShape, { depth: 1.2, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 }), matte("#b04e34"));
     roof.position.set(0, 1.22, -0.6);
     post.add(roof);
-    const door = new T.Mesh(new RoundedBoxGeometry(0.42, 0.75, 0.06, 2, 0.06), glossy("#2f6bff"));
+    // Overlapping shingle lips and framing break up the house's silhouette.
+    const redwood = [matte("#924832"),matte("#b6593b"),matte("#cc754b")];
+    for (let i=0;i<5;i++) {
+      const row=new T.Mesh(new RoundedBoxGeometry(2.26-i*0.40,0.071,0.18,1,0.025),redwood[i%3]);
+      row.position.set(0,1.245+i*0.15,0.651);
+      post.add(row);
+    }
+    const oak = matte("#865637"), strip = new T.BoxGeometry(0.100,1.22,0.1);
+    for(const x of [-0.87,0.87]) {
+      const trim=new T.Mesh(strip,oak);
+      trim.position.set(x,0.62,0.51);
+      post.add(trim);
+    }
+    const door = new T.Mesh(new RoundedBoxGeometry(0.42, 0.75, 0.06, 2, 0.06), matte("#376486"));
     door.position.set(0.45, 0.38, 0.5);
     post.add(door);
     const sign = new T.Mesh(new T.CircleGeometry(0.32, 28), new T.MeshBasicMaterial({ map: stampTexture("#ff4f6d") }));
-    sign.position.set(-0.35, 0.72, 0.52);
+    sign.position.set(-0.40, 0.72, 0.56);
     post.add(sign);
+    const mailSign = new T.Mesh(new RoundedBoxGeometry(1.40,0.34,0.08,2,0.055), new T.MeshBasicMaterial({ map:this.boardTexture("ПОЧТА") }));
+    mailSign.position.set(0,1.20,0.73);
+    post.add(mailSign);
     post.position.set(sx0 + 0.95, sy - 0.04, -0.95);
     post.traverse((o) => o.isMesh && (o.castShadow = true));
     L.add(post);
-    this.flags.push(this.flag(sx1 - 0.3, sy - 0.04, "#3fdc7a", -0.95));
+    this.flags.push(this.flag(sx1 - 0.3, sy - 0.04, "#419c76", -0.95));
     // Станция
     const [fx0, fx1, fy] = P.finish;
     L.add(tower(fx0, fx1, fy, th.tower[1]));
-    const roofSt = new T.Mesh(new RoundedBoxGeometry(2.9, 0.18, 1.9, 2, 0.06), glossy("#ff9f3f"));
+    const roofSt = new T.Mesh(new RoundedBoxGeometry(2.9, 0.18, 1.9, 2, 0.06), matte("#a45137"));
     roofSt.position.set((fx0 + fx1) / 2, fy + 2.0, -0.3);
     roofSt.castShadow = true;
     L.add(roofSt);
     for (const x of [fx0 + 0.15, fx1 - 0.15]) {
-      const post2 = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 2.0, 10), matte("#ffffff"));
+      const post2 = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 2.0, 10), matte("#b78b65"));
       post2.position.set(x, fy + 1.0, -1.05);
       post2.castShadow = true;
       L.add(post2);
@@ -1078,15 +1039,18 @@ export class World {
     this.recipient.position.set(fx0 + 1.1, fy, -0.85);
     L.add(this.recipient);
   }
-  boardTexture() {
+  boardTexture(label = "СТАНЦИЯ") {
     return canvasTexture(256, 72, (x, w, h) => {
-      x.fillStyle = "#ffffff";
+      x.fillStyle = "#f6dfb4";
       x.fillRect(0, 0, w, h);
-      x.fillStyle = "#2f6bff";
-      x.font = "bold 40px system-ui, sans-serif";
+      x.strokeStyle = "#9c6a43";
+      x.lineWidth = 6;
+      x.strokeRect(4,4,w-8,h-8);
+      x.fillStyle = "#30404b";
+      x.font = "bold 39px system-ui, sans-serif";
       x.textAlign = "center";
       x.textBaseline = "middle";
-      x.fillText("СТАНЦИЯ", w / 2, h / 2 + 2);
+      x.fillText(label, w / 2, h / 2 + 1);
     });
   }
   flag(x, y, color, z) {
@@ -1556,17 +1520,20 @@ export class World {
     const r = this.rings[i];
     if (!r || r.userData.taken) return;
     r.userData.taken = true;
+    const take = r.userData.take = (r.userData.take ?? 0) + 1;
     this.burst(r.position, 26, ["#ffd23f", "#ffffff", "#ff9fd0", "#7fe8ff"], 3.2);
     this.tween(0.45, (p) => {
+      if (r.userData.take !== take) return;
       r.scale.setScalar(1 + p * 0.6);
       r.userData.torus.material.opacity = 1 - p;
       r.userData.torus.material.transparent = true;
       r.userData.stamp.material.opacity = 1 - p;
       r.userData.glow.material.opacity = 0.55 * (1 - p);
-    }).then(() => (r.visible = false));
+    }).then(() => { if (r.userData.take === take) r.visible = false; });
   }
   ringsReset() {
     for (const r of this.rings) {
+      r.userData.take = (r.userData.take ?? 0) + 1;
       r.userData.taken = false;
       r.visible = true;
       r.scale.setScalar(1);
@@ -1581,8 +1548,9 @@ export class World {
     const [sx, sy] = level.start,
       [fx, fy] = level.finish;
     this.fixed = [];
-    this.fixed.push(this.buildRail([[sx - 2.4, sy + 0.42], [sx - 1.2, sy + 0.16], [sx, sy]], "#c98b55", false, true));
-    this.fixed.push(this.buildRail([[fx, fy], [fx + 2.4, fy]], "#c98b55", false, false));
+    // A short decorative tail leaves both wheels on steel while waiting at the post office.
+    this.fixed.push(this.buildRail([[sx - 2.94, sy + 0.54], [sx - 2.4, sy + 0.42], [sx - 1.2, sy + 0.16], [sx, sy]], "#bb946a", false, true));
+    this.fixed.push(this.buildRail([[fx, fy], [fx + 2.4, fy]], "#bb946a", false, false));
     if (level.boost) this.fixed.push(this.buildRail(level.boost, "#ff9a3f", false, false));
   }
   // Сторона «верха» рельса: для линии слева направо — левая нормаль, справа налево — правая
@@ -1600,14 +1568,18 @@ export class World {
     );
     const n = Math.max(8, Math.ceil(curve2.getLength() / 0.1));
     const dense = curve2.getSpacedPoints(n);
-    const steel = glossy(color, { metalness: 0.35, roughness: 0.25, clearcoat: 1 });
+    const metalTint = new T.Color(color).lerp(new T.Color("#b5aea2"), 0.62);
+    const steel = glossy(metalTint, { metalness: 0.53, roughness: 0.33, clearcoat: 0.55 });
+    const accent = glossy(color, { roughness: 0.56, clearcoat: 0.30 });
     const tubes = [];
     for (const z of [-0.27, 0.27]) {
       const c = new T.CatmullRomCurve3(dense.map((p) => new T.Vector3(p.x, p.y, z)));
       const tube = new T.Mesh(new T.TubeGeometry(c, dense.length * 2, 0.075, 10), steel);
       tube.castShadow = true;
-      g.add(tube);
-      tubes.push(tube);
+      const trimCurve = new T.CatmullRomCurve3(dense.map((p) => new T.Vector3(p.x, p.y - 0.041, z * 1.19)));
+      const trim = new T.Mesh(new T.TubeGeometry(trimCurve,dense.length,0.037,6),accent);
+      g.add(tube,trim);
+      tubes.push(tube,trim);
     }
     // Несущая балка под шпалами — рельс выглядит объёмным, как у настоящих горок
     const spineCurve = new T.CatmullRomCurve3(
@@ -1618,7 +1590,7 @@ export class World {
         return p.clone().add(new T.Vector3(-t.y, t.x, 0).multiplyScalar(-0.17 * side));
       }),
     );
-    const spine = new T.Mesh(new T.TubeGeometry(spineCurve, dense.length * 2, 0.1, 10), glossy(new T.Color(color).multiplyScalar(0.72), { roughness: 0.3, clearcoat: 0.8 }));
+    const spine = new T.Mesh(new T.TubeGeometry(spineCurve, dense.length * 2, 0.1, 10), matte(new T.Color("#79472e").lerp(new T.Color(color),0.18)));
     spine.castShadow = true;
     g.add(spine);
     tubes.push(spine);
@@ -1626,7 +1598,7 @@ export class World {
     const ties = [];
     const total = curve2.getLength();
     for (let s = 0.15; s < total; s += 0.3) ties.push(s / total);
-    const tieMesh = new T.InstancedMesh(new RoundedBoxGeometry(0.12, 0.08, 0.8, 1, 0.025), matte("#a8743f", { roughness: 0.7 }), ties.length);
+    const tieMesh = new T.InstancedMesh(new RoundedBoxGeometry(0.135, 0.092, 0.80, 1, 0.025), matte("#ffffff"), ties.length);
     const dummy = new T.Object3D();
     ties.forEach((u, i) => {
       const p = curve2.getPointAt(u),
@@ -1637,6 +1609,7 @@ export class World {
       dummy.scale.setScalar(animate ? 0.001 : 1);
       dummy.updateMatrix();
       tieMesh.setMatrixAt(i, dummy.matrix);
+      tieMesh.setColorAt(i, new T.Color(["#ab784b","#915d3a","#b0875c","#996840"][i%4]));
     });
     tieMesh.castShadow = true;
     g.add(tieMesh);
@@ -1644,7 +1617,7 @@ export class World {
     let posts = null;
     if (supports) {
       const spots = [];
-      for (let s = 0.5; s < total - 0.2; s += 1.5) {
+      for (let s = 0.5; s < total - 0.2; s += 1.75) {
         const u = s / total,
           p = curve2.getPointAt(u),
           t = curve2.getTangentAt(u);
@@ -1658,8 +1631,8 @@ export class World {
         spots.push({ x: p.x, top: p.y - 0.1, ground, h });
       }
       if (spots.length) {
-        const tint = new T.Color(color).lerp(new T.Color("#ffffff"), 0.55);
-        posts = new T.InstancedMesh(new T.CylinderGeometry(0.06, 0.075, 1, 10), glossy(tint, { roughness: 0.4, clearcoat: 0.4 }), spots.length * 3);
+        const timber = matte(new T.Color("#93613c").lerp(new T.Color(color),0.105));
+        posts = new T.InstancedMesh(new T.BoxGeometry(0.133,1,0.127),timber,spots.length*3);
         let k = 0;
         for (const sp of spots) {
           for (const z of [-0.27, 0.27]) {
@@ -1683,7 +1656,7 @@ export class World {
         for (const sp of spots) for (let y = sp.ground + 0.1; y < sp.top - 0.6; y += 1) braces.push({ x: sp.x, y, k: braces.length });
         if (braces.length) {
           const len = Math.hypot(1, 0.54);
-          const br = new T.InstancedMesh(new T.CylinderGeometry(0.028, 0.028, len, 6), posts.material, braces.length);
+          const br = new T.InstancedMesh(new T.BoxGeometry(0.068,len,0.065),posts.material,braces.length);
           braces.forEach((b, i) => {
             dummy.position.set(b.x, b.y + 0.5, 0);
             dummy.rotation.set((i % 2 ? 1 : -1) * Math.atan2(0.54, 1), 0, 0);
@@ -1934,6 +1907,10 @@ export class World {
     this.scene.add(this.wagon.group);
     this.wagonQ = new T.Quaternion();
     this.wagonSpin = 0;
+    this.wagonSpeed = 0;
+    this.wagonBank = 0;
+    this.wagonAir = false;
+    this.wagonLanding = -10;
   }
   // pos — точка на рельсе или в полёте, dir — куда едет, up — нормаль «вверх» вагончика
   placeWagon(pos, dir, up, speed, dt, snap = false) {
@@ -1946,15 +1923,18 @@ export class World {
     w.back = Z.z < 0;
     const m = new T.Matrix4().makeBasis(X, Y, Z);
     const q = new T.Quaternion().setFromRotationMatrix(m);
-    if (snap) this.wagonQ.copy(q);
+    if (snap) { this.wagonQ.copy(q); this.wagonLanding = -10; }
     else this.wagonQ.slerp(q, clamp(dt * 14, 0, 1));
     w.group.quaternion.copy(this.wagonQ);
     const lift = new T.Vector3(0, 0.44, 0).applyQuaternion(this.wagonQ);
     w.group.position.set(pos[0] + lift.x, pos[1] + lift.y, 0);
     // Колёса крутятся, ёжик смотрит к зрителю
-    this.wagonSpin += (speed * dt) / 0.18;
+    if (snap) this.wagonSpin = 0;
+    this.wagonSpin += (speed * dt) / 0.198;
     for (const wh of w.wheels) wh.rotation.z = -this.wagonSpin;
-    if (w.head) w.head.rotation.y = w.back ? 0.6 : -0.6;
+    w.hog.group.userData.back = w.back;
+    this.wagonHeading = Math.atan2(X.y, X.x);
+    this.wagonBank = up[0] * Math.sign(dir[0] || 1);
     this.wagonSpeed = speed;
   }
 
@@ -1970,8 +1950,8 @@ export class World {
     m.group.rotation.set(0.15, -0.5, 0);
     scene.add(m.group);
     const cam = new T.PerspectiveCamera(30, 1, 0.1, 50);
-    cam.position.set(0, 0.35, 4.2);
-    cam.lookAt(0, 0.12, 0);
+    cam.position.set(0, 0.83, 5.1);
+    cam.lookAt(0, 0.47, 0);
     const target = new T.WebGLRenderTarget(size, size, { samples: 4 });
     target.texture.colorSpace = T.SRGBColorSpace;
     const r = this.renderer,
@@ -2076,16 +2056,22 @@ export class World {
     if (!r || !w) return;
     const start = new T.Vector3(from[0], from[1] + 0.6, 0.2),
       end = r.position.clone().add(new T.Vector3(0, 1.0, 0.25));
-    const box = w.parcel.clone();
+    this.deliveryLetter ??= buildSealedLetter();
+    const letter = this.deliveryLetter.clone();
     w.parcel.visible = false;
-    box.position.copy(start);
-    this.fx.add(box);
-    this.tween(0.6, (p) => {
-      box.position.lerpVectors(start, end, p);
-      box.position.y += Math.sin(p * pie) * 1.4;
-      box.rotation.z = p * pie * 2;
+    letter.position.copy(start);
+    letter.scale.setScalar(4.0);
+    letter.rotation.set(0, -.12, -.18);
+    this.fx.add(letter);
+    const flutter = this.motion.matches ? 0 : 1;
+    this.tween(0.64, (p) => {
+      const arch = Math.sin(p * pie);
+      letter.position.lerpVectors(start, end, p);
+      letter.position.y += arch * (1.25 + .24 * flutter);
+      letter.position.z += arch * .34;
+      letter.rotation.set(.34 * arch * Math.sin(p * pie * 3) * flutter, -.12 + .42 * arch * flutter, -.18 + arch * .51 * flutter);
     }).then(() => {
-      box.removeFromParent();
+      letter.removeFromParent();
       this.cheer = this.time;
       this.burst(end, 30, ["#ffd23f", "#ff9fd0", "#ffffff"], 3);
     });
@@ -2110,6 +2096,7 @@ export class World {
     });
   }
   resetWagonParcel() {
+    this.joyAt = -10;
     if (this.wagon) this.wagon.group.scale.setScalar(1);
     if (this.wagon) this.wagon.parcel.visible = true;
     this.cheer = 0;
@@ -2204,6 +2191,7 @@ export class World {
       }
       a.needsUpdate = true;
     }
+    for (const cascade of this.cascades) cascade(t, calm);
     for (const wtr of this.waters) {
       const a = wtr.geometry.attributes.position,
         b = wtr.userData.base;
@@ -2263,19 +2251,25 @@ export class World {
     // Вагончик: дымок у паровоза, пламя у ракеты, искры на скорости
     const w = this.wagon;
     if (w) {
-      // Ёжик-машинист живой: моргает, на скорости задирает нос и подпрыгивает на сиденье,
-      // от пойманного колечка голова радостно «пружинит»
-      if (w.head) {
-        const hu = w.head.userData,
-          fast = clamp(this.wagonSpeed / 12, 0, 1);
-        if (hu.blinkAt == null || t > hu.blinkAt + 0.13) hu.blinkAt = t + 1.5 + Math.random() * 3;
-        const open = calm === 1 && t > hu.blinkAt ? 0.12 : 1;
-        for (const e of hu.eyes || []) e.scale.y = open;
-        hu.baseY ??= w.head.position.y;
-        w.head.rotation.z = (Math.sin(t * 1.5) * 0.05 + fast * 0.25) * calm;
-        w.head.position.y = hu.baseY + Math.abs(Math.sin(t * 17)) * 0.018 * fast * calm;
-        const joy = clamp(1 - (t - (this.joyAt ?? -9)) * 2.4, 0, 1);
-        w.head.scale.setScalar(1 + Math.sin(joy * pie * 3) * joy * 0.16 * calm);
+      const fast = clamp(this.wagonSpeed / 12, 0, 1);
+      const hu = w.hog.head.userData;
+      if (hu.blinkAt == null || t > hu.blinkAt + 0.13) hu.blinkAt = t + 1.5 + Math.random() * 3;
+      const open = calm === 1 && t > hu.blinkAt ? 0.12 : 1;
+      for (const eye of w.hog.eyes) eye.scale.y = open;
+      const joy = clamp(1 - (t - (this.joyAt ?? -9)) * 1.65, 0, 1);
+      const heroPose = this.cinematic === "title" ? 0.78 : this.cinematic === "result" ? 0.66 : 0;
+      w.hog.pose(t, fast, calm, Math.max(heroPose, joy), this.wagonBank ?? 0);
+      const landed = Math.max(0, t - (this.wagonLanding ?? -9));
+      const spring = landed < 0.55 ? Math.sin(landed * 32) * Math.exp(-landed * 7) * 0.085 * calm : 0;
+      w.body.rotation.x = fast * calm * 0.07 * Math.sin(t * 15);
+      w.body.position.y = -spring + fast * 0.022 * Math.sin(t * 26) * calm;
+      for(const [i,lamp] of w.lamps.entries()){
+        const drift=this.motion.matches?0:Math.sin(t*8+i*1.4);
+        lamp.rotation.z=-.06+fast*drift*.14+spring*1.8;
+        lamp.rotation.x=fast*drift*.082;
+        const glow=lamp.userData.flameGlow;
+        glow.material.opacity=.58+(this.motion.matches?0:.062*drift)+fast*.10;
+        glow.scale.set(.43+fast*.075,.43+fast*.075,1);
       }
       if (w.flame) w.flame.scale.setScalar(0.4 + Math.min(1, this.wagonSpeed / 12) * 0.7 + Math.sin(t * 40) * 0.08);
       if (w.smoke && this.wagonSpeed > 0.5 && Math.random() < dt * 8) {
@@ -2290,19 +2284,40 @@ export class World {
     }
     this.weatherStep(dt, t, calm);
     this.particles(dt);
-    // Камера: во время заезда чуть приближается и следит за вагончиком, потом плавно возвращается
+    // Only the moving/intro shots use perspective tracking. Draw/edit stays on a stable camera.
     if (this.home) {
       this.view ??= { p: this.home.clone(), q: this.homeQ.clone() };
-      let wantP = this.home,
-        wantQ = this.homeQ;
-      if (this.focus && !this.motion.matches) {
-        const f = this.focus,
-          k = 0.32;
-        wantP = new T.Vector3(this.home.x + (f[0] - 12) * k, this.home.y + (f[1] - 7) * k * 0.8, this.home.z * 0.8);
-        const m = new T.Matrix4().lookAt(wantP, new T.Vector3(12 + (f[0] - 12) * k * 1.2, 7.3 + (f[1] - 7) * k, 0), new T.Vector3(0, 1, 0));
-        wantQ = new T.Quaternion().setFromRotationMatrix(m);
+      let wantP = this.home, wantQ = this.homeQ;
+      const w = this.wagon, aspect = this.camera.aspect;
+      const aim = this.cameraAim, dest = this.cameraDest;
+      if (w && this.cinematic === "title") {
+        const x = w.group.position.x, y = w.group.position.y;
+        const drift = this.motion.matches ? 0 : Math.sin(t * 0.39) * 0.18;
+        if (aspect >= 1.2) {
+          aim.set(x + 1.59 + aspect * 0.41, y + 0.47, 0);
+          dest.set(aim.x + 0.72 + drift, y + 1.98, 9.1);
+        } else {
+          aim.set(x + 0.3, y + 1.85, 0);
+          dest.set(aim.x + 0.74 + drift, y + 2.52, 9.9);
+        }
+        wantP = dest;
+      } else if (w && this.cinematic === "run" && this.focus && !this.motion.matches) {
+        const [x, y] = this.focus;
+        const lookAhead = Math.cos(this.wagonHeading ?? 0) * (1.45 + Math.min(this.wagonSpeed, 14) * 0.11);
+        const zoom = Math.max(this.wagonAir ? 0.73 : 0.59, aspect < 1.25 ? 0.80 : 0.59);
+        const z = this.home.z * zoom;
+        aim.set(x + lookAhead, y + 0.65, 0);
+        dest.set(aim.x + 1.45, aim.y + z * 0.15, z);
+        wantP = dest;
+      } else if (w && this.cinematic === "result" && !this.motion.matches) {
+        const [x, y] = this.data.finish;
+        aim.set(x + 1.25, y + 0.95, 0);
+        dest.set(aim.x + 1.6, aim.y + 2.25, Math.max(9, this.home.z * 0.35));
+        wantP = dest;
       }
-      const a = 1 - Math.pow(0.03, dt);
+      if (wantP === dest) wantQ = this.cameraTurn.setFromRotationMatrix(this.cameraMatrix.lookAt(dest, aim, this.cameraUp));
+      const a = this.viewCut ? 1 : 1 - Math.pow(this.cinematic === "run" ? 0.008 : 0.031, dt);
+      this.viewCut = false;
       this.view.p.lerp(wantP, a);
       this.view.q.slerp(wantQ, a);
       this.camera.position.copy(this.view.p);
@@ -2325,9 +2340,21 @@ export class World {
       }
     } else this.renderer.render(this.scene, this.camera);
   }
-  // Камера следит за точкой (во время заезда) или показывает всё поле (null)
-  follow(p) {
+  setCinematic(mode) {
+    this.cinematic = mode;
+    this.viewCut = mode === "title" || mode === "edit";
+    if (mode === "edit" && this.home) {
+      this.camera.position.copy(this.home);
+      this.camera.quaternion.copy(this.homeQ);
+      this.camera.updateMatrixWorld(true);
+      this.view?.p.copy(this.home);
+      this.view?.q.copy(this.homeQ);
+    }
+  }
+  follow(p, air = false) {
+    if (p && !air && this.wagonAir) this.wagonLanding = this.time;
     this.focus = p;
+    this.wagonAir = air;
   }
   weatherStep(dt, t, calm) {
     const W = this.weather;

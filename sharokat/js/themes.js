@@ -24,23 +24,47 @@ const stripes = (light = "#ffffff", dark = "#d4d4e2", line = "#ffffff") => (ctx)
   ctx.fillRect(59, 0, 5, 128);
   for (let y = 10; y < 128; y += 32) ctx.fillRect(29, y, 6, 14);
 };
+// Pigment and a satin inlay on each stripe; the mirror highlights still come
+// from the actual curved surface and the scene lighting.
+const spectrum = tile((ctx, w, h) => {
+  const pigments = [
+    ["#900b39", "#f21b4d", "#bf073a"], ["#ba2400", "#ff5910", "#e53c00"],
+    ["#d48900", "#ffc900", "#ffaf09"], ["#178a24", "#50c628", "#209b22"],
+    ["#006aa9", "#129de8", "#047bc0"], ["#430892", "#8b30db", "#5a14a9"],
+  ];
+  pigments.forEach(([dark, light, edge], i) => {
+    const x0 = Math.floor(i * w / pigments.length), x1 = Math.floor((i + 1) * w / pigments.length);
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, dark);
+    g.addColorStop(0.27, light);
+    g.addColorStop(0.76, light);
+    g.addColorStop(1, edge);
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, 0, x1 - x0, h);
+  });
+  const seams = ctx.createLinearGradient(0, 0, 0, 11);
+  seams.addColorStop(0, "#16083114");
+  seams.addColorStop(0.35, "#fff4fb18");
+  seams.addColorStop(1, "#ffffff00");
+  ctx.fillStyle = seams;
+  ctx.fillRect(0, 0, w, 11);
+});
 const hsl = (h, s, l) => new T.Color().setHSL(((h % 1) + 1) % 1, s, l);
 
 export const themes = [
   {
     id: "rainbow",
-    trim: () => new T.Color("#ffffff"),
-    water: { deep: "#1677d6", shallow: "#43c8f0", sky: "#cfeeff", sun: "#fff3c4" },
+    trim: () => new T.Color("#d01853"),
     name: "Радуга",
     ui: "linear-gradient(135deg,#ff4f7b,#ffc93c,#2fd0a6,#4aa3ff)",
-    sky: [[-1, "#ffc6e0"], [-0.08, "#ffd6ea"], [0.03, "#fff0f6"], [0.16, "#9fd8ff"], [0.45, "#4aa8ff"], [1, "#2a6fe0"]],
-    fog: "#d8eeff",
-    sea: "#fff4fa",
+    sky: [[-1, "#496bbd"], [-0.24, "#7696e3"], [-0.03, "#b2daff"], [0.12, "#409af0"], [0.42, "#1371d7"], [1, "#174caa"]],
+    fog: "#98bffd",
     cloud: "#ffffff",
-    light: [1.25, 2.1, "#fff4dc"],
-    road: { tex: tile(stripes()), color: (h) => hsl(h, 0.95, 0.55), roughness: 0.35, clearcoat: 0.6 },
+    light: [0.77, 2.35, "#fff1dc"],
+    road: { tex: spectrum, color: () => new T.Color("#ffffff"), roughness: 0.34, clearcoat: 1, lacquer: true },
+    vista: true,
     rail: (h, i) => hsl(h + 0.5 + (i % 6) * 0.08, 1, 0.55),
-    leg: (h) => hsl(h, 0.85, 0.6),
+    leg: () => new T.Color("#817aa1"),
     rock: (r) => hsl(0.05 + r * 0.08, 0.45, 0.6),
     grass: (r) => hsl(0.28 + r * 0.12, 0.65, 0.55),
     crowns: ["#5ccf73", "#ff8fc0", "#9be04f", "#ffd24f"],

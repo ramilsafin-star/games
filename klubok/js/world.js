@@ -47,6 +47,19 @@ const noiseTex = (base, dots, n = 900, size = 3, rep = [1, 1]) =>
     },
     rep,
   );
+const gardenPaving = canvasTexture(192, 192, (c,w,h) => {
+  const rand = rng(691);
+  c.fillStyle="#7b6763"; c.fillRect(0,0,w,h);
+  for (let row=0; row<6; row++) for(let col=-1; col<5; col++){
+    const x=col*44+(row%2)*22+rand()*2,y=row*32+rand()*2;
+    const g=c.createLinearGradient(x,y,x+42,y+29);
+    const tones=[["#e9c5a5","#a9877d"],["#e4bfb9","#a0848d"],["#decab6","#a5907c"]];
+    const colors=tones[(col+row+9)%3];g.addColorStop(0,colors[0]);g.addColorStop(1,colors[1]);c.fillStyle=g;
+    c.beginPath();c.roundRect(x+1.6,y+1,41,29,5.5);c.fill();
+    c.strokeStyle="#fff4e43d";c.lineWidth=1.2;c.stroke();
+  }
+  for(let i=0;i<460;i++){const xy=[rand()*w,rand()*h];c.fillStyle=i%3?"#9c73593b":"#fff7e33b";c.fillRect(...xy,rand()*3+1,rand()*2+1);}
+});
 const brickTex = canvasTexture(
   128,
   64,
@@ -181,14 +194,45 @@ export class World {
     this.makeParticles();
     // Котёнок и клубочек
     this.cat = kitten();
-    this.cat.g.scale.setScalar(1.25);
+    this.cat.g.scale.setScalar(1.42);
     this.scene.add(this.cat.g);
     this.cat.g.traverse((o) => o.isMesh && (o.castShadow = true));
-    this.ball = yarnBall(0.26);
+    this.ball = yarnBall(0.30);
     this.scene.add(this.ball.g);
-    this.threadMat = new T.MeshStandardMaterial({ color: YARN, roughness: 0.6, emissive: new T.Color(YARN), emissiveIntensity: 0.25 });
+    this.threadMat = new T.MeshStandardMaterial({ color: YARN, roughness: 0.6, emissive: new T.Color(YARN), emissiveIntensity: 0.48 });
+    // Матовый витой шнур, фактура остаётся читаемой даже без bloom.
+    this.threadMat.map = canvasTexture(64, 32, (c, w, h) => {
+      c.fillStyle = "#ff94c2";
+      c.fillRect(0, 0, w, h);
+      for (let y = -h; y < h * 2; y += 8) {
+        c.strokeStyle = "#ffd8eb";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(0, y);
+        c.lineTo(w, y + h);
+        c.stroke();
+      }
+    });
+    this.threadMat.map.wrapS = T.RepeatWrapping;
+    this.threadFlow={phase:{value:0},gain:{value:0}};
+    this.threadMat.onBeforeCompile=shader=>{
+      shader.uniforms.uTwine=this.threadFlow.phase;
+      shader.uniforms.uTwineGain=this.threadFlow.gain;
+      shader.fragmentShader=shader.fragmentShader
+        .replace("#include <common>","#include <common>\nuniform float uTwine,uTwineGain;")
+        .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+          #ifdef USE_MAP
+            float cycle=fract(vMapUv.x*.235-uTwine);
+            float pearl=smoothstep(.57,.84,cycle)*(1.-smoothstep(.88,.996,cycle));
+            float fiber=smoothstep(.58,.93,sin((vMapUv.y+vMapUv.x*.47)*6.2831853));
+            totalEmissiveRadiance+=vec3(1.,.24,.56)*uTwineGain*pearl*(.61+fiber*.8);
+          #endif`);
+    };
+    this.tailGeo = new T.CylinderGeometry(0.066, 0.066, 1, 8, 1, true);
+    this.threadUp = new T.Vector3(0, 1, 0);
+    this.threadDelta = new T.Vector3();
     this.thread = new T.Mesh(new T.BufferGeometry(), this.threadMat);
-    this.tail = new T.Mesh(new T.BufferGeometry(), this.threadMat);
+    this.tail = new T.Mesh(this.tailGeo, this.threadMat);
     this.thread.castShadow = this.tail.castShadow = true;
     this.scene.add(this.thread, this.tail);
     // Стрелки «куда можно»
@@ -264,6 +308,7 @@ export class World {
     for (const o of [...G.children]) G.remove(o);
     this.twinkles = [];
     this.bobbers = [];
+    this.gardenFalls=null;
     this.cheer = false;
     const r = rng(m.seedUsed || 1);
     // Небо, туман, свет
@@ -303,6 +348,7 @@ export class World {
     this.buildThings(m, th, wi);
     this.buildExit(m, th, wi);
     this.buildDecor(m, th, wi, r);
+    if(wi===0)this.buildGardenFalls(W,H,m.seedUsed||1);
     this.motes.material.color.set(th.night ? glowColor("#c8ff6a", 1.8) : wi === 2 ? "#ffffff" : wi === 1 ? glowColor("#ffc0f0", 1.2) : glowColor("#fff6b0", 1.1));
     this.cat.bell.material.emissive.set(th.night ? "#ffc040" : "#000000");
     this.cat.bell.material.emissiveIntensity = th.night ? 2.2 : 0;
@@ -368,7 +414,7 @@ export class World {
       if (bridgeCells.has(c)) continue;
       (m.ice[c] ? ice : normal).push(c);
     }
-    const mat = matte("#ffffff", { roughness: cloud ? 1 : 0.8 });
+    const mat = matte("#ffffff", this.wi===0?{map:gardenPaving,bumpMap:gardenPaving,bumpScale:0.025,roughness:0.88}:{ roughness: cloud ? 1 : 0.8 });
     const tiles = new T.InstancedMesh(geo, mat, Math.max(1, normal.length));
     const d = new T.Object3D(),
       v = new T.Vector3(),
@@ -513,6 +559,25 @@ export class World {
     }
     wallGeo.translate(0, WALL_H / 2, 0);
     place(new T.InstancedMesh(wallGeo, wallMat, segs.length), segs, (s, o) => segPos(s, o, 0));
+    if (wi === 0) {
+      // Low-poly leaves add depth but stay within the existing hedge silhouette.
+      const leaves = new T.InstancedMesh(new T.IcosahedronGeometry(0.13, 0), matte("#ffffff"), segs.length * 7);
+      const leaf = new T.Object3D();
+      const colors = ["#4caa35", "#76c343", "#439631", "#9acd52"].map((c) => new T.Color(c));
+      let i = 0;
+      const detail = rng(919);
+      for (const s of segs) for (let j = 0; j < 7; j++) {
+        const along = ((j / 6) - 0.5) * (S - 0.27);
+        const across = (detail() - 0.5) * WALL_T * 0.58;
+        leaf.position.set(s.x * S + (s.h ? along : across), WALL_H - 0.05, s.z * S + (s.h ? across : along));
+        leaf.rotation.set(detail(), detail() * pie, detail());
+        leaf.scale.set(1.25, 0.72, 0.92);
+        leaf.updateMatrix();
+        leaves.setMatrixAt(i, leaf.matrix);
+        leaves.setColorAt(i++, colors[Math.floor(detail() * colors.length)]);
+      }
+      G.add(leaves);
+    }
     // Столбики
     if (wi === 1) {
       const pg = new RoundedBoxGeometry(WALL_T * 1.5, WALL_H * 1.45, WALL_T * 1.5, 2, 0.05);
@@ -840,6 +905,140 @@ export class World {
       G.add(moon);
     }
   }
+  // Waterfall and far garden turrets from the cover. Everything is behind
+  // the maze, and the world renderer has no effect on a legal route.
+  buildGardenFalls(W,H,seed) {
+    const r=rng(seed^61711), g=new T.Group();
+    g.name="garden-cascade"; g.position.set(-W/2-2.05,-.56,-H/2-2.25);g.scale.setY(.79);
+    this.levelGroup.add(g);
+    const rock=new T.DodecahedronGeometry(1,1);
+    const stone=matte("#6c8c79"), moss=matte("#78ac4f");
+    const put=(geo,mat,x,y,z,sx,sy,sz)=>{
+      const o=new T.Mesh(geo,mat);o.position.set(x,y,z);o.scale.set(sx,sy,sz);g.add(o);return o;
+    };
+    for(let i=0;i<8;i++){
+      const side=i%2?1:-1;
+      const h=.38+Math.floor(i/2)*.75;
+      const o=put(rock,stone,side*(1.17+r()*.33),h,-.4+r()*.28,.87+r()*.30,.56+r()*.35,.7);
+      o.rotation.set(r(),r()*2,r()*.58);
+      if(i>3)put(rock,moss,o.position.x,h+.39,o.position.z,.7,.21,.56);
+    }
+    const basin=new T.CircleGeometry(1,28).rotateX(-pie/2);
+    put(basin,new T.MeshStandardMaterial({color:"#56a7ac",roughness:.27,metalness:.20}),0,.18,.7,1.8,1,1.3);
+    const q={time:{value:0}};
+    const water=new T.ShaderMaterial({
+      uniforms:q,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`uniform float time;varying vec2 v;void main(){
+        float x=v.x,y=v.y;
+        float folds=.5+.5*sin(x*57.+sin(y*11.+time*2.)*1.6);
+        float curl=.5+.5*sin(y*29.+time*10.+sin(x*15.)*2.7);
+        float thin=smoothstep(.70,.98,folds)*(.38+.62*curl);
+        float edge=smoothstep(0.,.17,x)*(1.-smoothstep(.85,1.,x));
+        float mist=1.-smoothstep(.01,.19,y);
+        vec3 col=mix(vec3(.13,.62,.75),vec3(.76,.97,1.),thin*.84+mist*.14);
+        gl_FragColor=vec4(col,edge*(.62+thin*.26)*(1.-smoothstep(.96,1.,y)));
+      }`
+    });
+    const panel=new T.PlaneGeometry(1.7,2.95);
+    put(panel,water,0,1.61,.14,1,1,1);
+    put(panel,water,.19,1.54,.21,.55,.98,1);
+    const rings=[];
+    for(let i=0;i<3;i++) {
+      const o=put(new T.RingGeometry(.92,1,26).rotateX(-pie/2),new T.MeshBasicMaterial({color:"#bcf6ff",transparent:true,depthWrite:false,opacity:.43}),0,.203+i*.003,.75,1,1,.75);
+      rings.push(o);
+    }
+    // Stone arch with dangling wisteria and a few lilies floating in the
+    // basin. Both are outside the maze's active cells.
+    const vineR=rng(seed^918437), blooms = new T.Group();g.add(blooms);
+    blooms.name="wisteria-cascade";
+    const archMat=matte("#a59a80");
+    const wedge = new T.InstancedMesh(new RoundedBoxGeometry(.50,.40,.48,1,.065),archMat,9);
+    const pivot=new T.Object3D();
+    for(let i=0;i<9;i++){
+      const a=.1+i/8*(pie-.20);
+      pivot.position.set(Math.cos(a)*1.43,2.38+Math.sin(a)*1.10,-.31);
+      pivot.rotation.set(0,0,a-pie*.5);pivot.updateMatrix();
+      wedge.setMatrixAt(i,pivot.matrix);
+    }
+    g.add(wedge);
+    const bead=new T.SphereGeometry(1,9,7), leaf=new T.IcosahedronGeometry(1,1);
+    const flowerMat=new T.MeshStandardMaterial({roughness:.65,emissive:"#824692",emissiveIntensity:.07});
+    const leavesMat=new T.MeshStandardMaterial({roughness:.72});
+    const palette=["#7043a2","#9c61c5","#ae78d3","#c69deb","#dfb5f1"].map(c=>new T.Color(c));
+    const leafPalette=["#477d3d","#66924d","#749c53"].map(c=>new T.Color(c));
+    const flowerSet = new T.InstancedMesh(bead,flowerMat,65), leafSet=new T.InstancedMesh(leaf,leavesMat,18);
+    flowerSet.name="garden-wisteria-blooms";leafSet.name="garden-wisteria-leaves";
+    let f=0,l=0;
+    for(const [x,y,z,len] of [[-1.42,3.04,.36,.95],[-1.12,3.31,.41,1.08],[-.60,3.51,.40,.72],
+      [.49,3.49,.41,.69],[1.10,3.28,.45,1.14]]){
+      for(let j=0;j<13;j++){
+        const t=j/12, a=j*2.39+vineR()*.25, ra=.14*(1.0-t*.70), size=.105-.052*t;
+        pivot.position.set(x+Math.cos(a)*ra + .16*t,y-len*t,z+Math.sin(a)*ra);
+        pivot.rotation.set(.3*vineR(),a,.3+.36*t);
+        pivot.scale.set(size,.123-.041*t,size*.8);pivot.updateMatrix();
+        flowerSet.setMatrixAt(f,pivot.matrix);flowerSet.setColorAt(f++,palette[(j+2)%palette.length]);
+      }
+    }
+    for(let i=0;i<18;i++){
+      const a=.13+i/17*(pie-.26),x=Math.cos(a)*1.50,y=2.44+Math.sin(a)*1.13;
+      pivot.position.set(x+(vineR()-.5)*.24,y+(vineR()-.5)*.18,.21+vineR()*.32);
+      pivot.rotation.set(vineR(),vineR(),-a+.45);pivot.scale.set(.30+vineR()*.12,.07,.17);
+      pivot.updateMatrix();leafSet.setMatrixAt(l,pivot.matrix);leafSet.setColorAt(l++,leafPalette[i%3]);
+    }
+    blooms.add(flowerSet,leafSet);
+    const pads=[];
+    const padGeo=new T.CircleGeometry(.27,18,.28,pie*2-.55);padGeo.rotateX(-pie/2);
+    const green=matte("#558f58"), petals=matte("#fba7d2"), gold=matte("#ffe192");
+    for(const [i,x,z] of [[0,-1.15,.88],[1,1.06,1.10],[2,.75,1.57]]){
+      const o=new T.Group();o.position.set(x,.22,z);o.rotation.y=i*1.76;g.add(o);pads.push(o);
+      const leaf=new T.Mesh(padGeo,green);o.add(leaf);
+      const corolla=new T.InstancedMesh(bead,petals,6);o.add(corolla);
+      for(let j=0;j<6;j++){
+        const a=j*pie/3;
+        pivot.position.set(Math.sin(a)*.09,.055,Math.cos(a)*.09);
+        pivot.scale.set(.062,.042,.105);pivot.rotation.set(-.36,a,0,"YXZ");pivot.updateMatrix();
+        corolla.setMatrixAt(j,pivot.matrix);
+      }
+      const core=new T.Mesh(bead,gold);core.position.y=.069;core.scale.set(.046,.044,.046);o.add(core);
+    }
+    this.gardenFalls={g,q,rings,blooms,pads};
+    const border = new T.Group();
+    border.name="Flowering maze entrance";
+    this.levelGroup.add(border);
+    const rose = new T.SphereGeometry(1,9,7);
+    const heads=new T.InstancedMesh(rose,matte("#ffffff"),18*7);
+    const greenery=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),matte("#ffffff"),18*3);
+    const petalColors=["#dc81b4","#f6b6ce","#fad5db","#f2aa80","#bd62a4"].map(c=>new T.Color(c));
+    const leafColors=["#497536","#688d3e","#85a74c"].map(c=>new T.Color(c));
+    const rim=Math.min(1.0,H*.13);
+    for(let i=0;i<18;i++){
+      const side=i<9?-1:1, k=i%9, a0=vineR()*pie*2;
+      const x=side*(W*.39+vineR()*1.34)+(vineR()-.5)*.81;
+      const z=H/2+rim+(k%4)*.26+(vineR()-.5)*.31, y=.025+vineR()*.24;
+      for(let j=0;j<3;j++){
+        const a=a0+j*2.39;
+        pivot.position.set(x+Math.cos(a)*.12,y-.055,z+Math.sin(a)*.12);
+        pivot.rotation.set(.16,a,.37,"YXZ");pivot.scale.set(.12,.060,.24);pivot.updateMatrix();
+        greenery.setMatrixAt(i*3+j,pivot.matrix);greenery.setColorAt(i*3+j,leafColors[j]);
+      }
+      for(let j=0;j<7;j++){
+        const a=a0+j*pie/3, r=j===6?0:.086;
+        pivot.position.set(x+Math.cos(a)*r,y+(j===6?.076:.042),z+Math.sin(a)*r);
+        pivot.rotation.set(.53,a,-.14,"YXZ");pivot.scale.set(.077,.059,.093);pivot.updateMatrix();
+        heads.setMatrixAt(i*7+j,pivot.matrix);heads.setColorAt(i*7+j,petalColors[j===6?2:(i+j%2)%5]);
+      }
+    }
+    heads.computeBoundingSphere();greenery.computeBoundingSphere();
+    border.add(greenery,heads);
+    const fort=new T.Group();
+    fort.position.set(W/2+2.90,-.73,-H/2-2.9);fort.scale.setScalar(.78);this.levelGroup.add(fort);
+    const wall=new T.Mesh(new RoundedBoxGeometry(3.75,2.5,1.78,1,.15),matte("#d8c6df",{map:brickTex}));
+    wall.position.y=1.1;fort.add(wall);
+    for(const [x,z,k] of [[-1.42,.2,.81],[1.37,.17,.85],[.02,-.6,1.01]]){
+      const o=this.tower(r);o.position.set(x,0,z);o.scale.setScalar(k);fort.add(o);
+    }
+  }
   tree(r, leaf, trunk) {
     const g = new T.Group();
     const t = new T.Mesh(new T.CylinderGeometry(0.22, 0.3, 1.6, 8), matte(trunk));
@@ -997,7 +1196,9 @@ export class World {
     const poly = rounded(pts, 0.6);
     const curve = new T.CatmullRomCurve3(poly.pts, false, "catmullrom", 0.05);
     this.thread.geometry.dispose();
-    this.thread.geometry = new T.TubeGeometry(curve, Math.min(900, poly.pts.length * 3), 0.06, 6, false);
+    this.thread.geometry = new T.TubeGeometry(curve, Math.min(900, poly.pts.length * 3), 0.072, 8, false);
+    const uv = this.thread.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * poly.total * 1.7);
     this.thread.visible = true;
     this.threadEnd = pts[pts.length - 1];
   }
@@ -1009,9 +1210,10 @@ export class World {
       this.tail.visible = false;
       return;
     }
-    const curve = new T.LineCurve3(a.clone(), b);
-    this.tail.geometry.dispose();
-    this.tail.geometry = new T.TubeGeometry(curve, 2, 0.06, 6, false);
+    const delta = this.threadDelta.subVectors(b, a);
+    this.tail.scale.y = delta.length();
+    this.tail.position.copy(a).lerp(b, 0.5);
+    this.tail.quaternion.setFromUnitVectors(this.threadUp, delta.normalize());
     this.tail.visible = true;
   }
   addPaw(c, dir) {
@@ -1216,7 +1418,7 @@ export class World {
       f0 = fr.position.clone(),
       f1 = new T.Vector3(0.55, 0, 0.6);
     const ex = e.g.position.clone().add(new T.Vector3(0, 0.7, 0.5));
-    this.cam.party = { target: ex, dist: this.camera.aspect < 0.8 ? 16 : 11, pitch: 0.9 };
+    this.cam.party = { target: ex, dist: this.camera.aspect < 0.8 ? 12 : 7.5, pitch: 0.65 };
     this.tween(0.9, (p) => {
       fr.position.lerpVectors(f0, f1, p);
       fr.position.y = Math.sin(p * pie) * 1.1;
@@ -1448,9 +1650,27 @@ export class World {
     }
     if (this.onFrame) this.onFrame(dt);
     if (this.m) {
+      this.threadFlow.phase.value=this.motion.matches?0:t*.61;
+      this.threadFlow.gain.value=this.motion.matches ? .23 : this.walking ? 1.18 : .63;
       this.stepWalk(dt);
       this.animateHero(dt, t);
       this.animateThings(dt, t);
+      const falls=this.gardenFalls;
+      if(falls){
+        const phase=this.motion.matches?0:t;
+        falls.q.time.value=phase;
+        falls.blooms.rotation.z=this.motion.matches?0:Math.sin(phase*.82)*.014;
+        falls.pads.forEach((pad,i)=>{
+          pad.position.y=.22+(this.motion.matches?0:Math.sin(phase*1.9+i)*.023);
+          pad.rotation.x=this.motion.matches?0:Math.sin(phase*1.34+i)*.046;
+        });
+        falls.rings.forEach((o,i)=>{
+          const a=(phase*.54+i/3)%1;
+          o.scale.set(.32+a*1.32,1,(.32+a*1.32)*.65);
+          o.material.opacity=(1-a)*.53;
+        });
+      }
+
       this.moveCamera(dt);
     }
     this.animateParticles(dt, t);
@@ -1490,8 +1710,8 @@ export class World {
     if (joy > 0 && !this.cheer) {
       const up = Math.sin((1 - joy) * pie);
       c.body.position.y += up * 0.35;
-      c.g.scale.set(1.25 * (1 - up * 0.08), 1.25 * (1 + up * 0.14), 1.25 * (1 - up * 0.08));
-    } else if (!this.cheer) c.g.scale.setScalar(1.25);
+      c.g.scale.set(1.42 * (1 - up * 0.08), 1.42 * (1 + up * 0.14), 1.42 * (1 - up * 0.08));
+    } else if (!this.cheer) c.g.scale.setScalar(1.42);
     // Стоит на месте — с любопытством поглядывает на ближайшую находку
     let lookY = 0;
     if (!moving && !this.cheer) {

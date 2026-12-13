@@ -16,31 +16,137 @@ const hull = metal("#d9b7c4", { roughness: 0.4 });
 const hullDark = metal("#5a4a6a");
 const plate = metal("#ff6a5a", { roughness: 0.4 });
 
+// The fictional Strizh: a swept glider around two thick, recessed nacelles.
+const ceramic = metal("#f0e2d6", { metalness: .12, roughness: .38 });
+const ceramicShade = metal("#a9acbc", { metalness: .28 });
+const paint = metal("#f45e20", { metalness: .18, roughness: .34 });
+const alloy = metal("#546075", { metalness: .38, roughness: .43 });
+const inlay = metal("#1b263b", { metalness: .16, roughness: .52 });
+const glass = metal("#184462", { emissive: "#08314e", emissiveIntensity: .65, metalness: .25, roughness: .25 });
+const glassFacet = metal("#2994ac", { emissive: "#166579", emissiveIntensity: .8, metalness: .30, roughness: .22 });
+const blueRail = lit("#31dcff", 1.65);
+const driveCore = lit("#79e9ff", 1.67);
+
+// Each cross section is [z, half-width, half-height, centre y].
+function loft(sections, mats, select, n = 8) {
+  const pos = [], geo = new T.BufferGeometry();
+  const rings = sections.map(([z, w, h, cy]) => Array.from({ length: n }, (_, j) => {
+    const a = (j + .5) / n * TAU;
+    return [w * Math.cos(a), cy + h * Math.sin(a), z];
+  }));
+  function face(i, a, b, c) {
+    const start = pos.length / 3;
+    pos.push(...a, ...b, ...c);
+    const previous = geo.groups.at(-1);
+    if (previous?.materialIndex === i) previous.count += 3;
+    else geo.addGroup(start, 3, i);
+  }
+  for (let k = 1; k < rings.length; k++) {
+    for (let j = 0; j < n; j++) {
+      const m = (j + 1) % n, id = select(k, j);
+      face(id, rings[k - 1][j], rings[k - 1][m], rings[k][j]);
+      face(id, rings[k - 1][m], rings[k][m], rings[k][j]);
+    }
+  }
+  for (let j = 0; j < n; j++) {
+    const m = (j + 1) % n;
+    face(0, [0, sections[0][3], sections[0][0]], rings[0][m], rings[0][j]);
+    face(0, [0, sections.at(-1)[3], sections.at(-1)[0]], rings.at(-1)[j], rings.at(-1)[m]);
+  }
+  // Merge triangles of the same material into one draw group, even on different facets.
+  const sorted = [], batches = [];
+  for (let m = 0; m < mats.length; m++) {
+    const start = sorted.length / 3;
+    for (const g of geo.groups) if (g.materialIndex === m)
+      sorted.push(...pos.slice(g.start * 3, (g.start + g.count) * 3));
+    if (sorted.length / 3 > start) batches.push([start, sorted.length / 3 - start, m]);
+  }
+  geo.clearGroups();
+  for (const batch of batches) geo.addGroup(...batch);
+  geo.setAttribute("position", new T.Float32BufferAttribute(sorted, 3));
+  geo.computeVertexNormals();
+  return new T.Mesh(geo, mats);
+}
+
+// Small tapered planforms, with separate surface and bevel colour.
+function airfoil(points, thickness, top, under, sign) {
+  const geo = new T.BufferGeometry(), pos = [], n = points.length;
+  const tris = T.ShapeUtils.triangulateShape(points.map(([x, y, z]) => new T.Vector2(sign * x, z)), []);
+  const put = (i, bottom) => {
+    const [x, y, z] = points[i];
+    pos.push(sign * x, y - (bottom ? thickness : 0), z);
+  };
+  function face(a, b, c, lower) {
+    put(a, lower); put(b, lower); put(c, lower);
+  }
+  for (const [a, b, c] of tris) face(a, c, b, false);
+  geo.addGroup(0, pos.length / 3, 0);
+  const mid = pos.length / 3;
+  for (const [a, b, c] of tris) face(a, b, c, true);
+  // Side triangles are double sided, so swept tips remain visible while banking.
+  for (let a = 0; a < n; a++) {
+    const b = (a + 1) % n;
+    put(a, false); put(a, true); put(b, true);
+    put(a, false); put(b, true); put(b, false);
+  }
+  geo.addGroup(mid, pos.length / 3 - mid, 1);
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return new T.Mesh(geo, [top, under]);
+}
+
 export function jet() {
   const g = new T.Group();
-  g.add(
-    at(part(GEO.oct, white, 0.55, 0.32, 1.9), 0, 0, -0.2),
-    at(along(part(GEO.cone, white, 0.3, 1.2, 0.2)), 0, -0.02, -2.3),
-    at(part(GEO.ball, canopy, 0.25, 0.2, 0.6), 0, 0.2, -0.75),
-    at(part(GEO.box, orange, 0.16, 0.05, 1.5), 0, 0.31, 0.3),
-  );
-  const flames = [];
+  const body = loft([
+    [-2.53,.035,.025,-.03], [-1.77,.27,.15,.035], [-.91,.54,.28,.05],
+    [.09,.61,.32,.06], [.79,.64,.27,.04], [1.50,.50,.23,.015], [1.79,.31,.16,-.015]
+  ], [ceramic, paint, ceramicShade, inlay], (k,j) => j === 1 ? 1 :
+    (k === 3 && j === 2 ? 1 : j > 4 ? 3 : j === 0 || j === 3 ? 2 : 0));
+  const hood = loft([
+    [-1.42,.10,.032,.24], [-1.07,.20,.14,.275], [-.63,.32,.24,.31],
+    [-.16,.31,.21,.33], [.15,.21,.11,.345], [.30,.10,.03,.325]
+  ], [glass, glassFacet, alloy], (k,j) => k === 4 ? 2 : (j === 0 || j === 2 || k === 2 && j === 1) ? 1 : 0);
+  g.add(body, hood);
+  const wingShadow = inlay.clone();
+  wingShadow.side = T.DoubleSide;
+  const finPaint = paint.clone();
+  finPaint.side = T.DoubleSide;
+  const flames = [], flaps = [];
   for (const s of [-1, 1]) {
-    const wing = at(part(GEO.box, white, 1.55, 0.07, 0.85), s * 1.0, -0.04, 0.45);
-    wing.rotation.set(0, s * -0.36, s * 0.07);
-    const tip = at(part(GEO.box, orange, 0.1, 0.34, 0.75), s * 1.78, 0.06, 0.82);
-    const stripe = at(part(GEO.box, orange, 0.5, 0.075, 0.3), s * 1.1, -0.03, 0.2);
-    stripe.rotation.y = s * -0.36;
-    const barrel = at(along(part(GEO.cyl, gun, 0.065, 1.0, 0.065)), s * 0.62, -0.1, -0.75);
-    const engine = at(along(part(GEO.cyl, dark, 0.21, 1.0, 0.21)), s * 0.36, 0.02, 1.25);
-    const nozzle = at(along(part(GEO.cyl, lit("#7fe9ff", 1.7), 0.15, 0.08, 0.15)), s * 0.36, 0.02, 1.77);
-    const fin = at(part(GEO.box, orange, 0.06, 0.55, 0.62), s * 0.42, 0.34, 1.15);
-    fin.rotation.z = s * -0.32;
-    const flame = at(flare("#59dcff", 0.6, 0.6), s * 0.36, 0.02, 1.95);
+    const wing = airfoil([[.46,.11,-.87], [1.05,.10,-.44], [2.26,.025,.66],
+      [2.29,.005,1.08], [1.92,.025,1.12], [1.31,.08,.91], [.49,.04,1.07]], .135, ceramic, wingShadow, s);
+    const tip = airfoil([[1.91,.053,.365], [2.27,.048,.64], [2.36,.015,1.15],
+      [2.18,.031,1.20], [1.94,.054,.98]], .13, paint, wingShadow, s);
+    const upperBaffle = airfoil([[.45,.31,.04], [.81,.20,.03], [1.39,.13,.61],
+      [1.18,.145,.83], [.65,.35,.69]], .092, ceramicShade, wingShadow, s);
+    const tail = airfoil([[.43,.28,.52], [.61,.62,1.03], [.80,.62,1.57],
+      [.74,.38,1.61], [.50,.25,1.34]], .080, finPaint, wingShadow, s);
+    const pod = loft([[.02,.16,.13,-.09], [.36,.32,.27,-.11],
+      [1.04,.39,.37,-.08], [1.51,.405,.385,-.07], [1.81,.35,.35,-.065],
+      [2.03,.31,.315,-.065]], [alloy, inlay, ceramicShade],
+      (k,j) => k === 4 ? 2 : j % 3 === 1 ? 0 : 1, 12);
+    pod.position.x = s * .54;
+    const ring = at(part(GEO.ring, alloy, .328, .328, .38), s * .54, -.065, 2.045);
+    const rail = at(part(GEO.wave, blueRail, .256), s * .54, -.065, 2.060);
+    const emitter = at(part(GEO.ball, driveCore, .199, .199, .052), s * .54, -.065, 2.054);
+    const marker = at(part(GEO.box, blueRail, .47, .045, .062), s * 1.73, -.047, 1.025);
+    marker.rotation.y = -s * .28;
+    const flame = at(flare("#24d6ff", 1, 1, { opacity: .58 }), s * .54, -.065, 2.16);
+    const flap = new T.Group();
+    flap.position.set(s * 1.32,.065,.855);
+    flap.add(airfoil([[.01,.003,.035],[.45,-.02,.16],[.41,-.022,.31],
+      [.026,-.008,.267]],.044,finPaint,wingShadow,s));
+    const hinge = at(part(GEO.box, alloy, .46,.038,.045),s*.21,.014,.078);
+    hinge.rotation.y = -s*.242;
+    flap.add(hinge);
+    const seam = at(part(GEO.box, alloy, .48,.024,.044),s*1.52,.087,.672);
+    seam.rotation.y = -s*.57;
+    flaps.push(flap);
     flames.push(flame);
-    g.add(wing, tip, stripe, barrel, engine, nozzle, fin, flame);
+    g.add(wing, tip, upperBaffle, tail, pod, ring, rail, emitter, marker, flap, seam, flame);
   }
   g.userData.flames = flames;
+  g.userData.flaps = flaps;
   return g;
 }
 

@@ -15,17 +15,13 @@ export const enamel = (color, roughness = 0.38, metalness = 0.16) =>
   new T.MeshStandardMaterial({ color, roughness, metalness });
 export const glow = (color) => new T.MeshBasicMaterial({ color, toneMapped: false });
 
-const brass = enamel("#ffc14f", 0.33);
-const lemon = enamel("#ffdb77", 0.34);
-const orange = enamel("#f58458");
 const ink = enamel("#1d536c");
 const pale = enamel("#d6fae9");
 const lens = enamel("#4faee6", 0.15, 0.28);
 const glassLight = glow("#b0f5ff");
 const laserBlue = glow("#66fbff");
-const seaGlass = enamel("#4788a7", 0.26);
-const ruby = enamel("#fb6e6d");
-const salmon = enamel("#ffa36d");
+const ruby = enamel("#f05446");
+const salmon = enamel("#ff9d59");
 const copper = enamel("#be5872");
 const violet = enamel("#aa81e7", 0.31);
 const lilac = enamel("#e7a3ed");
@@ -56,51 +52,143 @@ function disc(material, x, y, z, radius, thickness) {
   return object;
 }
 
+const hull = enamel("#ef9e05", 0.40, 0.15);
+const hullLit = enamel("#ffbd23", 0.35, 0.14);
+const ochre = enamel("#b46719", 0.47, 0.22);
+const vermilion = enamel("#d83b28", 0.40, 0.15);
+const lip = enamel("#715b46", 0.38, 0.40);
+const gasket = enamel("#143852", 0.47, 0.34);
+const chrome = enamel("#7799a5", 0.37, 0.58);
+const copperBack = enamel("#984a27", 0.45, 0.27);
+const warmLens = new T.MeshBasicMaterial({ color: new T.Color("#ffe79b").multiplyScalar(1.75), toneMapped: false });
+const coreLens = new T.MeshBasicMaterial({ color: new T.Color("#fff6d5").multiplyScalar(2.5), toneMapped: false });
+const brightCyan = new T.MeshBasicMaterial({ color: new T.Color("#53e8ff").multiplyScalar(1.4), toneMapped: false });
+const seat = enamel("#84462e", .58);
+const suit = enamel("#df5642", .57);
+const face = enamel("#e8a874", .48);
+const hair = enamel("#59302b", .58);
+const glass = new T.MeshPhysicalMaterial({
+  color: "#237da5", emissive: "#2482a3", emissiveIntensity: 0.20, roughness: 0.18,
+  metalness: 0.14, clearcoat: 0.82, clearcoatRoughness: 0.11, transparent: true,
+  opacity: 0.34, depthWrite: false,
+});
+const reflection = new T.MeshBasicMaterial({ color: "#9bedff", transparent: true, opacity: .46, depthWrite: false, toneMapped: false });
+const frontBubble = new T.SphereGeometry(1, 26, 18, 0, Math.PI * 2, 0, Math.PI * .616);
+
+function torusOn(material, x, y, z, radius, thickness = 1, horizontal = false) {
+  const ring = mesh(GEO.ring, material, x, y, z, radius, radius, radius * thickness);
+  if (horizontal) ring.rotation.x = -Math.PI / 2;
+  return ring;
+}
+
+function seam(material, points, width) {
+  const path = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
+  return new T.Mesh(new T.TubeGeometry(path, 18, width, 6, false), material);
+}
+
 export function submarine() {
   const g = new T.Group();
   g.add(
-    mesh(GEO.sphere, brass, 0, 0, 0.06, 0.83, 0.62, 1.37),
-    mesh(GEO.sphere, lemon, 0, 0.12, -0.48, 0.69, 0.52, 0.81),
-    mesh(GEO.sphere, lens, 0, 0.48, -0.39, 0.52, 0.38, 0.57),
-    mesh(GEO.sphere, glassLight, -0.19, 0.71, -0.59, 0.17, 0.043, 0.12),
-    mesh(GEO.sphere, pale, -0.01, 0.66, -0.73, 0.065, 0.028, 0.07),
-    mesh(GEO.box, orange, 0, 0.33, 0.83, 0.19, 0.7, 0.63),
-    mesh(GEO.tube, ink, 0.12, 0.67, 0.45, 0.085, 0.35, 0.085),
-    mesh(GEO.box, orange, 0.12, 0.84, 0.35, 0.15, 0.12, 0.29),
-    mesh(GEO.sphere, pale, 0.12, 0.85, 0.18, 0.075),
-    disc(ink, 0, 0, 1.39, 0.26, 0.29),
-    disc(laserBlue, 0, 0, -1.26, 0.23, 0.13),
+    mesh(GEO.sphere, hull, 0, -.02, .10, .875, .67, 1.43),
+    mesh(GEO.sphere, ochre, 0, -.31, .03, .81, .39, 1.31),
+    mesh(GEO.sphere, vermilion, 0, -.046, -.65, .81, .59, .79),
+    mesh(GEO.sphere, hullLit, 0, -.085, -.80, .734, .50, .695),
+    mesh(GEO.sphere, vermilion, 0, -.03, .92, .67, .57, .56),
+    disc(gasket, 0, -.035, 1.37, .44, .33),
+    disc(hull, 0, -.035, 1.51, .37, .21),
+    disc(gasket, 0, -.035, 1.63, .294, .055),
+    torusOn(brightCyan, 0, -.035, 1.666, .284, .63),
   );
+  const collar = mesh(GEO.sphere, gasket, 0, 0.285, -.53, .70, .29, .79);
+  g.add(collar, mesh(GEO.sphere, chrome, 0, .35, -.56, .684, .206, .754),
+    mesh(GEO.sphere, gasket, 0, .44, -.55, .636, .145, .709));
+  g.add(mesh(GEO.box, seat, 0, .59, -.19, .43, .48, .18),
+    mesh(GEO.sphere, suit, 0, .59, -.32, .19, .24, .20),
+    mesh(GEO.sphere, face, -.031, .828, -.447, .155, .173, .15),
+    mesh(GEO.sphere, hair, -.048, .892, -.373, .163, .14, .13),
+    mesh(GEO.sphere, hair, -.04, .81, -.206, .089, .087, .13),
+    mesh(GEO.box, gasket, 0, .50, -.88, .68, .15, .16),
+    mesh(GEO.box, brightCyan, .13, .574, -.88, .093, .015, .048));
+  const dome = mesh(frontBubble, glass, 0, .47, -.565, .635, .586, .717);
+  dome.renderOrder = 2;
+  g.add(dome);
+  const canopyArch = seam(chrome, [[-.635,.40,-.316],[-.572,.704,-.30],[-.402,.93,-.275],[0,1.022,-.272],[.402,.93,-.275],[.572,.704,-.30],[.635,.40,-.316]], .026);
+  const shine = seam(reflection, [[-.454,.754,-.852],[-.316,.904,-.858],[-.18,.978,-.845],[-.083,1.007,-.818]], .020);
+  shine.renderOrder = 3;
+  const crossShine = seam(reflection, [[.61,.62,-.51],[.53,.81,-.56],[.387,.945,-.63],[.18,1.017,-.68]], .013);
+  crossShine.renderOrder = 3;
+  g.add(canopyArch, shine, crossShine);
+  const controlFins = [];
+  const finLatch = new T.SphereGeometry(1, 8, 5);
+  const mast = mesh(GEO.box, vermilion, 0, .61, .86, .158, .61, .584);
+  mast.rotation.x = -.16;
+  const mastEdge = mesh(GEO.box, cream, 0, .723, .924, .174, .38, .092);
+  mastEdge.rotation.x = -.16;
+  g.add(mast, mastEdge, mesh(GEO.box, vermilion, 0, .585, .25, .48, .20, .39),
+    mesh(GEO.tube, gasket, 0, .85, .23, .097, .39, .097),
+    disc(hull, 0, 1.055, .174, .15, .39),
+    disc(gasket, 0, 1.055, -.035, .126, .065),
+    disc(brightCyan, 0, 1.055, -.074, .089, .025));
   for (const s of [-1, 1]) {
-    const sideFin = mesh(GEO.box, orange, s * 0.86, -0.02, 0.59, 0.82, 0.17, 0.55);
-    sideFin.rotation.y = s * 0.24;
-    g.add(sideFin);
-    g.add(disc(ink, s * 0.73, -0.11, -0.43, 0.22, 0.66));
-    g.add(disc(laserBlue, s * 0.73, -0.11, -0.77, 0.14, 0.09));
-    for (const z of [0.09, 0.49]) {
-      const port = mesh(GEO.tube, pale, s * 0.78, 0.13, z, 0.136, 0.047, 0.136);
-      const center = mesh(GEO.tube, lens, s * 0.81, 0.13, z, 0.094, 0.05, 0.094);
-      port.rotation.z = center.rotation.z = Math.PI / 2;
-      g.add(port, center);
+    const wing = new T.Group();
+    wing.position.set(s * .92, -.16, .55);
+    wing.rotation.y = s * .22;
+    wing.add(mesh(GEO.box, vermilion, s * .13, 0, 0, .75, .158, .51),
+      mesh(GEO.box, lip, s * .13, -.032, .21, .71, .102, .126),
+      mesh(GEO.box, cream, s * .20, .075, -.01, .104, .022, .410));
+    for (const z of [-.176, .162]) wing.add(mesh(finLatch, chrome, s * .43, .087, z, .044, .017, .044));
+    const finFlap = new T.Group();
+    finFlap.position.set(s * .12, -.014, .22);
+    finFlap.add(mesh(GEO.box, hullLit, 0, 0, .061, .58, .062, .150),
+      mesh(GEO.box, cream, s * .205, .038, .067, .055, .019, .13));
+    wing.add(finFlap);
+    controlFins.push(finFlap);
+    g.add(wing);
+    const podX = s * .64;
+    g.add(
+      mesh(GEO.sphere, hullLit, podX, -.172, -.781, .408, .362, .56),
+      disc(lip, podX, -.182, -1.11, .339, .24),
+      disc(chrome, podX, -.182, -1.211, .314, .108),
+      disc(gasket, podX, -.182, -1.267, .278, .042),
+      torusOn(hull, podX, -.182, -1.297, .254, 1.1),
+      mesh(GEO.sphere, warmLens, podX, -.182, -1.289, .230, .230, .073),
+      mesh(GEO.sphere, coreLens, podX, -.182, -1.334, .176, .173, .043));
+    const portGroup = new T.Group();
+    portGroup.position.set(s * .82, .13, .30);
+    portGroup.rotation.y = s * Math.PI / 2;
+    portGroup.add(disc(lip, 0, 0, 0, .254, .083), disc(gasket, 0, 0, .052, .218, .075),
+      torusOn(chrome, 0, 0, .09, .206, 1.6), torusOn(brightCyan, 0, 0, .108, .164),
+      mesh(GEO.sphere, lens, 0, 0, .09, .166, .166, .055), mesh(GEO.sphere, glassLight, -.065, .065, .141, .038, .034, .012));
+    g.add(portGroup);
+    const vent = new T.Group();
+    vent.position.set(s * .409, .563, .355);
+    vent.rotation.z = s * -.47;
+    for (let i = 0; i < 3; i++) vent.add(mesh(GEO.box, gasket, 0, 0, (i - 1) * .102, .18, .025, .049));
+    g.add(vent);
+    for (const [px, py, pz] of [[.701,.346,.540],[.743,.324,.129],[.58,.465,.604],[.552,.227,-1.052],[.44,.317,-1.093],[.31,.334,-1.177],[.57,.344,-.87]]) {
+      g.add(mesh(GEO.sphere, copperBack, px * s, py, pz, .026),
+        mesh(GEO.sphere, chrome, px * s, py + .009, pz - .006, .014));
     }
   }
+  g.add(disc(gasket, 0, -.275, -1.30, .143, .226), disc(laserBlue, 0, -.275, -1.425, .103, .066));
   const propeller = new T.Group();
-  propeller.position.z = 1.56;
-  for (let i = 0; i < 3; i++) {
-    const blade = mesh(GEO.box, orange, 0, 0.18, 0, 0.12, 0.37, 0.065);
+  propeller.position.set(0, -.035, 1.67);
+  for (let i = 0; i < 4; i++) {
     const arm = new T.Group();
-    arm.rotation.z = i * Math.PI * 2 / 3;
+    arm.rotation.z = i * Math.PI / 2;
+    const blade = mesh(GEO.sphere, chrome, .054, .16, 0, .075, .14, .037);
+    blade.rotation.z = -.37;
     arm.add(blade);
     propeller.add(arm);
   }
-  propeller.add(mesh(GEO.sphere, pale, 0, 0, 0, 0.115));
+  propeller.add(mesh(GEO.sphere, hullLit, 0, 0, 0, .108));
   g.add(propeller);
   g.userData.propeller = propeller;
-  // стволы модуля «Второй ствол»: сначала пара по бокам, потом верхний
-  const side = new T.Group();
-  for (const s of [-1, 1]) side.add(disc(ink, s * 0.73, -0.11, -0.98, 0.1, 0.5), disc(laserBlue, s * 0.73, -0.11, -1.25, 0.12, 0.07));
-  const top = new T.Group();
-  top.add(disc(ink, 0, 0.36, -1.12, 0.1, 0.56), disc(laserBlue, 0, 0.36, -1.42, 0.12, 0.07));
+  g.userData.controlFins = controlFins;
+  // Gameplay module muzzle positions still match the original three weapon slots.
+  const side = new T.Group(), top = new T.Group();
+  for (const s of [-1, 1]) side.add(disc(ink, s * 0.96, -0.07, -0.94, 0.106, 0.56), disc(laserBlue, s * 0.96, -0.07, -1.25, 0.127, 0.073));
+  top.add(disc(ink, 0, 0.22, -1.26, 0.11, 0.50), disc(laserBlue, 0, 0.22, -1.53, 0.13, 0.073));
   side.visible = top.visible = false;
   g.add(side, top);
   g.userData.barrels = [side, top];
@@ -171,39 +259,81 @@ function mine() {
   return g;
 }
 
+const carapace = enamel("#5938ae", .32, .38);
+const krakenPlates = ["#6e46ba", "#8660d3", "#513a92"].map(c => enamel(c, .38, .37));
+const krakenDark = enamel("#25214c", .41, .31);
+const krakenRim = enamel("#a58ce2", .29, .44);
+const bossEye = new T.MeshBasicMaterial({ color: new T.Color("#f33efb").multiplyScalar(1.72), toneMapped: false });
+const bossCore = new T.MeshBasicMaterial({ color: new T.Color("#ff9cff").multiplyScalar(1.67), toneMapped: false });
+const jointAxis = new T.Vector3(1, 0, 0);
+
 function kraken() {
   const g = new T.Group();
-  g.add(mesh(GEO.sphere, plum, 0, 0.26, 0, 1.62, 1.2, 1.44),
-    mesh(GEO.sphere, violet, 0, 0.76, 0.26, 1.37, 0.85, 1.22),
-    mesh(GEO.box, seaGlass, 0, 0.29, -1.05, 2.13, 0.84, 0.73),
-    mesh(GEO.sphere, ink, 0, 0.33, -1.4, 0.91, 0.31, 0.23),
-    mesh(GEO.sphere, goldGlow, 0, 1.3, 0, 0.42, 0.3, 0.42));
+  g.add(mesh(GEO.sphere, krakenDark, 0, 0.25, .06, 1.31, .99, 1.17),
+    mesh(GEO.sphere, carapace, 0, .69, .03, 1.23, 1.12, 1.04),
+    mesh(GEO.sphere, krakenDark, 0, .28, -.859, 1.04, .638, .46),
+    mesh(GEO.sphere, krakenPlates[0], 0, -.106, -.84, .93, .41, .41),
+    disc(krakenRim, 0, .828, -.952, .32, .20),
+    disc(krakenDark, 0, .828, -1.065, .277, .12),
+    torusOn(bossEye, 0, .828, -1.135, .23, 1.1),
+    mesh(GEO.sphere, bossCore, 0, .828, -1.125, .183, .185, .091));
   for (const s of [-1, 1]) {
-    const eye = mesh(GEO.box, magenta, s * 0.42, 0.36, -1.59, 0.38, 0.19, 0.1);
-    eye.rotation.z = s * 0.28;
-    g.add(eye, mesh(GEO.tube, salmon, s * 1.29, 0.87, 0.12, 0.29, 0.78, 0.29));
+    const brow = mesh(GEO.sphere, krakenRim, s * .586, .396, -1.162, .408, .201, .16);
+    const eye = mesh(GEO.sphere, bossEye, s * .581, .360, -1.276, .315, .112, .073);
+    const bright = mesh(GEO.sphere, bossCore, s * .583, .361, -1.315, .217, .045, .032);
+    brow.rotation.z = eye.rotation.z = bright.rotation.z = s * .51;
+    const crest = mesh(GEO.box, krakenPlates[1], s * .659, .930, -.659, .45, .90, .28);
+    crest.rotation.set(-.37, s * .42, s * -.54);
+    const temple = mesh(GEO.box, krakenPlates[2], s * 1.11, .965, -.02, .253, .79, .58);
+    temple.rotation.z = s * -.37;
+    g.add(brow, eye, bright, crest, temple);
+    for(let i=0;i<3;i++) g.add(mesh(GEO.sphere, krakenRim, s * (.33 + i * .183), .052 + i * .039, -1.165 + i * .052, .06, .044, .049));
   }
-  const limbs = [];
+  const arms = [];
   for (let i = 0; i < 8; i++) {
-    const a = i / 8 * Math.PI * 2;
     const limb = new T.Group();
-    limb.rotation.y = -a;
-    limb.position.set(0, -0.26, 0);
-    const segments = [];
-    for (let j = 0; j < 3; j++) {
-      const segment = mesh(GEO.sphere, j % 2 ? lilac : violet, 0.98 + j * 0.6, -j * 0.11, 0, 0.55 - j * 0.06, 0.28 - j * 0.035, 0.32 - j * 0.04);
+    limb.rotation.y = -i / 8 * Math.PI * 2 + .26;
+    limb.position.set(0, -.10, 0);
+    const plates = [];
+    for(let j=0;j<7;j++){
+      const segment = new T.Group();
+      const f = 1 - j / 8;
+      const r = .257 * Math.pow(f, .71);
+      const main = mesh(GEO.sphere, krakenPlates[(i + j) % 3], 0, 0, 0, 1.0, r * .93, r * 1.12);
+      const inset = mesh(GEO.sphere, krakenDark, 0, r * .85, 0, .125 * f + .020, .071 * f + .017, r * .69);
+      segment.add(main, inset);
+      if (j % 2 === 0) segment.add(mesh(GEO.sphere, bossEye, 0, r + .028, 0, .090 * f + .011, .048 * f + .01, r * .43));
       limb.add(segment);
-      segments.push(segment);
+      plates.push(segment);
     }
-    const tip = mesh(GEO.sphere, magenta, 2.55, -0.22, 0, 0.135);
-    limb.add(tip);
-    segments.push(tip);
-    limb.userData.segments = segments;
-    limbs.push(limb);
     g.add(limb);
+    arms.push({ limb, plates, points: Array.from({length: 8}, () => new T.Vector3()), phase: i * .77, hand: i % 2 ? 1 : -1 });
   }
-  g.userData.limbs = limbs;
+  g.userData.arms = arms;
+  g.userData.axis = new T.Vector3();
   return g;
+}
+
+export function animateKraken(model, time, charge, still = false) {
+  const t = still ? 0 : time;
+  const { arms, axis } = model.userData;
+  for (const { limb, plates, points, phase, hand } of arms) {
+    limb.rotation.z = Math.sin(t * 2.4 + phase) * .07;
+    for (let i = 0; i < points.length; i++) {
+      const q = i / plates.length;
+      const curl = q * q;
+      points[i].set(.86 + 2.07 * q - curl * .30,
+        Math.sin(Math.PI * q * 1.13) * .44 + Math.sin(t * 3.35 + phase - q * 4.5) * q * .39 + charge * q * .19,
+        hand * .98 * curl + Math.sin(t * 2.87 + phase - q * 4.1) * q * .31);
+    }
+    plates.forEach((unit, i) => {
+      const a = points[i], b = points[i + 1];
+      unit.position.copy(a).lerp(b, .5);
+      const len = axis.copy(b).sub(a).length();
+      unit.quaternion.setFromUnitVectors(jointAxis, axis.multiplyScalar(1 / len));
+      unit.children[0].scale.x = len * .64 + .028;
+    });
+  }
 }
 
 // Рыба-ёж: круглый, в шипах; userData.body раздувается перед хлопком
@@ -458,6 +588,15 @@ export function fishGeometry() {
     joined.set(b, a.length);
     fish.setAttribute(name, new T.BufferAttribute(joined, 3));
   }
+  const p = fish.getAttribute("position");
+  const colors = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), z = p.getZ(i);
+    const stripe = Math.abs(z + y * .3) < .09 && y > -.1;
+    const luminance = stripe ? .60 : z > .29 ? .88 : 1;
+    colors.set([luminance, luminance * (y < 0 ? 1 : .82), luminance * .73], i * 3);
+  }
+  fish.setAttribute("color", new T.BufferAttribute(colors, 3));
   return fish;
 }
 

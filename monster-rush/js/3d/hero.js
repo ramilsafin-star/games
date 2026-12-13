@@ -8,20 +8,21 @@ const COL = {
   skin: 0xf4b98f,
   skinShade: 0xdf9b72,
   lip: 0xb5534a,
-  hair: 0x3c2415,
-  hairLight: 0x4b2d1a,
-  jacket: 0xe8362f,
-  jacketDark: 0xb3201f,
+  hair: 0x3a2024,
+  hairLight: 0x63373a,
+  jacket: 0x2165f5,
+  jacketDark: 0x1e2a99,
   white: 0xf8f5ec,
   zip: 0xffc531,
   jeans: 0x2c68d6,
   jeansDark: 0x1e4da8,
   jeansLight: 0x5a93ee,
   belt: 0x2a2230,
-  sole: 0xff7a1a,
+  sole: 0x26c4f5,
   accent: 0x18b6cc,
   iris: 0x3b6fa8,
-  dark: 0x1c1a26,
+  dark: 0x17224f,
+  light: 0x5ee6ff,
 };
 const UPPER = 0.36;
 const FORE = 0.31;
@@ -89,6 +90,13 @@ function buildChest() {
   // Капюшон лежит на спине
   k.ball(COL.jacketDark, 0, 0.405, 0.1, 0.135, 0.062, 0.058);
   k.ball(COL.jacket, 0, 0.432, 0.078, 0.112, 0.056, 0.062);
+  // Сегменты синего ранца, бирюзовые вставки и контур капюшона.
+  k.box(COL.jacketDark, 0, 0.25, 0.144, 0.28, 0.21, 0.10, 0, 0, 0, 0.036);
+  for (const s of [-1, 1]) {
+    k.box(COL.dark, s * 0.126, 0.247, 0.191, 0.069, 0.156, 0.055, 0, 0, s * 0.086, 0.019);
+    k.box(COL.light, s * 0.127, 0.247, 0.223, 0.029, 0.104, 0.012, 0, 0, s * 0.086, 0.005);
+    k.box(COL.jacketDark, s * 0.143, 0.327, -0.13, 0.036, 0.155, 0.038, -0.27, 0, s * 0.1, 0.012);
+  }
   // Знак на спине: звезда в круге
   k.cyl(COL.white, 0, 0.105, 0.134, 0.08, 0.08, 0.014, Math.PI / 2, 0, 0, 22);
   k.add(starGeometry(0.066).translate(0, 0.105, 0.1425), COL.zip);
@@ -149,10 +157,55 @@ function buildHead() {
     [0.076, 0.168, -0.076, 0.034, 0.02, 0.045, 0.42, -0.26],
   ];
   for (const [x, y, z, sx, sy, sz, rx, rz] of strands) k.ball(COL.hairLight, x, y, z, sx, sy, sz, rx, 0, rz);
+  // Отдельные взлетающие пряди, как у героя на обложке.
+  for (const [x, y, z, w, h, dx, dy] of [
+    [-0.11, 0.17, 0.019, 0.064, 0.20, -0.40, 0.66],
+    [-0.062, 0.206, -0.005, 0.072, 0.235, -0.25, 0.50],
+    [-0.006, 0.228, -0.012, 0.074, 0.245, -0.28, 0.31],
+    [0.049, 0.219, -0.017, 0.063, 0.214, -0.37, 0.18],
+    [0.089, 0.186, -0.023, 0.055, 0.17, -0.48, -0.13],
+  ]) {
+    k.loft(COL.hair, [{ y: -h * 0.55, rx: w * 0.8, rz: w * 0.84 }, { y: -h * 0.26, rx: w, rz: w },
+      { y: h * 0.12, rx: w * 0.64, rz: w * 0.8, x: -0.016 }, { y: h * 0.53, rx: 0.003, rz: 0.003, x: -0.05, z: 0.015 }],
+      { seg: 10 }, x, y, z, dx, 0, dy);
+    k.ball(COL.hairLight, x + 0.006, y + 0.014, z + w * 0.59, w * 0.42, h * 0.27, w * 0.33, dx, 0, dy);
+  }
+  // Визор-повязка: синяя передняя грань и светящаяся застёжка со стороны камеры.
+  k.loft(COL.dark, [
+    { y: 0.067, rx: 0.132, rz: 0.142, z: 0.006 }, { y: 0.078, rx: 0.136, rz: 0.146, z: 0.002 },
+    { y: 0.115, rx: 0.134, rz: 0.148, z: -0.004 }, { y: 0.124, rx: 0.123, rz: 0.139, z: -0.004 },
+  ], { seg: 20 });
+  k.ball(0x20baf8, 0, 0.101, -0.14, 0.102, 0.026, 0.019);
+  k.ball(0xb5f8ff, -0.025, 0.113, -0.154, 0.043, 0.007, 0.006, 0, 0, 0.12);
+  for (const s of [-1, 1]) {
+    k.box(COL.light, s * 0.128, 0.096, 0.044, 0.015, 0.026, 0.042, 0, s * 0.23, 0, 0.006);
+    k.box(0x3989cf, s * 0.055, 0.091, 0.150, 0.060, 0.028, 0.014, 0, s * 0.22, 0, 0.006);
+  }
+  k.box(COL.dark, 0, 0.095, 0.155, 0.044, 0.038, 0.020, 0, 0, 0, 0.006);
+  k.box(COL.light, 0, 0.095, 0.168, 0.022, 0.017, 0.006, 0, 0, 0, 0.003);
   return k.build();
 }
 
 // Закрытые веки показываются на мгновение
+function buildBandTail() {
+  const pos = [], color = [], ix = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const c = new T.Color(COL.jacket).lerp(new T.Color(COL.light), 0.1 + t * 0.52);
+    for (const edge of [-1, 1]) {
+      pos.push(edge * (.024 - t * .012), -.027 * t * t, .2 * t);
+      color.push(c.r, c.g, c.b);
+    }
+    if(i < 8) { const j = i * 2; ix.push(j, j + 2, j + 1, j + 1, j + 2, j + 3); }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(color, 3));
+  geo.setIndex(ix);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function buildLids() {
   const k = new Kit();
   for (const s of [-1, 1]) {
@@ -165,29 +218,30 @@ function buildLids() {
 function buildThigh() {
   const k = new Kit();
   k.loft(COL.jeans, [
-    { y: 0.06, rx: 0.09, rz: 0.098 },
-    { y: -0.07, rx: 0.113, rz: 0.126 },
-    { y: -0.24, rx: 0.092, rz: 0.1 },
-    { y: -0.41, rx: 0.073, rz: 0.077 },
-    { y: -0.47, rx: 0.068, rz: 0.072 },
-    { y: -0.515, rx: 0.042, rz: 0.044 },
+    { y: 0.06, rx: 0.092, rz: 0.10 },
+    { y: -0.07, rx: 0.118, rz: 0.131 },
+    { y: -0.24, rx: 0.10, rz: 0.107 },
+    { y: -0.34, rx: 0.089, rz: 0.092 },
+  ]);
+  k.loft(COL.white, [{ y: -0.345, rx: 0.087, rz: 0.091 }, { y: -0.303, rx: 0.091, rz: 0.095 }]);
+  k.loft(COL.skin, [
+    { y: -0.34, rx: 0.081, rz: 0.087 }, { y: -0.41, rx: 0.073, rz: 0.077 },
+    { y: -0.47, rx: 0.068, rz: 0.072 }, { y: -0.515, rx: 0.042, rz: 0.044 },
   ]);
   return k.build();
 }
 
 function buildShin() {
   const k = new Kit();
-  k.loft(COL.jeans, [
-    { y: 0.045, rx: 0.042, rz: 0.044 },
-    { y: 0.0, rx: 0.068, rz: 0.072 },
-    { y: -0.11, rx: 0.075, rz: 0.085, z: 0.012 },
-    { y: -0.26, rx: 0.066, rz: 0.07, z: 0.006 },
-    { y: -0.38, rx: 0.062, rz: 0.066 },
+  k.loft(COL.skin, [
+    { y: 0.045, rx: 0.042, rz: 0.044 }, { y: 0.0, rx: 0.068, rz: 0.072 },
+    { y: -0.11, rx: 0.075, rz: 0.085, z: 0.012 }, { y: -0.25, rx: 0.065, rz: 0.069 },
   ]);
-  k.loft(COL.jeansLight, [
-    { y: -0.36, rx: 0.066, rz: 0.07 },
-    { y: -0.42, rx: 0.068, rz: 0.072 },
+  k.loft(COL.white, [
+    { y: -0.23, rx: 0.071, rz: 0.076 }, { y: -0.29, rx: 0.068, rz: 0.073 },
+    { y: -0.37, rx: 0.064, rz: 0.069 }, { y: -0.42, rx: 0.068, rz: 0.072 },
   ]);
+  k.loft(COL.jacket, [{ y: -0.27, rx: 0.071, rz: 0.077 }, { y: -0.248, rx: 0.072, rz: 0.077 }]);
   return k.build();
 }
 
@@ -202,6 +256,10 @@ function buildFoot() {
   k.box(COL.accent, 0, -0.05, 0.075, 0.122, 0.034, 0.03, 0, 0, 0, 0.008);
   for (const s of [-1, 1]) k.box(COL.accent, s * 0.054, -0.044, -0.03, 0.012, 0.04, 0.13, 0, 0, 0, 0.004);
   for (const z of [-0.085, -0.055, -0.025]) k.box(COL.dark, 0, -0.02 + (z + 0.055) * -0.45, z, 0.06, 0.008, 0.012, 0, 0, 0, 0.003);
+  for (const z of [-0.135, -0.055, 0.031, 0.084]) {
+    k.box(COL.dark, 0, -0.099, z, 0.106, 0.019, 0.040, 0, 0, 0, 0.006);
+    k.box(COL.light, 0, -0.110, z, 0.075, 0.006, 0.023, 0, 0, 0, 0.003);
+  }
   return k.build();
 }
 
@@ -224,17 +282,18 @@ function buildUpperArm() {
 
 function buildForearm() {
   const k = new Kit();
-  k.loft(COL.jacket, [
+  k.loft(COL.skin, [
     { y: 0.035, rx: 0.044, rz: 0.046 },
     { y: 0.0, rx: 0.056, rz: 0.058 },
     { y: -0.09, rx: 0.057, rz: 0.06 },
     { y: -0.24, rx: 0.046, rz: 0.05 },
     { y: -0.285, rx: 0.044, rz: 0.048 },
   ]);
-  k.loft(COL.jacketDark, [
-    { y: -0.265, rx: 0.048, rz: 0.052 },
-    { y: -0.31, rx: 0.046, rz: 0.05 },
+  k.loft(COL.dark, [
+    { y: -0.215, rx: 0.059, rz: 0.062 }, { y: -0.27, rx: 0.055, rz: 0.057 },
+    { y: -0.308, rx: 0.049, rz: 0.052 },
   ]);
+  k.loft(COL.light, [{ y: -0.237, rx: 0.06, rz: 0.063 }, { y: -0.255, rx: 0.057, rz: 0.061 }]);
   k.ball(COL.skin, 0, -0.325, 0, 0.036, 0.03, 0.038);
   return k.build();
 }
@@ -264,7 +323,7 @@ const tmpQ = new T.Quaternion();
 
 export class Hero {
   constructor() {
-    this.material = toyMaterial({ roughness: 0.62 });
+    this.material = toyMaterial({ roughness: 0.48 });
     this.material.emissive = new T.Color(0xff2030);
     this.material.emissiveIntensity = 0;
     const mat = this.material;
@@ -275,16 +334,26 @@ export class Hero {
     part(this.spine, geo('chest', buildChest), mat);
     this.neck = group(this.spine, 0, 0.47, 0.005);
     this.head = group(this.neck, 0, 0.17, -0.005);
+    this.head.scale.set(1.34, 1.24, 1.23);
     part(this.head, geo('head', buildHead), mat);
     this.lids = part(this.head, geo('lids', buildLids), mat, 0, 0, 0, false);
     this.lids.visible = false;
+    this.bandMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88, side: T.DoubleSide });
+    const tailGeo = geo('visor-band-tail', buildBandTail);
+    this.bandTails = [-1,1].map(side => {
+      const silk = new T.Mesh(tailGeo, cloth);
+      silk.position.set(side * .025, .093, .158);
+      this.head.add(silk);
+      return silk;
+    });
     this.legs = [-1, 1].map((s) => {
       const thigh = group(this.hips, s * 0.102, -0.03, 0);
       part(thigh, geo('thigh', buildThigh), mat);
       const shin = group(thigh, 0, -0.47, 0);
       part(shin, geo('shin', buildShin), mat);
       const foot = group(shin, 0, -0.41, 0);
-      part(foot, geo('foot', buildFoot), mat);
+      part(foot, geo('foot', buildFoot), mat).scale.set(1.22, 1, 1.16);
       return { thigh, shin, foot, side: s, was: 0 };
     });
     this.arms = [SHOULDER_L, SHOULDER_R].map((shoulder) => {
@@ -434,6 +503,13 @@ export class Hero {
     this.neck.rotation.x = 0.14 * run + 0.02 * (1 - run);
     this.head.rotation.x = 0.1 * run - this.lift * 0.08;
     this.head.rotation.z = 0.07 * run * Math.sin(phi);
+    for (let i = 0; i < this.bandTails.length; i++) {
+      const side = i ? 1 : -1;
+      const silk = this.bandTails[i];
+      const ripple = this.bandMotion.matches ? 0 : run * .21 * Math.sin(phi * 1.8 + i * 1.1 + t * 4);
+      silk.rotation.set(.91 - run * .86 + ripple, side * .24 - lean * .85, side * .08 - ripple * .4);
+      silk.scale.set(1,1,i ? .79 : 1);
+    }
 
     this.blink -= dt;
     if (this.blink < -0.1) this.blink = 2 + Math.random() * 3;

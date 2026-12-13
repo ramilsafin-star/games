@@ -539,7 +539,7 @@ function pieces(a) {
   return list.map(([u0, u1]) => ({ u0, u1, lipL: a.rails && u0 <= -a.half + 1e-6, lipR: a.rails && u1 >= a.half - 1e-6 }));
 }
 export function trackMesh(track, theme) {
-  const top = { pos: [], col: [], uv: [], idx: [] },
+  const top = { pos: [], col: [], uv: [], idx: [], normals: [] },
     body = { pos: [], col: [], uv: [], idx: [] };
   const S = track.samples,
     color = new T.Color(),
@@ -553,6 +553,7 @@ export function trackMesh(track, theme) {
     g.pos.push(tmp.x, tmp.y, tmp.z);
     g.col.push(c.r, c.g, c.b);
     g.uv.push(u, a.s / 6);
+    if (g.normals) g.normals.push(a.u.x, a.u.y, a.u.z);
     return g.pos.length / 3 - 1;
   };
   // Грани сечения полосы: [x0, y0, x1, y1, оттенок]
@@ -567,7 +568,8 @@ export function trackMesh(track, theme) {
     f.push([pc.u1 + Rr, hr, pc.u1 + Rr, BOT, "wall"], [pc.u1 + Rr, BOT, pc.u0 - L, BOT, "bottom"]);
     return f;
   };
-  const shade = (kind, road) => (kind === "lip" ? trim : kind === "wall" ? trim.clone().multiplyScalar(0.82) : road.clone().multiplyScalar(0.5));
+  const underside = new T.Color("#724078");
+  const shade = (kind, road) => (kind === "lip" ? trim : kind === "wall" ? trim.clone().multiplyScalar(0.82) : theme.road.lacquer ? underside : road.clone().multiplyScalar(0.5));
   // Торец полосы на краю дыры: многоугольник сечения веером
   const cap = (a, pc, road) => {
     const L = pc.lipL ? LIP : 0,
@@ -604,7 +606,7 @@ export function trackMesh(track, theme) {
           t1 = put(top, prev.a, q.u1, 0.02, prev.road, (q.u1 + prev.a.half) / (2 * prev.a.half)),
           t2 = put(top, a, pc.u0, 0.02, color, u(pc.u0)),
           t3 = put(top, a, pc.u1, 0.02, color, u(pc.u1));
-        top.idx.push(t0, t2, t1, t1, t2, t3);
+        top.idx.push(t0, t1, t2, t1, t3, t2);
         // Бока, бортики, низ
         const fp = faces(q),
           fa = faces(pc);
@@ -631,7 +633,8 @@ export function trackMesh(track, theme) {
     geo.setAttribute("color", new T.Float32BufferAttribute(g.col, 3));
     geo.setAttribute("uv", new T.Float32BufferAttribute(g.uv, 2));
     geo.setIndex(g.idx);
-    geo.computeVertexNormals();
+    if (g.normals && theme.road.lacquer) geo.setAttribute("normal", new T.Float32BufferAttribute(g.normals, 3));
+    else geo.computeVertexNormals();
     return geo;
   };
   const surface = new T.Mesh(
@@ -642,7 +645,8 @@ export function trackMesh(track, theme) {
       roughness: theme.road.roughness ?? 0.35,
       metalness: theme.road.metalness ?? 0,
       clearcoat: theme.road.clearcoat ?? 0.6,
-      clearcoatRoughness: 0.2,
+      clearcoatRoughness: theme.road.lacquer ? 0.08 : 0.2,
+      envMapIntensity: theme.road.lacquer ? 0.48 : 1,
       // Светящиеся узоры у ночных тем: края, пунктир, трещины лавы
       emissive: theme.road.glow ? 0xffffff : 0x000000,
       emissiveMap: theme.road.glow || null,
@@ -657,17 +661,53 @@ export function trackMesh(track, theme) {
   surface.receiveShadow = sides.receiveShadow = true;
   const group = new T.Group();
   group.add(surface, sides);
+  if (theme.road.lacquer) group.add(lacqueredRails(S));
   return group;
 }
+
+// A rounded, continuous rail, interrupted wherever the real guardrail ends.
+// Its silhouette uses the sampled track frame, including at the top of a loop.
+function lacqueredRails(samples) {
+  const pos = [], normals = [], ids = [], sides = 8;
+  const p = new T.Vector3(), n = new T.Vector3();
+  for (const side of [-1, 1]) {
+    let last = -1;
+    for (const a of samples) {
+      if (!a.rails || a.air || a.tube) { last = -1; continue; }
+      const ring = pos.length / 3;
+      for (let j = 0; j < sides; j++) {
+        const angle = j * pie * 2 / sides;
+        n.copy(a.r).multiplyScalar(Math.cos(angle)).addScaledVector(a.u, Math.sin(angle));
+        p.copy(a.p).addScaledVector(a.r, side * (a.half + 0.12)).addScaledVector(a.u, 0.17).addScaledVector(n, 0.125);
+        pos.push(p.x, p.y, p.z);
+        normals.push(n.x, n.y, n.z);
+        if (last >= 0) {
+          const next = (j + 1) % sides;
+          ids.push(last + j, ring + j, last + next, last + next, ring + j, ring + next);
+        }
+      }
+      last = ring;
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
+  geo.setIndex(ids);
+  return new T.Mesh(geo, new T.MeshPhysicalMaterial({
+    color: "#e3154f", roughness: 0.24, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08,
+    side: T.DoubleSide,
+  }));
+}
+
 // Бортики: цепочка светящихся бусин вдоль краёв, где есть бортик
 export function railLights(track, theme) {
   const spots = [];
   for (const a of track.samples) {
-    if (!a.rails || a.tube || Math.round(a.s / DS) % 3) continue;
+    if (!a.rails || a.tube || Math.round(a.s / DS) % (theme.road.lacquer ? 10 : 3)) continue;
     for (const side of [-1, 1]) spots.push([a, side]);
   }
   const mesh = new T.InstancedMesh(
-    new T.SphereGeometry(0.14, 10, 8),
+    new T.SphereGeometry(theme.road.lacquer ? 0.075 : 0.14, 10, 8),
     // Ночью бусины без освещения: цвет горит в полную силу, как неон
     // Множитель больше 1 — бусины ярче порога свечения и сияют
     theme.railGlow

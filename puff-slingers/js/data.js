@@ -17,12 +17,12 @@ const REACH_TOP = [[450, 723], [600, 687], [700, 649], [800, 602], [900, 543], [
 const HEROES = {
   rocky: {
     r: 22, density: 0.0042, restitution: 0.34, ability: 'roar',
-    fur: ['#ffb07a', '#ff4d5e', '#b3123f'], line: '#5c0a2c', iris: '#7a2bff',
-    trail: '#ff5470', lumps: 17, vs: { wood: 1.1, ice: 1, stone: 1 }
+    fur: ['#e1aaff', '#a548e9', '#5b198d'], line: '#330d58', iris: '#ffb959',
+    trail: '#b464fa', lumps: 17, vs: { wood: 1.1, ice: 1, stone: 1 }
   },
   zip: {
     r: 20, density: 0.0034, restitution: 0.4, ability: 'dash',
-    fur: ['#fff79a', '#ffcf1f', '#e6890a'], line: '#6b3a00', iris: '#00a6c8',
+    fur: ['#ffe5a0', '#ffa326', '#d66916'], line: '#6b3a00', iris: '#00a6c8',
     trail: '#ffe14d', lumps: 15, vs: { wood: 1.4, ice: 1, stone: 0.6, steel: 0.4 }
   },
   trio: {

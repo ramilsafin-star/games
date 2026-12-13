@@ -1135,6 +1135,34 @@ export function buildWorld(scene, spline, renderer = null) {
       }
     }
 
+    // Sculpted café umbrellas give the seafront a human scale, beyond the rideable plazas.
+    const awningGeo = new T.ConeGeometry(1.43, .64, 10);
+    const mastGeo = new T.CylinderGeometry(.051,.067,2.38,7);
+    const shadeColors = [0xff6645,0x39a5a9,0xffca73,0xffebce];
+    const masts = new T.InstancedMesh(mastGeo,new T.MeshStandardMaterial({color:0xe6d7bd,roughness:.71}),openZones.length*2);
+    const awnings = new T.InstancedMesh(awningGeo,new T.MeshStandardMaterial({color:0xffffff,roughness:.8}),openZones.length*2);
+    const decor = new T.Object3D(), tint=new T.Color();
+    let parasols=0;
+    for(const z of openZones) {
+      if(z.extraW<6) continue;
+      for(const inset of [15,23]) {
+        const s=(z.start+z.end)*.5+(inset-19)*1.13;
+        if(spline.isOnBridge(s)||spline.isInTunnel(s))continue;
+        const fr=spline.sample(s);
+        decor.position.copy(fr.pos).addScaledVector(fr.right,z.side*(edgeX+z.extraW+1.4));
+        decor.position.y += 1.12;
+        decor.rotation.y=fr.yaw;
+        decor.updateMatrix();
+        masts.setMatrixAt(parasols,decor.matrix);
+        decor.position.y+=1.17;
+        decor.updateMatrix();
+        awnings.setMatrixAt(parasols,decor.matrix);
+        awnings.setColorAt(parasols,tint.setHex(shadeColors[parasols%4]));
+        parasols++;
+      }
+    }
+    if(parasols){masts.count=awnings.count=parasols;root.add(masts,awnings);}
+    else {masts.dispose();awnings.dispose();mastGeo.dispose();awningGeo.dispose();masts.material.dispose();awnings.material.dispose();}
     // Real Parked Kenney CC0 Cars tucked along curb pockets & open plazas (with colliders!)
     for (let s = 140; s < spline.length - 140; s += 195) {
       if (spline.isOnBridge(s)) continue;

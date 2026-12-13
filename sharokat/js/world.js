@@ -1,6 +1,6 @@
 // Всё, что видно вокруг шара: небо, острова, облака, арки, препятствия, кристаллы, шар и эффекты
 import * as T from "../vendor/three/three.module.min.js?v=3ef88df3";
-import { HALF, rng } from "./track.js?v=3ef88df3";
+import { HALF, Track, rng, trackMesh } from "./track.js?v=sky-ribbon-1";
 
 const pie = Math.PI;
 export const R = 0.6; // радиус шара
@@ -33,6 +33,48 @@ export function sky(scene) {
   const sun = new T.Mesh(new T.SphereGeometry(30, 24, 16), new T.MeshBasicMaterial({ color: "#fff3b0", fog: false }));
   sun.position.set(-260, 260, -420);
   dome.add(sun);
+  const haloTexture = canvasTexture(256, 256, (ctx, w, h) => {
+    const x = w / 2, y = h / 2;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, x);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.10, "#fff9e8");
+    g.addColorStop(0.16, "#ffe8aebd");
+    g.addColorStop(0.33, "#ffd2a842");
+    g.addColorStop(0.65, "#ffddec16");
+    g.addColorStop(1, "#ffe9f000");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // Narrow warm sunbeams on the sky dome. A soft taper ends before
+    // the texture edge and depth-testing lets nearby clouds cover them.
+    const rays = [
+      [0.26, 116, 5.5], [0.73, 87, 3.2], [1.32, 99, 4.7], [1.86, 74, 3.2],
+      [2.26, 113, 6.1], [2.87, 84, 3.4], [3.39, 101, 5.1], [3.95, 78, 3.2],
+      [4.47, 105, 5.7], [5.06, 82, 3.6], [5.48, 108, 5.3], [5.96, 75, 3.3],
+    ];
+    for (const [angle, length, width] of rays) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      const ray = ctx.createLinearGradient(0, 0, length, 0);
+      ray.addColorStop(0, "#fff8dcb9");
+      ray.addColorStop(0.21, "#fff3c788");
+      ray.addColorStop(0.61, "#ffeab036");
+      ray.addColorStop(1, "#fff1bd00");
+      ctx.fillStyle = ray;
+      ctx.beginPath();
+      ctx.moveTo(6, -width);
+      ctx.quadraticCurveTo(length * .51, -width * .67, length, 0);
+      ctx.quadraticCurveTo(length * .51, width * .67, 6, width);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+  const halo = new T.Sprite(new T.SpriteMaterial({ map: haloTexture, fog: false, depthWrite: false, toneMapped: false }));
+  halo.name = "vistaSunHalo";
+  halo.position.set(260, 155, -495);
+  halo.scale.set(182, 182, 1);
+  dome.add(halo);
   // Звёзды: точки на куполе, видны только в ночных темах
   const starPos = [];
   const r = rng(11);
@@ -62,6 +104,8 @@ export function sky(scene) {
       }
       col.needsUpdate = true;
       stars.visible = !!theme.stars;
+      halo.visible = !!theme.vista;
+      sun.visible = !theme.vista;
       // Ночью вместо солнца — бледная луна
       sun.material.color.set(theme.stars ? "#e8ecff" : theme.id === "lava" ? "#ffcf6b" : "#fff3b0");
       sun.scale.setScalar(theme.stars ? 0.7 : 1);
@@ -70,6 +114,145 @@ export function sky(scene) {
       dome.position.copy(p);
     },
   };
+}
+
+// A second, scenic ribbon, disconnected from every playable sample. Its
+// loop introduces the shape in the sky before the campaign teaches it.
+function skylineRide(group, track, theme) {
+  const start = track.samples[0];
+  const path = Object.assign(Object.create(Track.prototype), {
+    samples: [], s: 0, p: 0, h: 0.95, b: 0, hue: 0,
+    pos: start.p.clone().add(new T.Vector3(-29, -5, -39)),
+  });
+  const deck = { half: 1.92 };
+  for (let j = 0; j < 17; j++) path.step(deck);
+  const loopSteps = 116;
+  for (let j = 1; j <= loopSteps; j++) {
+    path.p = j * 2 * pie / loopSteps;
+    path.step({ ...deck, kind: "loop" }, 0.036);
+  }
+  path.p = 0;
+  for (let j = 0; j < 85; j++) {
+    path.h -= (2.31 / 85) * Math.sin(j * pie / 85) * 1.57;
+    path.p = 0.28 * Math.sin(j * 2 * pie / 85);
+    path.b = 0.38 * Math.sin(j * pie / 85);
+    path.step(deck);
+  }
+  for (let j = 0; j < 33; j++) {
+    path.p = -0.12 - 0.25 * j / 33;
+    path.step(deck);
+  }
+  const ride = trackMesh(path, theme);
+  group.add(ride);
+  const footing = start.p.y - 53;
+  const posts = path.samples.filter((a, i) => a.kind !== "loop" && i % 17 === 0);
+  const pillar = new T.InstancedMesh(new T.CylinderGeometry(0.3, 0.46, 1, 8),
+    new T.MeshStandardMaterial({ color: "#815c92", roughness: 0.62 }), posts.length);
+  const m = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3();
+  posts.forEach((a, i) => {
+    const h = a.p.y - footing - 0.27;
+    m.compose(new T.Vector3(a.p.x, footing + h / 2, a.p.z), q, sc.set(1, h, 1));
+    pillar.setMatrixAt(i, m);
+  });
+  group.add(pillar);
+}
+
+// Sculpted, world-space cloud banks. Buffers are instanced by cluster: one
+// draw call and no stacked transparent planes across the touch screen.
+function cloudBanks(group, track) {
+  const rand = rng(1347 + track.level);
+  const clusters = [];
+  const clear = (p, gap) => track.samples.every((a, i) => i % 8 || a.p.distanceToSquared(p) > gap * gap);
+  const add = (p, r, count, spread) => {
+    if (clear(p, r * 1.25)) clusters.push({ p, r, count, spread });
+  };
+  for (let s = -28; s < track.length + 36; s += 20 + rand() * 14) {
+    const fr = track.at(s);
+    for (const side of [-1, 1]) {
+      const p = fr.p.clone().add(new T.Vector3(fr.r.x, 0, fr.r.z).normalize().multiplyScalar(side * (15 + rand() * 9)));
+      const r = 5 + rand() * 3;
+      p.y -= 9 + rand() * 7;
+      if (s < 0) p.z -= s;
+      add(p, r, 8, 1);
+      const far = fr.p.clone().add(new T.Vector3(fr.r.x, 0, fr.r.z).normalize().multiplyScalar(side * (32 + rand() * 88)));
+      far.addScaledVector(fr.f, 18 - rand() * 36);
+      far.y -= 20 + rand() * 13;
+      add(far, 12 + rand() * 9, 6, 1.5);
+    }
+    const beneath = fr.p.clone().add(new T.Vector3(rand() * 24 - 12, -24 - rand() * 16, rand() * 18 - 9));
+    add(beneath, 10 + rand() * 9, 7, 1.9);
+  }
+  // Layer behind the opening loop and first jump. These are geometry at
+  // distinct depths rather than clouds pasted onto the screen or the skybox.
+  const start = track.samples[0].p;
+  for (const [x, y, z, r] of [[-98, 17, -102, 14], [-65, -2, -105, 13], [-25, 16, -142, 13],
+    [36, 11, -151, 18], [95, 4, -188, 21], [125, 29, -220, 17], [-50, 25, -226, 18], [20, 7, -295, 15]]) {
+    add(start.clone().add(new T.Vector3(x, y, z)), r, 8, 0.96);
+  }
+  const geo = new T.SphereGeometry(1, 20, 14);
+  const p = new T.Vector3(), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const r = 1 + 0.046 * Math.sin(8 * p.x + 2 * p.y) * Math.cos(7 * p.z - 3 * p.y)
+      + 0.018 * Math.cos(17 * p.x + 11 * p.z) * Math.sin(15 * p.y);
+    p.multiplyScalar(r);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  geo.computeVertexNormals();
+  const mat = new T.ShaderMaterial({
+    uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {
+      shadow: { value: new T.Color("#7a87c9") },
+      mid: { value: new T.Color("#b1c7f5") },
+      light: { value: new T.Color("#fff7fb") },
+    }]),
+    fog: true,
+    vertexShader: `
+      varying vec3 localPos, worldNormal, worldPos;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        mat3 basis = mat3(modelMatrix * instanceMatrix);
+        worldNormal = basis * (normal / vec3(dot(basis[0],basis[0]), dot(basis[1],basis[1]), dot(basis[2],basis[2])));
+        localPos = position;
+        worldPos = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 shadow, mid, light;
+      varying vec3 localPos, worldNormal, worldPos;
+      #include <fog_pars_fragment>
+      void main() {
+        vec3 n = normalize(worldNormal);
+        float key = dot(n, normalize(vec3(0.55, 0.91, -0.44)));
+        float detail = sin(worldPos.x * 2.2 + sin(worldPos.z * 1.9)) * cos(worldPos.y * 1.7 - worldPos.z * 0.4) * .028;
+        float cap = smoothstep(-.4, .75, localPos.y * .64 + key * .53 + detail);
+        vec3 lit = mix(shadow, mid, smoothstep(-.78, .36, localPos.y * .75 + key * .28));
+        vec3 cloud = mix(lit, light, cap);
+        gl_FragColor = vec4(cloud, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  });
+  const total = clusters.reduce((n, c) => n + c.count, 0);
+  const mesh = new T.InstancedMesh(geo, mat, total);
+  let i = 0;
+  const m = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  for (const { p: center, r, count, spread } of clusters) {
+    const a = rand() * 2 * pie, dx = Math.cos(a), dz = Math.sin(a);
+    for (let j = 0; j < count; j++) {
+      const off = j < 1 ? 0 : (j / count - 0.5) * r * 2.9 * spread;
+      const d = j < 1 ? r * 0.85 : r * (0.26 + rand() * 0.53);
+      p.copy(center);
+      p.x += off * dx + (rand() - 0.5) * r * 0.27;
+      p.z += off * dz + (rand() - 0.5) * r * 0.43;
+      p.y += r * (rand() * 0.59 - 0.26);
+      m.compose(p, q.setFromAxisAngle(up, a + rand() * 2), sc.set(d * 1.12, d * (0.69 + rand() * 0.18), d));
+      mesh.setMatrixAt(i++, m);
+    }
+  }
+  group.add(mesh);
 }
 
 // ---------- Пейзаж вокруг трассы: острова, деревья, облака, шары, радуги или планеты ----------
@@ -87,60 +270,77 @@ export function scenery(scene, track, theme) {
       side = rand() < 0.5 ? -1 : 1;
     const p = fr.p.clone().add(new T.Vector3(fr.r.x, 0, fr.r.z).normalize().multiplyScalar(side * (11 + rand() * 24)));
     p.y -= 5 + rand() * 16;
-    if (free(p, 11)) islands.push({ p, size: 4 + rand() * 6, hue: rand() });
+    if (!theme.vista && free(p, 11)) islands.push({ p, size: 4 + rand() * 6, hue: rand() });
     const q = fr.p.clone().add(new T.Vector3((rand() - 0.5) * 110, -14 + rand() * 34, (rand() - 0.5) * 110));
-    if (free(q, 14)) clouds.push({ p: q, size: 3 + rand() * 6 });
+    if (!theme.vista && free(q, 14)) clouds.push({ p: q, size: 3 + rand() * 6 });
     if (rand() < 0.35) {
       const b = fr.p.clone().add(new T.Vector3((rand() - 0.5) * 60, 6 + rand() * 18, (rand() - 0.5) * 60));
       if (free(b, 8)) balloons.push({ p: b, c: candy[Math.floor(rand() * candy.length)], phase: rand() * 6 });
+    }
+  }
+  if (theme.decor === "rainbow" && !theme.vista) {
+    for (let j = 0; j < 17; j++) {
+      const fr = track.at(13 + j * 7);
+      const side = j % 2 ? -1 : 1;
+      const p = fr.p.clone().addScaledVector(fr.r, side * (11 + rand() * 17));
+      p.y -= 4 + rand() * 6;
+      if (free(p, 8)) clouds.push({ p, size: 3.8 + rand() * 5.2 });
     }
   }
   const m = new T.Matrix4(),
     q = new T.Quaternion(),
     sc = new T.Vector3(),
     color = new T.Color();
-  // Острова: каменный конус снизу, шапка травы (или снега, или карамели) и деревья
-  const rock = new T.InstancedMesh(new T.ConeGeometry(1, 1.6, 7).rotateX(pie), new T.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), islands.length);
-  const grass = new T.InstancedMesh(new T.CylinderGeometry(1.05, 1, 0.35, 16), new T.MeshStandardMaterial({ roughness: 0.6 }), islands.length);
-  const trunks = new T.InstancedMesh(new T.CylinderGeometry(0.12, 0.16, 1, 6), new T.MeshStandardMaterial({ color: "#a3704a" }), islands.length * 3);
-  // У ёлок на льду крона — конус, у ночных тем кроны светятся
-  const crownGeo = theme.pines ? new T.ConeGeometry(0.9, 2, 9) : new T.SphereGeometry(1, 14, 10);
-  const crownMat = theme.glowCrowns ? new T.MeshBasicMaterial() : new T.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 0.5 });
-  const crowns = new T.InstancedMesh(crownGeo, crownMat, islands.length * 3);
-  islands.forEach((it, i) => {
-    sc.set(it.size, it.size, it.size);
-    m.compose(it.p.clone().add(new T.Vector3(0, -it.size * 0.8, 0)), q.identity(), sc);
-    rock.setMatrixAt(i, m);
-    rock.setColorAt(i, theme.rock(it.hue));
-    m.compose(it.p, q, sc.set(it.size, it.size * 0.6, it.size));
-    grass.setMatrixAt(i, m);
-    grass.setColorAt(i, theme.grass(it.hue));
-    for (let k = 0; k < 3; k++) {
-      const a = k * 2.1 + it.hue * 6,
-        d = it.size * 0.5,
-        tp = it.p.clone().add(new T.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d)),
-        h = 1.4 + ((k + it.hue * 3) % 1) * 1.6;
-      m.compose(tp.clone().add(new T.Vector3(0, h / 2, 0)), q, sc.set(1, h, 1));
-      trunks.setMatrixAt(i * 3 + k, m);
-      m.compose(tp.clone().add(new T.Vector3(0, h + 0.6, 0)), q, sc.setScalar(0.9 + (k % 2) * 0.3));
-      crowns.setMatrixAt(i * 3 + k, m);
-      crowns.setColorAt(i * 3 + k, color.set(theme.crowns[(i + k) % theme.crowns.length]));
+  if (theme.vista) cloudBanks(group, track);
+  else {
+    // Острова: каменный конус снизу, шапка травы (или снега, или карамели) и деревья
+    const rock = new T.InstancedMesh(new T.ConeGeometry(1, 1.6, 7).rotateX(pie), new T.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), islands.length);
+    const grass = new T.InstancedMesh(new T.CylinderGeometry(1.05, 1, 0.35, 16), new T.MeshStandardMaterial({ roughness: 0.6 }), islands.length);
+    const trunks = new T.InstancedMesh(new T.CylinderGeometry(0.12, 0.16, 1, 6), new T.MeshStandardMaterial({ color: "#a3704a" }), islands.length * 3);
+    // У ёлок на льду крона — конус, у ночных тем кроны светятся
+    const crownGeo = theme.pines ? new T.ConeGeometry(0.9, 2, 9) : new T.SphereGeometry(1, 14, 10);
+    const crownMat = theme.glowCrowns ? new T.MeshBasicMaterial() : new T.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 0.5 });
+    const crowns = new T.InstancedMesh(crownGeo, crownMat, islands.length * 3);
+    islands.forEach((it, i) => {
+      sc.set(it.size, it.size, it.size);
+      m.compose(it.p.clone().add(new T.Vector3(0, -it.size * 0.8, 0)), q.identity(), sc);
+      rock.setMatrixAt(i, m);
+      rock.setColorAt(i, theme.rock(it.hue));
+      m.compose(it.p, q, sc.set(it.size, it.size * 0.6, it.size));
+      grass.setMatrixAt(i, m);
+      grass.setColorAt(i, theme.grass(it.hue));
+      for (let k = 0; k < 3; k++) {
+        const a = k * 2.1 + it.hue * 6,
+          d = it.size * 0.5,
+          tp = it.p.clone().add(new T.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d)),
+          h = 1.4 + ((k + it.hue * 3) % 1) * 1.6;
+        m.compose(tp.clone().add(new T.Vector3(0, h / 2, 0)), q, sc.set(1, h, 1));
+        trunks.setMatrixAt(i * 3 + k, m);
+        m.compose(tp.clone().add(new T.Vector3(0, h + 0.6, 0)), q, sc.setScalar(0.9 + (k % 2) * 0.3));
+        crowns.setMatrixAt(i * 3 + k, m);
+        crowns.setColorAt(i * 3 + k, color.set(theme.crowns[(i + k) % theme.crowns.length]));
+      }
+    });
+    group.add(rock, grass, trunks, crowns);
+    // Облака: несколько шаров в кучке, цвет по теме (у вулкана — дым)
+    const puffs = new T.InstancedMesh(new T.SphereGeometry(1, 14, 10), new T.MeshStandardMaterial({ color: theme.cloud, roughness: 1 }), clouds.length * 4);
+    clouds.forEach((c, i) => {
+      for (let k = 0; k < 4; k++) {
+        m.compose(
+          c.p.clone().add(new T.Vector3((k - 1.5) * c.size * 0.6, (k % 2) * c.size * 0.25, (k % 3) * 0.6)),
+          q.identity(),
+          sc.set(c.size * (0.7 + (k % 2) * 0.3), c.size * 0.55, c.size * 0.6),
+        );
+        puffs.setMatrixAt(i * 4 + k, m);
+      }
+    });
+    // The cloud bank stays below the playable ribbon; alternating cool bases
+    // give its overlapping volumes a readable silhouette in the bright sky.
+    for (let i = 0; i < clouds.length * 4; i++) {
+      puffs.setColorAt(i, color.set(i % 4 === 2 ? "#f7e9ff" : i % 4 === 0 ? "#dbe6ff" : "#ffffff"));
     }
-  });
-  group.add(rock, grass, trunks, crowns);
-  // Облака: несколько шаров в кучке, цвет по теме (у вулкана — дым)
-  const puffs = new T.InstancedMesh(new T.SphereGeometry(1, 14, 10), new T.MeshStandardMaterial({ color: theme.cloud, roughness: 1 }), clouds.length * 4);
-  clouds.forEach((c, i) => {
-    for (let k = 0; k < 4; k++) {
-      m.compose(
-        c.p.clone().add(new T.Vector3((k - 1.5) * c.size * 0.6, (k % 2) * c.size * 0.25, (k % 3) * 0.6)),
-        q.identity(),
-        sc.set(c.size * (0.7 + (k % 2) * 0.3), c.size * 0.55, c.size * 0.6),
-      );
-      puffs.setMatrixAt(i * 4 + k, m);
-    }
-  });
-  group.add(puffs);
+    group.add(puffs);
+  }
   // Воздушные шары (ночью — светящиеся фонарики)
   const balls = new T.InstancedMesh(
     new T.SphereGeometry(1.6, 18, 14),
@@ -156,7 +356,9 @@ export function scenery(scene, track, theme) {
     baskets.setMatrixAt(i, m);
   });
   group.add(balls, baskets);
-  if (theme.decor === "rainbow") {
+  if (theme.vista) {
+    skylineRide(group, track, theme);
+  } else if (theme.decor === "rainbow") {
     // Две радуги вдали
     const bands = ["#ff5c7a", "#ff9e4a", "#ffd84a", "#5ed69a", "#58b4ff", "#a67cff"];
     for (const [s, side] of [
@@ -255,13 +457,13 @@ export function supports(scene, track, theme) {
   for (const a of track.samples) low = Math.min(low, a.p.y);
   // Над водой трасса ниже, чтобы волны и блики было видно
   const floor = low - (theme.water ? 20 : 34);
-  for (let i = 0; i < track.samples.length; i += 14) {
+  for (let i = theme.vista ? 16 : 0; i < track.samples.length; i += theme.vista ? 34 : 14) {
     const a = track.samples[i];
     // Опоры только под дорожкой, которая лежит «нормально» (не в петле, не в трубе, не в прыжке)
     if (a.air || a.gaps || a.u.y < 0.8 || a.kind === "loop") continue;
-    for (const side of [-1, 1]) legs.push([a.p.clone().addScaledVector(a.r, side * (a.half * 0.7)).addScaledVector(a.u, -0.4), a.hue]);
+    for (const side of theme.vista ? [0] : [-1, 1]) legs.push([a.p.clone().addScaledVector(a.r, side * (a.half * 0.7)).addScaledVector(a.u, -0.4), a.hue]);
   }
-  const mesh = new T.InstancedMesh(new T.CylinderGeometry(0.16, 0.24, 1, 8), new T.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 0.8 }), legs.length);
+  const mesh = new T.InstancedMesh(new T.CylinderGeometry(theme.vista ? 0.4 : 0.16, theme.vista ? 0.51 : 0.24, 1, 8), new T.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 0.8 }), legs.length);
   const m = new T.Matrix4(),
     q = new T.Quaternion(),
     sc = new T.Vector3();
@@ -275,7 +477,7 @@ export function supports(scene, track, theme) {
   const c = track.samples[Math.floor(track.samples.length / 2)].p;
   let water = null;
   if (theme.water) water = ocean(scene, c, floor + 2, theme);
-  else {
+  else if (!theme.vista) {
     const sea = new T.Mesh(new T.CircleGeometry(900, 48), new T.MeshBasicMaterial({ color: theme.sea }));
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(c.x, floor + 2, c.z);
@@ -284,15 +486,17 @@ export function supports(scene, track, theme) {
   if (theme.decor === "city") towers(scene, track, floor + 2);
   const rand = rng(31 + track.level);
   // Над водой — редкие клочки тумана, без воды — плотное море облаков
-  const n = theme.water ? 50 : 260;
-  const puffs = new T.InstancedMesh(new T.SphereGeometry(1, 12, 8), new T.MeshStandardMaterial({ color: theme.cloud, roughness: 1 }), n);
-  for (let i = 0; i < n; i++) {
-    const a = track.samples[Math.floor(rand() * track.samples.length)].p;
-    const r = (theme.water ? 3 : 6) + rand() * (theme.water ? 6 : 12);
-    m.compose(new T.Vector3(a.x + (rand() - 0.5) * 160, floor + 2 + r * (theme.water ? 0.6 : 0.25), a.z + (rand() - 0.5) * 160), q, sc.set(r * 1.4, r * 0.55, r));
-    puffs.setMatrixAt(i, m);
+  if (!theme.vista) {
+    const n = theme.water ? 50 : 260;
+    const puffs = new T.InstancedMesh(new T.SphereGeometry(1, 12, 8), new T.MeshStandardMaterial({ color: theme.cloud, roughness: 1 }), n);
+    for (let i = 0; i < n; i++) {
+      const a = track.samples[Math.floor(rand() * track.samples.length)].p;
+      const r = (theme.water ? 3 : 6) + rand() * (theme.water ? 6 : 12);
+      m.compose(new T.Vector3(a.x + (rand() - 0.5) * 160, floor + 2 + r * (theme.water ? 0.6 : 0.25), a.z + (rand() - 0.5) * 160), q, sc.set(r * 1.4, r * 0.55, r));
+      puffs.setMatrixAt(i, m);
+    }
+    scene.add(puffs);
   }
-  scene.add(puffs);
   // Радужные кольца над катапультой: шар пролетает сквозь них
   const bands = ["#ff4f7b", "#ffc93c", "#2fd0a6", "#4aa3ff", "#b06cff"];
   for (const s of track.rings) {
@@ -536,14 +740,40 @@ const chevrons = canvasTexture(128, 128, (ctx) => {
 chevrons.wrapT = T.RepeatWrapping;
 chevrons.repeat.set(1, 2);
 export function boostPads(scene, track) {
-  const look = new T.MeshBasicMaterial({ map: chevrons, color: "#ffe14d", transparent: true, depthWrite: false, side: T.DoubleSide });
+  const look = new T.MeshBasicMaterial({ map: chevrons, color: "#fff2a1", transparent: true, depthWrite: false, side: T.DoubleSide });
+  const enamel = new T.MeshPhysicalMaterial({
+    color: "#e89617", emissive: "#c56004", emissiveIntensity: 0.42, roughness: 0.29, clearcoat: 1, side: T.DoubleSide,
+  });
+  const padding = new T.Vector3();
   for (const b of track.boosts) {
-    const fr = track.at(b.s + 2),
-      pad = new T.Mesh(new T.PlaneGeometry(HALF * 1.6, 4), look);
-    place(pad, fr, 0, 0.06, 0);
-    pad.rotateX(-pie / 2);
-    pad.renderOrder = 1;
-    scene.add(pad);
+    for (const arrows of [false, true]) {
+      const positions = [], uv = [], idx = [];
+      const fr = {};
+      for (let j = 0; j <= 10; j++) {
+        const t = j / 10;
+        track.at(b.s - 0.4 + t * 4.8, fr);
+        const width = Math.min(HALF, fr.half) * (arrows ? 0.66 : 0.79) * (j && j < 10 ? 1 : 0.87);
+        for (const side of [-1, 1]) {
+          padding.copy(fr.p).addScaledVector(fr.r, width * side).addScaledVector(fr.u, arrows ? 0.065 : 0.042);
+          positions.push(...padding.toArray());
+          uv.push(side === -1 ? 0 : 1, t);
+        }
+        const v = j * 2;
+        if (j) idx.push(v - 2, v - 1, v, v, v - 1, v + 1);
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+      geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new T.Mesh(geo, arrows ? look : enamel);
+      if (arrows) mesh.renderOrder = 1;
+      scene.add(mesh);
+    }
+  }
+  if (!track.boosts.length) {
+    look.dispose();
+    enamel.dispose();
   }
   return chevrons;
 }
@@ -688,18 +918,18 @@ function brilliant() {
 export function gemField(scene, track) {
   const geo = brilliant();
   geo.computeVertexNormals();
-  const look = new T.MeshPhysicalMaterial({ roughness: 0.06, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.04, iridescence: 0.5, flatShading: true, envMapIntensity: 2.4 });
+  const look = new T.MeshPhysicalMaterial({ roughness: 0.06, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.04, iridescence: 0.5, flatShading: true, envMapIntensity: 1.15 });
   // Свечение цветом самого кристалла: ярче порога свечения, поэтому вокруг граней мягкий ореол
   look.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
-      "#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance += vColor * 0.8;\n#endif",
+      "#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance += vColor * 0.32;\n#endif",
     );
   };
   const n = track.gems.length;
   const mesh = new T.InstancedMesh(geo, look, n);
   // Искорка-блик: маленькая звёздочка, вспыхивает то на одном, то на другом кристалле
-  const glint = new T.InstancedMesh(new T.OctahedronGeometry(0.11, 0), new T.MeshBasicMaterial({ color: new T.Color(3, 3, 3), toneMapped: false }), n);
+  const glint = new T.InstancedMesh(new T.OctahedronGeometry(0.085, 0), new T.MeshBasicMaterial({ color: new T.Color(2, 2, 2), toneMapped: false }), n);
   mesh.frustumCulled = glint.frustumCulled = false;
   const color = new T.Color(),
     m = new T.Matrix4(),
@@ -718,7 +948,7 @@ export function gemField(scene, track) {
     color.set(palette[(i + Math.floor(g.s / 37)) % palette.length]);
     mesh.setColorAt(i, color);
     q.setFromAxisAngle(up, i);
-    m.compose(g.pos, q, sc.setScalar(1.15));
+    m.compose(g.pos, q, sc.setScalar(0.82));
     mesh.setMatrixAt(i, m);
     m.compose(g.pos, q, sc.setScalar(0));
     glint.setMatrixAt(i, m);
@@ -744,7 +974,7 @@ export function gemField(scene, track) {
         g.shown = true;
         q.setFromAxisAngle(up, t * 2.4 + i);
         at.copy(g.pos).setY(g.pos.y + Math.sin(t * 3 + i) * 0.15);
-        m.compose(at, q, sc.setScalar(1.15));
+        m.compose(at, q, sc.setScalar(0.82));
         mesh.setMatrixAt(i, m);
         const flash = Math.max(0, Math.sin(t * 2.6 + i * 1.7) - 0.8) / 0.2;
         at.y += 0.3;
@@ -779,7 +1009,35 @@ export const skins = [
 ];
 // Рисунки на шаре: развёртка 512×256, по горизонтали — вокруг шара
 const painters = {
-  rainbow: (ctx) => candy.concat(candy).forEach((c, i) => ((ctx.fillStyle = c), ctx.fillRect(i * 43, 0, 44, 256))),
+  rainbow: (ctx, w, h) => {
+    // Stripe coordinate on the sphere, rather than straight rows on a
+    // flattened UV map: the pigment waves meet seamlessly at the poles.
+    const color = [[132, 18, 184], [21, 108, 237], [15, 188, 58], [255, 202, 7],
+      [255, 112, 7], [239, 30, 45], [184, 3, 70]];
+    const cells = ctx.createImageData(w, h);
+    const ys = Array.from({ length: h }, (_, i) => [Math.sin(pie * (i + 0.5) / h), Math.cos(pie * (i + 0.5) / h)]);
+    const xs = Array.from({ length: w }, (_, i) => [Math.cos(pie * 2 * (i + 0.5) / w), Math.sin(pie * 2 * (i + 0.5) / w)]);
+    for (let y = 0; y < h; y++) {
+      const [sin, vy] = ys[y];
+      for (let x = 0; x < w; x++) {
+        const vx = sin * xs[x][0], vz = sin * xs[x][1];
+        const d = vy * 0.8 + vx * 0.46 + vz * 0.18 + Math.sin(vz * 4 + vy * 1.5) * 0.16;
+        const band = T.MathUtils.clamp((0.5 + 0.53 * d) * color.length, 0, color.length - 0.001);
+        const index = Math.floor(band), blend = T.MathUtils.smoothstep(band - index, 0.92, 1.0);
+        const a = color[index], b = color[Math.min(color.length - 1, index + 1)];
+        const i = (y * w + x) * 4;
+        const u = band - index;
+        const lip = Math.exp(-Math.pow((u - .885) * 37, 2)) * .145;
+        const pigment = .965 + .075 * Math.cos(Math.PI * (u - .23));
+        for (let k = 0; k < 3; k++) {
+          const base = (a[k] + (b[k] - a[k]) * blend) * pigment;
+          cells.data[i + k] = base + (255 - base) * lip;
+        }
+        cells.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(cells, 0, 0);
+  },
   melon: (ctx) => {
     ctx.fillStyle = "#3fa34d";
     ctx.fillRect(0, 0, 512, 256);
@@ -952,7 +1210,11 @@ export function skinMaterial(id) {
   if (skinLooks.has(id)) return skinLooks.get(id);
   const map = painters[id] ? canvasTexture(512, 256, painters[id]) : null;
   let mat;
-  if (id === "disco") mat = new T.MeshPhysicalMaterial({ map, metalness: 1, roughness: 0.12 });
+  if (id === "rainbow") mat = new T.MeshPhysicalMaterial({
+    map, roughness: 0.175, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.072,
+    envMapIntensity: 1.42, specularIntensity: 1,
+  });
+  else if (id === "disco") mat = new T.MeshPhysicalMaterial({ map, metalness: 1, roughness: 0.12 });
   else if (id === "gold") mat = new T.MeshPhysicalMaterial({ color: "#ffcf4a", metalness: 1, roughness: 0.16, clearcoat: 1 });
   else if (id === "pearl") mat = new T.MeshPhysicalMaterial({ color: "#fff8fb", roughness: 0.12, iridescence: 1, iridescenceIOR: 1.4, clearcoat: 1, sheen: 1, sheenColor: new T.Color("#ffd6f0") });
   else if (id === "neon" || id === "lava" || id === "stars")
@@ -964,6 +1226,7 @@ export function skinMaterial(id) {
 }
 export function ballMesh(scene, skin) {
   const ball = new T.Mesh(new T.SphereGeometry(R, 48, 32), skinMaterial(skin));
+  ball.rotation.set(0.65, -0.75, -0.27);
   ball.castShadow = true;
   scene.add(ball);
   return ball;
@@ -971,10 +1234,10 @@ export function ballMesh(scene, skin) {
 
 // ---------- Эффекты: след, искры, фейерверк ----------
 export function effects(scene) {
-  const trailCount = 16;
+  const trailCount = 12;
   const trail = new T.InstancedMesh(
-    new T.SphereGeometry(R * 0.4, 12, 8),
-    new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }),
+    new T.SphereGeometry(R * 0.24, 10, 7),
+    new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false }),
     trailCount,
   );
   trail.frustumCulled = false;
@@ -989,6 +1252,8 @@ export function effects(scene) {
   sparks.frustumCulled = false;
   const pool = Array.from({ length: sparkCount }, () => ({ p: new T.Vector3(), v: new T.Vector3(), life: 0, max: 1 }));
   const color = new T.Color(), m = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3();
+  const sparkAxis = new T.Vector3(0, 1, 0), direction = new T.Vector3(), trailMid = new T.Vector3();
+  const sparksGold = ["#fff4ba", "#ffe343", "#ffae25"];
   for (let i = 0; i < sparkCount; i++) sparks.setColorAt(i, color.set(candy[i % candy.length]));
   scene.add(sparks);
   let next = 0;
@@ -999,10 +1264,25 @@ export function effects(scene) {
         const s = pool[next];
         next = (next + 1) % sparkCount;
         s.p.copy(at);
+        s.streak = false;
+        sparks.setColorAt((next + sparkCount - 1) % sparkCount, color.set(candy[k % candy.length]));
         s.v.set((Math.random() - 0.5) * 2, Math.random() * 0.8 + 0.2, (Math.random() - 0.5) * 2).normalize().multiplyScalar(speed * (0.5 + Math.random() * 0.6));
         s.v.y += up;
         s.life = s.max = life * (0.7 + Math.random() * 0.5);
       }
+      sparks.instanceColor.needsUpdate = true;
+    },
+    streak(at, forward, right, upwards) {
+      for (let k = 0; k < 3; k++) {
+        const s = pool[next];
+        s.p.copy(at).addScaledVector(right, (Math.random() - 0.5) * 0.45);
+        s.v.copy(forward).multiplyScalar(-5.3 - Math.random() * 5).addScaledVector(right, (Math.random() - 0.5) * 4).addScaledVector(upwards, 0.5 + Math.random() * 1.5);
+        s.life = s.max = 0.22 + Math.random() * 0.14;
+        s.streak = true;
+        sparks.setColorAt(next, color.set(sparksGold[k]));
+        next = (next + 1) % sparkCount;
+      }
+      sparks.instanceColor.needsUpdate = true;
     },
     clear() {
       filled = 0;
@@ -1023,10 +1303,19 @@ export function effects(scene) {
       }
       for (let i = 0; i < trailCount; i++) {
         const idx = (head + i * 2) % history.length;
-        const p = history[idx];
+        const p = history[(idx + 1) % history.length];
+        const older = history[(idx + 3) % history.length];
         const k = 1 - i / trailCount;
-        const visible = show && i * 2 < filled;
-        m.compose(p, q.identity(), sc.setScalar(visible ? k * 0.9 : 0));
+        const visible = show && i * 2 + 3 < filled;
+        direction.subVectors(p, older);
+        const length = direction.length();
+        if (length > 1e-4) q.setFromUnitVectors(sparkAxis, direction.multiplyScalar(1 / length));
+        else q.identity();
+        trailMid.copy(p).lerp(older, 0.5);
+        // Keep the rainbow stretched along the world-space roll; a scene
+        // change or teleport must never paint a long ribbon across the sky.
+        const drawing = visible && length > .025 && length < 7;
+        m.compose(trailMid, q, drawing ? sc.set(.27 + k * .37, Math.max(.15, 3.82 * length), .25 + k * .25) : sc.setScalar(0));
         trail.setMatrixAt(i, m);
         if (rainbow) {
           color.setHSL((i / trailCount + (head * 0.03)) % 1, 0.9, 0.6);
@@ -1046,8 +1335,13 @@ export function effects(scene) {
           s.p.addScaledVector(s.v, dt);
         }
         const k = Math.max(0, s.life / s.max);
-        q.setFromAxisAngle(sc.set(0.3, 1, 0.2).normalize(), s.life * 12);
-        m.compose(s.p, q, sc.setScalar(k * 1.4));
+        if (s.streak) {
+          q.setFromUnitVectors(sparkAxis, direction.copy(s.v).normalize());
+          m.compose(s.p, q, sc.set(k * 0.48, k * 5.6, k * 0.48));
+        } else {
+          q.setFromAxisAngle(sc.set(0.3, 1, 0.2).normalize(), s.life * 12);
+          m.compose(s.p, q, sc.setScalar(k * 1.4));
+        }
         sparks.setMatrixAt(i, m);
       }
       sparks.instanceMatrix.needsUpdate = true;

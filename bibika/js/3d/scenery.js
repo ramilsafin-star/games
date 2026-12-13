@@ -243,7 +243,7 @@ export function skyColors(world) {
 }
 // Земля: пятна и точки вместо заливки одним цветом
 const GROUND_TONES = [
-  ["#6fbf4a", "#4f9f3a", "#9bd85f"],
+  ["#77a943", "#507d36", "#a9c962"],
   ["#63c244", "#3f9e36", "#a5e05a"],
   ["#e8b45e", "#cf9342", "#f7d78a"],
   ["#f2f8fc", "#cfe3f0", "#ffffff"],
@@ -405,24 +405,32 @@ function backdropTexture(wi) {
         g.globalAlpha = 1;
       };
     g.clearRect(0, 0, W, H);
-    if (wi === 0) {
-      for (let row = 0; row < 3; row++) {
-        const shade = ["#a9c6dc", "#86a8c4", "#688bab"][row];
-        for (let x = 0; x < W; x += 20 + rng() * 34) {
-          const w = 16 + rng() * 34,
-            h = 40 + rng() * (150 - row * 34);
-          g.fillStyle = shade;
-          g.fillRect(x, H - h, w, h);
-          g.fillStyle = "#fff3b8";
-          for (let wy = H - h + 5; wy < H - 6; wy += 9)
-            for (let wx = x + 3; wx < x + w - 3; wx += 7)
-              if (rng() > 0.72) g.fillRect(wx, wy, 3, 4);
+    if (wi <= 1) {
+      // Layered Alpine skyline, painted in texture space so it stays inexpensive on phones.
+      ridge("#92b8cf", 219, 92, 0.42, 0.76);
+      for (let i = 0; i < 9; i++) {
+        const mid = i * W / 9 + 35 + rng() * 110;
+        const peak = 36 + rng() * 66, half = 105 + rng() * 65;
+        const face = (color, points) => {
+          g.fillStyle = color;
+          g.beginPath();
+          points.forEach(([x, y], j) => j ? g.lineTo(x, y) : g.moveTo(x, y));
+          g.closePath();
+          g.fill();
+        };
+        for (const shift of [-W, 0, W]) {
+          const x = mid + shift;
+          face("#6696af", [[x - half, 239], [x - 26, peak + 30], [x, peak],
+            [x + 25, peak + 33], [x + half, 239]]);
+          face("#87b4c8", [[x - half, 239], [x - 26, peak + 30], [x, peak],
+            [x - 6, peak + 62], [x + 10, peak + 84], [x - 19, 239]]);
+          face("#e7f2f4", [[x - 43, peak + 57], [x - 26, peak + 30], [x, peak],
+            [x + 25, peak + 33], [x + 44, peak + 62], [x + 12, peak + 45],
+            [x + 9, peak + 64], [x - 9, peak + 40]]);
         }
       }
-    } else if (wi === 1) {
-      ridge("#a9d4b0", 210, 70, 0.3, 0.9);
-      ridge("#7fc070", 236, 62, 0.25);
-      ridge("#58a84c", 250, 42, 0.2);
+      ridge("#7eae85", 240, 58, 0.42);
+      ridge("#598c65", 256, 39, 0.35);
     } else if (wi === 2) {
       ridge("#f2b483", 205, 44, 0.3, 0.85);
       for (let i = 0; i < 16; i++) {
@@ -1387,6 +1395,120 @@ function tunnel(group, b, index, zone, wi) {
   }
 }
 // Детали мира подальше от дороги: они и создают ощущение места
+// Garden details are merged into the existing tile batches; no extra per-flower draws.
+const flowerOval = new T.SphereGeometry(1, 6, 4);
+function vergeGarden(b, start, z, side, rng) {
+  const oval = (x, y, z, w, h, l, color) => b.part(flowerOval, material(color), x, y, z, w, h, l);
+  const pos = (offset, t) => bend(start - z - t) + side * offset;
+  for (let k = 0; k < 15; k++) {
+    const t = -6.2 + k * 0.84 + rng() * 0.36;
+    const x = pos(8.85 + rng() * 1.65, t);
+    const y = 0.19 + rng() * 0.32;
+    const shade = ["#8655d7", "#ac68e7", "#f7eac6", "#f6ca52"][k % 4];
+    b.trunk(x, y / 2, z + t, 0.025, y, "#3f7831");
+    oval(x + side * 0.085, y * 0.52, z + t, 0.14, 0.04, 0.08, "#71a83c");
+    if (k % 4 < 2) {
+      for (let row = 0; row < 3; row++)
+        oval(x, y + row * 0.085, z + t, 0.125 - row * 0.025, 0.075, 0.1, shade);
+    } else {
+      for (let n = 0; n < 5; n++) {
+        const a = n * Math.PI * 0.4;
+        oval(x + Math.cos(a) * 0.1, y, z + t + Math.sin(a) * 0.1,
+          0.088, 0.05, 0.086, shade);
+      }
+      oval(x, y + 0.035, z + t, 0.061, 0.045, 0.061, "#ed9e2f");
+    }
+  }
+  b.part(assetRock, material("#8e9990"), pos(11, -3), 0.2, z - 3,
+    0.67, 0.42, 0.51, 0.12, rng() * 6);
+}
+function alpineHouse(b, x, z, w, h, l, variant) {
+  const wall = ["#f1cd93", "#eabc9c", "#e4d7ae", "#b8d5be"][variant % 4];
+  const roofTiles = ["#9d402e","#ae472e","#b25236","#b85838","#9a4734"];
+  const roof = roofTiles[variant % roofTiles.length];
+  const shutter=["#4b775f","#33787b","#6d635b","#4b7660"][variant%4];
+  b.box(x, h / 2, z, w, h, l, wall);
+  b.box(x,.43,z,w+.14,.81,l+.14,"#c1ad92");
+  b.box(x,.91,z,w+.18,.105,l+.18,"#e7d0ac");
+  for (const side of [-1, 1]) {
+    const angle = 0.48;
+    b.part(cube, material(roof), x + side * w / 4, h + w * 0.135,
+      z, w * 0.61, 0.28, l + 1.1, 0, 0, -side * angle);
+    b.box(x + side * w * 0.48, h - 0.08, z, 0.27, 0.24, l + 1.04, "#f5dec2");
+    for(let row=0;row<5;row++)for(let col=0;col<9;col++){
+      const along=(row-2)*w*.113, shift=(row%2-.5)*.49;
+      b.part(cube,material(roofTiles[(row*7+col+variant)%5]),
+        x+side*(w*.25+Math.cos(angle)*along),h+w*.135-Math.sin(angle)*along+.165,
+        z+(col-4)*(l+.55)/9+shift,w*.119,.107,(l+.37)/9+.025,0,0,-side*angle);
+    }
+    b.box(x+side*(w*.5+.02),h*.52,z,.155,.14,l+.1,"#e8c99e");
+    for (const dz of [-l * 0.3, 0, l * 0.3])
+      for (let y = 1.9; y < h - 0.7; y += 2.45) {
+        b.box(x + side * (w / 2 + 0.02), y, z + dz, 0.14, 1.15, 1.12, "#f9e9cf");
+        b.box(x + side * (w / 2 + 0.101), y, z + dz, 0.083, 0.88, 0.8, "#41666f");
+        b.box(x + side * (w / 2 + 0.151), y, z + dz, 0.033, 0.89, 0.085, "#ead0a9");
+        b.box(x + side * (w / 2 + 0.13), y - 0.55, z + dz, 0.29, 0.14, 1.26, "#d4a47b");
+      }
+  }
+  b.box(x - w * 0.24, h + w * 0.19, z - l * 0.22, 0.74, 2.2, 0.8, "#935644");
+  // Windows face the approaching player, side trim remains visible on passing.
+  for (const side of [-1, 1]) {
+    b.box(x + side * w * 0.26, h * 0.7, z + l / 2, 1.38, 1.54, 0.18, "#fcdfb4");
+    b.box(x + side * w * 0.26, h * 0.7, z + l / 2 + 0.105, 1.05, 1.2, 0.06, "#447280");
+    const wx=x+side*w*.26,wz=z+l*.5+.17,wy=h*.70;
+    for(const dx of [-.79,.79]){
+      b.box(wx+dx,wy,wz,.36,1.30,.12,shutter);
+      for(const row of [-.39,-.13,.13,.39])
+        b.box(wx+dx,wy+row,wz+.067,.32,.052,.025,wall);
+    }
+    b.box(wx,wy,wz,.075,1.15,.048,"#e5c7a2");
+    b.box(wx,wy,wz,1.06,.072,.054,"#e5c7a2");
+    b.box(wx,wy-.69,wz+.14,1.26,.24,.39,"#875338");
+    for(let j=0;j<5;j++){
+      const tx=wx+(j-2)*.22;
+      b.part(flowerOval,material("#638549"),tx,wy-.51,wz+.12,.13,.19,.16);
+      b.part(flowerOval,material(j%2?"#cb679a":"#f2c271"),tx,wy-.39+(j%3)*.035,wz+.19,.093,.092,.079);
+    }
+  }
+  b.box(x, 1.01, z + l / 2 + 0.08, 1.2, 2.02, 0.15, "#695043");
+  for (let i = 0; i < 7; i++)
+    b.part(cube, material(i % 2 ? "#fcdebc" : "#b44c38"), x + (i - 3) * 0.33,
+      2.34, z + l / 2 + 0.47, 0.33, 0.12, 0.98, 0.29);
+}
+function ferrisWheel(b, extras, x, z) {
+  const mast = "#f4d8a4", radius = 7.8, axis = 9.5;
+  for (const side of [-1, 1]) {
+    const a = Math.atan2(3.2, axis);
+    b.part(cube, material(mast), x + side * 1.6, axis / 2, z,
+      0.48, Math.hypot(3.2, axis), 0.55, 0, 0, side * a);
+  }
+  const rotor = new T.Group();
+  rotor.position.set(x, b.lift + axis, z);
+  const frame = new TileBuilder();
+  frame.ell(0, 0, 0, 0.64, 0.64, 0.3, "#e98237");
+  const rim = new T.TorusGeometry(radius, 0.12, 7, 48);
+  for (const dz of [-0.32, 0.32]) frame.part(rim, material(mast), 0, 0, dz, 1, 1, 1);
+  const gondolas = [];
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5;
+    frame.part(cube, material("#cd9152"), Math.cos(a) * radius / 2,
+      Math.sin(a) * radius / 2, 0, radius, 0.115, 0.14, 0, 0, a);
+    const cabin = new TileBuilder();
+    cabin.box(0, -0.5, 0, 1.35, 0.58, 0.94,
+      ["#e9544c", "#5ab8c9", "#f0ac49", "#ae75c4", "#91b950"][i % 5]);
+    cabin.box(0, 0.22, 0, 1.46, 0.12, 1.02, "#fff0cb");
+    for (const s of [-1, 1])
+      cabin.box(s * 0.59, -0.06, 0, 0.11, 0.65, 0.08, "#fff0cb");
+    const hanger = cabin.build();
+    hanger.position.set(Math.cos(a) * radius, Math.sin(a) * radius, 0.43);
+    rotor.add(hanger);
+    gondolas.push(hanger);
+  }
+  rotor.add(frame.build());
+  rotor.userData.gondolas = gondolas;
+  extras.userData.wheel = rotor;
+  extras.add(rotor);
+}
 function decor(b, wi, j, side, center, z, rng) {
   const far = center + side * (24 + rng() * 34),
     pick = rng();
@@ -1519,34 +1641,22 @@ function tile(index, originWorld) {
       const x = center + side * (13 + rng() * 3);
       decor(b, wi, j, side, center, z, rng);
       if (wi === 0) {
-        if (j % 2 === 0) {
-          const w = 8 + rng() * 7,
-            l = 10 + rng() * 5,
-            h = 8 + rng() * 23;
-          building(
-            b,
-            x + side * (w / 2 + 1),
-            z,
-            w,
-            h,
-            l,
-            Math.floor(rng() * 5),
-          );
-          building(
-            b,
-            x + side * (25 + rng() * 10),
-            z,
-            15,
-            20 + rng() * 43,
-            16,
-            Math.floor(rng() * 5),
-          );
-        } else {
-          tree(b, x, z, rng);
-          lamp(b, center + side * 8.05, z);
+        if (!hasIntersection(index)) {
+          vergeGarden(b, start, z, side, random(index * 127 + j * 51 + side));
+          if (j % 2 === 0) {
+            alpineHouse(b, x + side * 4.1, z, 7.2, 6.5 + rng() * 1.5, 8, j + index + side + 4);
+            tree(b, x + side * 3, z + 6.4, rng);
+          } else {
+            tree(b, x + side * 0.8, z, rng);
+            lamp(b, center + side * 8.95, z);
+          }
+        } else if (j % 2 === 0) {
+          alpineHouse(b, x + side * 6.5, z, 8.5, 6.7 + rng() * 2.2, 9, j + index + side + 4);
+          if (j === 2) building(b, x + side * 24, z - 7, 12, 12 + rng() * 9, 12, Math.floor(rng() * 5));
         }
       } else if (wi === 1) {
         tree(b, x, z, rng);
+        vergeGarden(b, start, z, side, random(index * 131 + j * 79 + side));
         if (j === 1) {
           building(b, x + side * 11, z, 7, 4.5, 7, 0);
           for (let k = 0; k < 5; k++)
@@ -1627,6 +1737,10 @@ function tile(index, originWorld) {
     for (let row = 0; row < 6; row++)
       b.box(x + 7 + row * 1.0, 0.09, z, 0.4, 0.16, 42, "#987144");
   }
+  if (!bare && (wi === 0 || wi === 1) && ((index % 12) + 12) % 12 === 0) {
+    b.lift = rise(start + 44);
+    ferrisWheel(b, extras, bend(start + 44) + 14.6, -44);
+  }
   if (index === 1 && wi === 0) {
     b.lift = rise(start + 40);
     const x = bend(start + 40) - 19;
@@ -1652,6 +1766,7 @@ function tile(index, originWorld) {
   // У петли нет домов и деревьев: сбоку на неё смотрит камера. Дальние холмы остаются
   if ((!bare || zone?.kind === "loop") && [1, 2, 3].includes(wi))
     group.add(terrain(start, wi));
+  group.userData.wheel = extras.userData.wheel;
   group.userData.signals = extras.children.filter((n) => n.userData.signalColor);
   while (extras.children.length) group.add(extras.children[0]);
   group.position.z = -start;
@@ -1730,11 +1845,11 @@ function terrain(start, wi) {
 function roadSurface() {
   return texture(512, 512, (g) => {
     const rng = random(822);
-    g.fillStyle = "#5a5f64";
+    g.fillStyle = "#51545b";
     g.fillRect(0, 0, 512, 512);
     const bitmap = g.getImageData(0, 0, 512, 512);
     for (let i = 0; i < bitmap.data.length; i += 4) {
-      const n = (rng() - 0.5) * 26;
+      const n = (rng() - 0.5) * 39 + Math.sin(i / 2048 / 16) * 1.8;
       for (let k = 0; k < 3; k++) bitmap.data[i + k] += n;
     }
     g.putImageData(bitmap, 0, 0);
@@ -1791,6 +1906,26 @@ const tunnelDark = new T.Color("#14171d"),
 export class Scenery {
   constructor(scene) {
     this.scene = scene;
+    this.clock = 0;
+    this.still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // The hills open to small drifting cloud wisps. One billboard batch, outside the road.
+    const cloudGeo = new T.BufferGeometry();
+    this.cloudPos = new Float32Array(14 * 3);
+    cloudGeo.setAttribute("position", new T.BufferAttribute(this.cloudPos, 3).setUsage(T.DynamicDrawUsage));
+    const cloudTex = texture(96, 96, (ctx) => {
+      const w=ctx.canvas.width,h=ctx.canvas.height;
+      for (const [x,y,r] of [[.28,.53,.27],[.48,.42,.33],[.7,.53,.28],[.58,.59,.22]]) {
+        const g=ctx.createRadialGradient(x*w,y*h,0,x*w,y*h,r*w);
+        g.addColorStop(0,"rgba(255,255,255,.82)");
+        g.addColorStop(1,"rgba(255,255,255,0)");
+        ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+      }
+    });
+    this.clouds = new T.Points(cloudGeo,new T.PointsMaterial({
+      map:cloudTex,color:0xfff4e3,size:29,transparent:true,opacity:.43,depthWrite:false,
+    }));
+    this.clouds.frustumCulled=false;
+    scene.add(this.clouds);
     this.tiles = new Map();
     this.sky = new T.Mesh(
       new T.SphereGeometry(420, 36, 20),
@@ -1853,6 +1988,16 @@ export class Scenery {
     const base = Math.floor(d / TILE),
       rx = bend(d),
       here = rise(d);
+    this.clouds.visible = world === 0;
+    if (this.clouds.visible) {
+      this.clock = this.still.matches ? 0 : performance.now() * .00017;
+      for(let i=0;i<14;i++){
+        this.cloudPos[i*3] = ((i*47+this.clock)%218)-109;
+        this.cloudPos[i*3+1] = 22+(i*7)%29;
+        this.cloudPos[i*3+2] = -82-(i*37)%140;
+      }
+      this.clouds.geometry.attributes.position.needsUpdate = true;
+    }
     for (const [idx, group] of this.tiles) {
       if (idx < base - 1 || idx > base + 4) {
         this.remove(group);
@@ -1867,6 +2012,11 @@ export class Scenery {
       }
       const group = this.tiles.get(i);
       group.position.set(-rx, -here, d - i * TILE);
+      const wheel = group.userData.wheel;
+      if (wheel) {
+        wheel.rotation.z = performance.now() * 0.00015;
+        for (const cabin of wheel.userData.gondolas) cabin.rotation.z = -wheel.rotation.z;
+      }
       const red = city?.signal === i * TILE + 22 && city.phase !== "green";
       for (const lens of group.userData.signals) {
         const on = lens.userData.signalColor === (red ? "red" : "green");

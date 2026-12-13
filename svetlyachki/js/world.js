@@ -2,15 +2,25 @@
 // четыре светящиеся дорожки, кружки-барабаны и светлячки-нотки. Дорожки идут от домика (−z) к игроку (z = 0).
 import * as T from "../vendor/three/three.module.min.js?v=06963f92";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=06963f92";
-import { RoundedBoxGeometry } from "../vendor/three/RoundedBoxGeometry.js?v=06963f92";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=06963f92";
 import { polish } from "./gfx.js?v=06963f92";
+import { buildGarden, buildPavilion, makeAudience } from "./concert-art.js?v=concert-clef-3";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=06963f92";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=06963f92";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=06963f92";
 import { APPROACH, WINDOW } from "./rhythm.js?v=06963f92";
 
 const pie = Math.PI;
+function createTravelNote() {
+  const gold = new T.MeshBasicMaterial({ color: new T.Color(2.4,1.51,.61), toneMapped:false });
+  const head = new T.Mesh(new T.SphereGeometry(1,12,8),gold);
+  head.position.set(-.079,-.106,0);head.rotation.z=.30;head.scale.set(.194,.11,.09);
+  const stem = new T.Mesh(new T.CapsuleGeometry(.034,.32,4,8),gold);stem.position.set(.085,.108,0);
+  const ribbon = new T.Mesh(new T.TubeGeometry(new T.QuadraticBezierCurve3(
+    new T.Vector3(.08,.292,0),new T.Vector3(.41,.19,.01),new T.Vector3(.29,.084,0)
+  ),11,.031,6,false),gold);
+  return [head,stem,ribbon];
+}
 const clamp = T.MathUtils.clamp;
 export const LANE_COLORS = ["#ff4f8b", "#ffc533", "#3fe07a", "#3fb4ff"];
 export const LANE_X = [-3.3, -1.1, 1.1, 3.3];
@@ -42,13 +52,6 @@ const glowSprite = (color, size, opacity = 0.9) => {
   s.scale.setScalar(size);
   return s;
 };
-// Свечение цветом экземпляра: у каждого светлячка свой цвет и сияние
-function instanceGlow(mat, k) {
-  mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance += vColor * ${k.toFixed(2)};\n#endif`);
-  };
-  return mat;
-}
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -69,31 +72,34 @@ export class Stage {
     this.scene = new T.Scene();
     const pmrem = new T.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.18;
+    this.scene.environmentIntensity = 0.28;
     pmrem.dispose();
-    this.scene.fog = new T.Fog(0x241a5c, 60, 160);
+    this.scene.fog = new T.Fog(0x4c376b, 43, 150);
     this.camera = new T.PerspectiveCamera(50, 1, 0.1, 600);
     // Ночь: мало рассеянного света, лунный свет сверху — светятся сами светлячки, грибы и окошки
-    this.scene.add(new T.HemisphereLight(0x6a5cff, 0x1a1040, 0.55));
-    const moon = new T.DirectionalLight(0xc8d4ff, 0.9);
-    moon.position.set(-12, 30, 10);
+    this.scene.add(new T.HemisphereLight(0xb3aaf7, 0x70405e, 1.28));
+    const moon = new T.DirectionalLight(0xdac9ff, 1.35);
+    moon.position.set(-14, 23, -15);
     this.scene.add(moon);
-    const warm = new T.PointLight(0xffc27a, 28, 36, 1.6);
-    warm.position.set(0, 6, HOUSE_Z + 8);
+    const warm = new T.PointLight(0xffca82, 45, 28, 1.48);
+    warm.position.set(0, 5, HOUSE_Z + 7.3);
     this.scene.add(warm);
-    const front = new T.PointLight(0xb8a8ff, 5, 14, 1.5);
-    front.position.set(0, 4, 3);
+    const front = new T.PointLight(0xffb375, 53, 26, 1.50);
+    front.position.set(0, 5.55, -4.5);
     this.scene.add(front);
+    const rim = new T.DirectionalLight(0xffab7f, 0.48);
+    rim.position.set(7, 5, 14);
+    this.scene.add(rim);
     this.time = 0;
     this.tweens = [];
     this.motion = matchMedia("(prefers-reduced-motion: reduce)");
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // Ночь тёмная: светятся светлячки, окошки, грибы, гирлянды, луна
-    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.7, 0.45, 1.05);
+    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.50, 0.38, 1.25);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    polish(this.composer);
+    polish(this.composer, { vibrance: 0.27, contrast: 0.08, vignette: 0.13, sharpen: 0.14 });
     this.glow = { on: true, slow: 0, seen: 0 };
     this.build();
     this.resize = () => {
@@ -115,18 +121,32 @@ export class Stage {
   // Дорожки целиком по ширине при любой форме экрана, домик вдали виден
   fit(aspect) {
     const cam = this.camera;
-    cam.position.set(0, 7.4, 11.2);
-    const dist = Math.hypot(7.4, 11.2);
+    cam.position.set(0, 7.15, 11.6);
+    const dist = Math.hypot(cam.position.y, cam.position.z);
     const hfov = 2 * Math.atan(5.6 / dist);
     let vfov = 2 * Math.atan(Math.tan(hfov / 2) / aspect);
     vfov = clamp(vfov, T.MathUtils.degToRad(46), T.MathUtils.degToRad(100));
     cam.fov = T.MathUtils.radToDeg(vfov);
     cam.aspect = aspect;
-    cam.lookAt(0, 0.4, -14);
+    cam.lookAt(0, 1.05, -14);
     cam.updateProjectionMatrix();
     // Телефон стоя: под кружками остаётся пустое место — сдвигаем кадр, чтобы кружки стояли у нижнего края
     cam.clearViewOffset();
     cam.updateMatrixWorld(true);
+    if (this.musicians?.length) {
+      const narrow = clamp((1.13 - aspect) / .40, 0, 1);
+      this.musicians.forEach((m) => {
+        const {rest, slide, depth, seat, shadow} = m.userData;
+        m.position.x = rest.x - Math.sign(rest.x) * narrow * slide;
+        m.position.z = rest.z - narrow * depth;
+        shadow.position.x = m.position.x;
+        shadow.position.z = m.position.z;
+        if(seat) {
+          seat.position.x = m.position.x;
+          seat.position.z = m.position.z;
+        }
+      });
+    }
     if (aspect < 1) {
       const full = 1000,
         h = full / aspect;
@@ -150,10 +170,24 @@ export class Stage {
         fog: false,
         uniforms: {},
         vertexShader: "varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-        fragmentShader: `varying vec3 p; void main(){ float h = normalize(p).y;
-          vec3 top = vec3(0.04,0.03,0.16), mid = vec3(0.20,0.10,0.42), low = vec3(0.75,0.32,0.62);
-          vec3 c = mix(low, mid, smoothstep(-0.02, 0.18, h)); c = mix(c, top, smoothstep(0.18, 0.7, h));
-          gl_FragColor = vec4(c, 1.0); }`,
+        fragmentShader: `varying vec3 p;
+          float hash(vec2 p) { return fract(sin(dot(p,vec2(125.1,158.7)))*46513.18); }
+          float noise(vec2 p) {
+            vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+            return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+          }
+          void main(){
+            vec3 d=normalize(p); float h=d.y;
+            vec3 c=mix(vec3(.64,.27,.39),vec3(.11,.078,.31),smoothstep(-.075,.23,h));
+            c=mix(c,vec3(.032,.026,.13),smoothstep(.19,.62,h));
+            vec2 st=d.xy*vec2(20.,32.); st.x+=h*15.;
+            float cloud=smoothstep(.35,.76,.60*noise(st)+.28*noise(st*2.15+6.)+.12*noise(st*4.3-9.));
+            vec3 shade=mix(vec3(.47,.20,.32),vec3(.103,.061,.24),smoothstep(.01,.29,h));
+            c=mix(c,shade,cloud*.81);
+            c+=vec3(.30,.14,.12)*pow(max(0.,dot(d,normalize(vec3(.55,.02,-1.)))),12.)*exp(-abs(h+.01)*8.);
+            gl_FragColor=vec4(c,1.);
+          }`,
+
       }),
     );
     S.add(sky);
@@ -171,10 +205,10 @@ export class Stage {
     this.stars = new T.Points(sg, new T.PointsMaterial({ color: "#ffffff", size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false }));
     S.add(this.stars);
     // Луна
-    const moon = new T.Mesh(new T.SphereGeometry(9, 32, 20), new T.MeshBasicMaterial({ color: new T.Color(1.6, 1.5, 1.2), fog: false, toneMapped: false }));
-    moon.position.set(-70, 85, -260);
+    const moon = new T.Mesh(new T.SphereGeometry(5.8, 24, 16), new T.MeshBasicMaterial({ color: new T.Color(1.22, 1.02, .73), fog: false, toneMapped: false }));
+    moon.position.set(-97, 60, -260);
     S.add(moon);
-    const mg = glowSprite("#fff3c8", 70, 0.5);
+    const mg = glowSprite("#ffca9d", 42, 0.34);
     mg.position.copy(moon.position);
     mg.material.fog = false;
     S.add(mg);
@@ -191,7 +225,7 @@ export class Stage {
           depthWrite: false,
           blending: T.AdditiveBlending,
           fog: false,
-          uniforms: { time: { value: 0 }, color: { value: new T.Color(c) }, power: { value: 0.35 } },
+          uniforms: { time: { value: 0 }, color: { value: new T.Color(c) }, power: { value: 0.14 } },
           vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
           fragmentShader: `uniform float time; uniform vec3 color; uniform float power; varying vec2 vUv;
             void main(){ float wave = sin(vUv.x * 18.0 + time * 0.6) * 0.5 + 0.5; float fall = pow(vUv.y, 1.6) * (1.0 - smoothstep(0.85, 1.0, vUv.y));
@@ -203,241 +237,99 @@ export class Stage {
       S.add(m);
       this.aurora.push(m);
     });
-    this.buildGround(R);
-    this.buildHouse();
+    buildGarden(this, R, glowSprite);
+    this.buildHouse(R);
+    this.buildCountermelody();
+    this.buildDust(R);
+    this.buildGardenLights();
     this.buildLanes();
     this.buildFireflies();
     this.buildParticles();
   }
-  buildGround(R) {
-    const S = this.scene;
-    const ground = new T.Mesh(new T.CircleGeometry(160, 64), matte("#1c1752", { roughness: 1 }));
-    ground.rotation.x = -pie / 2;
-    ground.position.set(0, 0, -40);
-    S.add(ground);
-    // Холмы вокруг
-    for (let k = 0; k < 14; k++) {
-      const side = k % 2 ? 1 : -1,
-        h = new T.Mesh(new T.SphereGeometry(10 + R() * 8, 24, 12), matte(["#33307e", "#2c2a70", "#3a2f86"][k % 3]));
-      h.scale.y = 0.35;
-      h.position.set(side * (16 + R() * 24), -1, -20 - R() * 90);
-      S.add(h);
-    }
-    // Деревья-силуэты с фонариками
-    const lantern = ["#ffcf6b", "#ff8fd0", "#7fe8ff", "#b6ff7a"];
-    for (let k = 0; k < 26; k++) {
-      const side = k % 2 ? 1 : -1,
-        x = side * (7.5 + R() * 18),
-        z = 4 - R() * 70;
-      const t = new T.Group();
-      const trunk = new T.Mesh(new T.CylinderGeometry(0.18, 0.26, 2.2, 8), matte("#2a1a3a"));
-      trunk.position.y = 1.1;
-      t.add(trunk);
-      const crown = new T.Mesh(new T.IcosahedronGeometry(1.6 + R(), 1), matte(["#1f5a6a", "#245066", "#2e4f7a"][k % 3], { flatShading: true }));
-      crown.position.y = 3.2;
-      t.add(crown);
-      if (k % 2 === 0) {
-        const c = lantern[k % 4];
-        const l = new T.Mesh(new T.SphereGeometry(0.18, 12, 8), glowing(c, 3));
-        l.position.set(side * -0.8, 2.3, 0.6);
-        t.add(l);
-      }
-      t.position.set(x, 0, z);
-      t.scale.setScalar(0.9 + R() * 0.7);
-      S.add(t);
-    }
-    // Светящиеся грибы вдоль дорожек
-    const capGeo = new T.SphereGeometry(0.5, 16, 10, 0, pie * 2, 0, pie / 2);
-    const stemGeo = new T.CylinderGeometry(0.14, 0.2, 0.6, 10);
-    const capMat = instanceGlow(new T.MeshStandardMaterial({ roughness: 0.4 }), 1.25);
-    const count = 46;
-    const caps = new T.InstancedMesh(capGeo, capMat, count),
-      stems = new T.InstancedMesh(stemGeo, glowing("#fff2e0", 0.5), count);
-    const d = new T.Object3D(),
-      cols = ["#ff5fd2", "#5fe8ff", "#b47cff", "#7dff9a", "#ffd25f"];
-    for (let i = 0; i < count; i++) {
+  buildCountermelody() {
+    // A three-dimensional treble clef on the pavilion shoulder, separate from the lanes.
+    const marks=[[-.39,-.61],[-.18,-.80],[.11,-.72],[.24,-.25],[.15,.22],[-.01,.67],[.08,1.05],[.26,1.28],[.35,1.10],[.18,.74],[-.21,.38],[-.45,.06],[-.44,-.28],[-.23,-.49],[.15,-.48],[.40,-.28],[.38,-.04],[.18,.14],[-.08,.10],[-.20,-.08],[-.095,-.25]];
+    const curve=new T.CatmullRomCurve3(marks.map(([x,y])=>new T.Vector3(x,y,Math.sin(y*3)*.035)));
+    const group=new T.Group();
+    group.name="Pavilion gold treble clef";
+    group.position.set(9.7,6.65,HOUSE_Z+4.8);
+    group.scale.setScalar(1.63);
+    const mat=new T.MeshBasicMaterial({color:new T.Color(2.4,1.30,.26),transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending});
+    const halo=glowSprite("#ff9d59",3.1,0);
+    group.add(halo,new T.Mesh(new T.TubeGeometry(curve,64,.041,6,false),mat));
+    group.visible=false;
+    this.scene.add(group);
+    this.countermelody={group,mat,halo,pulse:0};
+  }
+  buildGardenLights() {
+    this.hitRings = LANE_X.map((x, i) => {
+      const ring = new T.Mesh(new T.RingGeometry(0.70, 0.75, 38), new T.MeshBasicMaterial({
+        color: LANE_COLORS[i], transparent: true, depthWrite: false, side: T.DoubleSide,
+      }));
+      ring.rotation.x = -pie / 2;
+      ring.position.set(x, 0.14, 0);
+      ring.visible = false;
+      this.scene.add(ring);
+      return ring;
+    });
+  }
+  buildDust(R) {
+    const n = 248, fp = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
       const side = i % 2 ? 1 : -1;
-      const s = 0.5 + R() * 0.9;
-      d.position.set(side * (5.6 + R() * 4), 0.3 * s, 2 - R() * 44);
-      d.scale.setScalar(s);
-      d.rotation.set(0, R() * 6, (R() - 0.5) * 0.3);
-      d.updateMatrix();
-      stems.setMatrixAt(i, d.matrix);
-      d.position.y += 0.28 * s;
-      d.updateMatrix();
-      caps.setMatrixAt(i, d.matrix);
-      caps.setColorAt(i, new T.Color(cols[i % cols.length]));
+      fp.set([side * (4.65 + R() * 10), 0.24 + R() * 5.7, 5 - R() * 58], i * 3);
     }
-    S.add(caps, stems);
-    // Травка
-    const blade = new T.ConeGeometry(0.06, 0.5, 4);
-    blade.translate(0, 0.25, 0);
-    const grass = new T.InstancedMesh(blade, new T.MeshStandardMaterial({ color: "#3f6fb0", roughness: 0.8 }), 900);
-    for (let i = 0; i < 900; i++) {
-      const side = i % 2 ? 1 : -1;
-      d.position.set(side * (4.9 + R() * 14), 0, 4 - R() * 60);
-      d.rotation.set((R() - 0.5) * 0.6, R() * 3, (R() - 0.5) * 0.6);
-      d.scale.setScalar(0.6 + R());
-      d.updateMatrix();
-      grass.setMatrixAt(i, d.matrix);
-    }
-    S.add(grass);
-    // Светлячки вокруг — просто для красоты
-    const m = 160,
-      fp = new Float32Array(m * 3);
-    for (let i = 0; i < m; i++) fp.set([(R() - 0.5) * 50, 0.5 + R() * 6, 6 - R() * 60], i * 3);
     const fg = new T.BufferGeometry();
     fg.setAttribute("position", new T.BufferAttribute(fp, 3));
-    this.ambient = new T.Points(fg, new T.PointsMaterial({ color: new T.Color(1.6, 2.0, 0.8), size: 0.35, map: glowTex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }));
+    this.ambient = new T.Points(fg, new T.PointsMaterial({
+      color: new T.Color(1.7, .84, .26), size: 0.24, map: glowTex,
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+    }));
     this.ambient.userData.base = fp.slice();
-    S.add(this.ambient);
+    this.scene.add(this.ambient);
   }
-  // Концертный домик: круглая башенка с куполом, окошки и гирлянда зажигаются от пойманных светлячков
-  buildHouse() {
-    const S = this.scene,
-      g = new T.Group();
-    g.position.set(0, 0, HOUSE_Z);
-    const body = new T.Mesh(new T.CylinderGeometry(6, 6.4, 6.5, 40, 1, false), glossy("#ffb36b", { roughness: 0.6, clearcoat: 0.2 }));
-    body.position.y = 3.25;
-    g.add(body);
-    const band = new T.Mesh(new T.TorusGeometry(6.1, 0.18, 8, 60), glossy("#ffffff"));
-    band.rotation.x = pie / 2;
-    band.position.y = 3.3;
-    g.add(band);
-    // Полосатый купол
-    const dome = new T.Mesh(
-      new T.SphereGeometry(6.6, 40, 20, 0, pie * 2, 0, pie / 2),
-      new T.MeshPhysicalMaterial({
-        roughness: 0.4,
-        clearcoat: 0.6,
-        map: canvasTexture(256, 16, (x) => {
-          const c = ["#ff4f8b", "#ffd25f", "#3fe07a", "#3fb4ff", "#b47cff", "#ff8f3f"];
-          for (let i = 0; i < 16; i++) {
-            x.fillStyle = c[i % c.length];
-            x.fillRect(i * 16, 0, 16, 16);
-          }
-        }),
-      }),
-    );
-    dome.position.y = 6.5;
-    g.add(dome);
-    const spire = new T.Mesh(new T.ConeGeometry(0.5, 1.6, 16), glossy("#ffd25f", { metalness: 0.6, roughness: 0.25 }));
-    spire.position.y = 13.7;
-    g.add(spire);
-    // Сцена-арка спереди с занавесом
-    const arch = new T.Mesh(new T.TorusGeometry(2.6, 0.35, 12, 40, pie), glossy("#ffd25f", { metalness: 0.5, roughness: 0.3 }));
-    arch.position.set(0, 2.6, 5.9);
-    g.add(arch);
-    const curtain = new T.Mesh(new T.CircleGeometry(2.5, 40, 0, pie), matte("#b8235a"));
-    curtain.position.set(0, 2.6, 6.0);
-    g.add(curtain);
-    const inner = new T.Mesh(new T.PlaneGeometry(5, 2.6), matte("#b8235a"));
-    inner.position.set(0, 1.3, 6.0);
-    g.add(inner);
-    // Окошки по передней дуге башенки: два ряда (по центру нижнего ряда — арка сцены)
-    this.windows = [];
-    const winGeo = new RoundedBoxGeometry(0.9, 1.1, 0.2, 2, 0.12);
-    for (let row = 0; row < 2; row++)
-      for (let k = 0; k < 9; k++) {
-        const ang = ((k - 4) / 4) * 1.15;
-        if (row === 0 && Math.abs(ang) < 0.5) continue;
-        const w = new T.Mesh(winGeo, new T.MeshStandardMaterial({ color: "#3a2a6a", emissive: "#ffd27a", emissiveIntensity: 0, roughness: 0.5 }));
-        const r = 6.25;
-        w.position.set(Math.sin(ang) * r, 1.7 + row * 2.6, Math.cos(ang) * r);
-        w.lookAt(w.position.x * 2, w.position.y, w.position.z * 2);
-        g.add(w);
-        this.windows.push(w);
-      }
-    // Гирлянда по краю купола спереди
-    this.bulbs = [];
-    const bulbCols = ["#ff4f8b", "#ffd25f", "#3fe07a", "#3fb4ff", "#ff8fd0"];
-    for (let k = 0; k < 24; k++) {
-      const ang = -pie / 2 + (k / 23) * pie,
-        c = bulbCols[k % bulbCols.length];
-      const bl = new T.Mesh(new T.SphereGeometry(0.2, 12, 8), new T.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05 }));
-      bl.position.set(Math.sin(ang) * 6.75, 6.55 + Math.sin(k * 0.9) * 0.08, Math.cos(ang) * 6.75);
-      bl.userData.bulb = true;
-      g.add(bl);
-      this.bulbs.push(bl);
-    }
-    // Крыльцо-сцена и зверята-музыканты над концами дорожек
-    const porch = new T.Mesh(new RoundedBoxGeometry(11, 0.6, 3.2, 2, 0.2), glossy("#c98b55", { roughness: 0.6 }));
-    porch.position.set(0, 0.3, 7.6);
-    g.add(porch);
-    S.add(g);
+  buildHouse(R) {
+    const {g, litWindows, bulbs, chandelier, glowCore} = buildPavilion(R, glowSprite);
     this.house = g;
-    this.musicians = ["frog", "bunny", "bear", "cat"].map((kind, i) => {
-      const m = this.animal(kind, LANE_COLORS[i]);
-      m.position.set(LANE_X[i] * 1.15, 0.6, HOUSE_Z + 7.6);
-      S.add(m);
-      return m;
+    this.windows = litWindows;
+    this.bulbs = bulbs;
+    this.chandelier = chandelier;
+    this.stageGlow = glowCore;
+    g.position.set(0, 0, HOUSE_Z);
+    this.scene.add(g);
+    this.musicians = [
+      {kind:"boy",  x:-9.05, y:.45, z:-6.65, size:1.53, facing:.26, slide:1.30, depth:3.75},
+      {kind:"girl", x:-5.25, y:0,   z:-3.35, size:1.45, facing:.42, slide:1.05, depth:1.90},
+      {kind:"dog",  x: 5.23, y:0,   z:-3.30, size:1.58, facing:-.29,slide:1.05, depth:1.90},
+      {kind:"cat",  x: 8.00, y:0,   z:-6.50, size:1.70, facing:-.40,slide:2.00, depth:4.40},
+    ].map(({kind,x,y,z,size,facing,slide,depth}) => {
+      const character = makeAudience(kind);
+      // Soft elliptical contact shadow is a plane so it stays flat on the ground.
+      const shade = new T.Mesh(new T.PlaneGeometry(3.1, 2.65), new T.MeshBasicMaterial({
+        color:"#120a23", map:glowTex, transparent:true, depthWrite:false, opacity:.7, polygonOffset:true, polygonOffsetFactor:-1,
+      }));
+      shade.rotation.x = -pie / 2;
+      shade.position.set(x, .033, z);
+      character.position.set(x,y,z);
+      character.scale.setScalar(size);
+      character.rotation.y=facing;
+      const seat = y > 0 ? new T.Mesh(new T.IcosahedronGeometry(1,2), matte("#5e526e")) : null;
+      if(seat) {
+        seat.scale.set(1.38,.49,1.08);
+        seat.position.set(x,.04,z);
+        this.scene.add(seat);
+      }
+      Object.assign(character.userData,{size,facing,ground:y,shadow:shade,rest:{x,z},slide,depth,seat});
+      this.scene.add(shade, character);
+      return character;
     });
-    // Падающая звезда: головка и хвост из тающих огоньков
-    this.meteor = { parts: [0, 1, 2, 3, 4].map((i) => glowSprite(i ? "#bfe6ff" : "#ffffff", 2.4 - i * 0.4, 0)), at: 0, next: 5, from: new T.Vector3(), dir: new T.Vector3() };
-    for (const sp of this.meteor.parts) S.add(sp);
+    this.meteor = { parts: [0,1,2,3,4].map(i => glowSprite(i ? "#ffd389" : "#ffffff", 2.05-i*.32, 0)),
+      at:0, next:5, from:new T.Vector3(), dir:new T.Vector3() };
+    this.scene.add(...this.meteor.parts);
     this.owl = this.makeOwl();
-    this.owl.position.set(0, 13.8, HOUSE_Z + 1.2);
-    this.owl.scale.setScalar(1.7);
-    S.add(this.owl);
-  }
-  // Зверёк-музыкант: голова, ушки, глазки и шарфик цвета своей дорожки
-  animal(kind, color) {
-    const g = new T.Group();
-    const fur = { frog: "#5fd36a", bunny: "#ffffff", bear: "#c98955", cat: "#b4bfd4" }[kind];
-    const body = new T.Mesh(new T.SphereGeometry(0.55, 20, 14), matte(fur));
-    body.scale.set(1, 1.1, 0.9);
-    body.position.y = 0.6;
-    g.add(body);
-    g.userData.body = body;
-    g.userData.eyes = [];
-    const head = new T.Group();
-    head.position.y = 1.45;
-    g.add(head);
-    const skull = new T.Mesh(new T.SphereGeometry(0.5, 20, 14), matte(fur));
-    if (kind === "frog") skull.scale.set(1.2, 0.85, 1);
-    head.add(skull);
-    for (const s of [-1, 1]) {
-      if (kind === "bunny") {
-        const ear = new T.Mesh(new T.CapsuleGeometry(0.11, 0.6, 6, 10), matte(fur));
-        ear.position.set(s * 0.2, 0.65, 0);
-        ear.rotation.z = -s * 0.15;
-        head.add(ear);
-      } else if (kind === "cat") {
-        const ear = new T.Mesh(new T.ConeGeometry(0.16, 0.3, 10), matte(fur));
-        ear.position.set(s * 0.28, 0.45, 0);
-        ear.rotation.z = -s * 0.3;
-        head.add(ear);
-      } else if (kind === "bear") {
-        const ear = new T.Mesh(new T.SphereGeometry(0.16, 12, 8), matte(fur));
-        ear.position.set(s * 0.36, 0.38, 0);
-        head.add(ear);
-      }
-      const eyeY = kind === "frog" ? 0.38 : 0.08;
-      if (kind === "frog") {
-        const bulge = new T.Mesh(new T.SphereGeometry(0.18, 12, 8), matte(fur));
-        bulge.position.set(s * 0.26, 0.33, 0.12);
-        head.add(bulge);
-      }
-      const eye = new T.Mesh(new T.SphereGeometry(0.08, 12, 8), glossy("#1d1420", { roughness: 0.1 }));
-      eye.position.set(s * (kind === "frog" ? 0.26 : 0.17), eyeY, 0.44);
-      head.add(eye);
-      g.userData.eyes.push(eye);
-      const shine = new T.Mesh(new T.SphereGeometry(0.025, 8, 6), new T.MeshBasicMaterial({ color: "#ffffff" }));
-      shine.position.set(s * (kind === "frog" ? 0.26 : 0.17) + 0.025, eyeY + 0.03, 0.51);
-      head.add(shine);
-      g.userData.eyes.push(shine);
-      const cheek = new T.Mesh(new T.SphereGeometry(0.08, 10, 8), matte("#ff9fb0"));
-      cheek.scale.set(1, 0.6, 0.4);
-      cheek.position.set(s * 0.3, -0.08, 0.4);
-      head.add(cheek);
-    }
-    const scarf = new T.Mesh(new T.TorusGeometry(0.42, 0.11, 10, 24), glowing(color, 0.6));
-    scarf.rotation.x = pie / 2;
-    scarf.position.y = 1.08;
-    g.add(scarf);
-    g.userData.head = head;
-    g.userData.hop = 0;
-    return g;
+    this.owl.position.set(2.31, 2.18, HOUSE_Z+6.85);
+    this.owl.scale.setScalar(1.14);
+    this.scene.add(this.owl);
   }
   makeOwl() {
     const g = new T.Group();
@@ -532,93 +424,138 @@ export class Stage {
       l.mat.uniforms.on.value = l.on;
       l.pad.visible = active.includes(i);
     });
-    this.musicians.forEach((m, i) => (m.visible = active.includes(i)));
+    // The full audience remains present even in the one-lane tutorial.
   }
-  // Светлячки-нотки: светящееся тельце, крылышки, кольцо «сейчас!» и пустой контур промаха
+  // Live note meshes: amber face, antennae, translucent veined wings and a quarter note tail.
   buildFireflies() {
-    const n = 140;
+    // At most a few notes fit in the 2.3-second approach. 64 instances leaves plenty of
+    // headroom even for dense charts and keeps each moving detail in one batched draw.
+    const n = 64;
+    const wingMap = canvasTexture(96, 128, (ctx) => {
+      const curve = () => {
+        ctx.beginPath(); ctx.moveTo(48,117);
+        ctx.bezierCurveTo(13,101,8,56,22,25);
+        ctx.bezierCurveTo(38,-6,68,4,78,26);
+        ctx.bezierCurveTo(96,63,69,101,48,117);ctx.closePath();
+      };
+      const g = ctx.createLinearGradient(24,7,67,117);
+      g.addColorStop(0,"rgba(214,211,255,.82)");
+      g.addColorStop(.51,"rgba(228,211,255,.32)");
+      g.addColorStop(1,"rgba(255,215,135,.67)");
+      curve();ctx.fillStyle=g;ctx.fill();
+      ctx.strokeStyle="rgba(251,233,255,.80)";ctx.lineWidth=2;ctx.stroke();
+      ctx.strokeStyle="rgba(255,248,255,.49)";ctx.lineWidth=1.6;
+      for(const x of [25,40,58,74]){
+        ctx.beginPath();ctx.moveTo(48,112);ctx.quadraticCurveTo(x+(x-48)*.35,58,x,25+Math.abs(x-48)*.68);ctx.stroke();
+      }
+    });
+    const mini = new T.SphereGeometry(1, 12, 8);
+    const mk = (geo, mat, count=n) => new T.InstancedMesh(geo, mat, count);
     this.fly = {
       n,
-      body: new T.InstancedMesh(new T.SphereGeometry(0.42, 18, 14), instanceGlow(new T.MeshStandardMaterial({ roughness: 0.3 }), 2.4), n),
-      wing: new T.InstancedMesh(new T.CircleGeometry(0.4, 16), new T.MeshBasicMaterial({ color: new T.Color(1.3, 1.3, 1.5), transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false, toneMapped: false }), n * 2),
-      ring: new T.InstancedMesh(new T.TorusGeometry(0.66, 0.06, 8, 32), new T.MeshBasicMaterial({ color: new T.Color(2.2, 2.2, 2.2), toneMapped: false }), n),
-      hollow: new T.InstancedMesh(new T.TorusGeometry(0.3, 0.035, 8, 28), new T.MeshBasicMaterial({ color: "#8a86b8", transparent: true, opacity: 0.8 }), n),
+      core: mk(new T.SphereGeometry(1, 18, 12), glossy("#f2a949", {emissive:"#ce6a0d",emissiveIntensity:.42,roughness:.43})),
+      tail: mk(mini, glowing("#ffd265", .94)),
+      stem: mk(new T.CapsuleGeometry(1,2.2,3,7), glowing("#ffda83", .73)),
+      eye: mk(mini, glowing("#fff4d8", .19), n*2),
+      pupil: mk(mini, glossy("#392028", {roughness:.25,emissive:"#2b1721",emissiveIntensity:.2}), n*2),
+      spec: mk(mini, new T.MeshBasicMaterial({color:"#fffbed"}), n*2),
+      cheek: mk(mini, glowing("#ff9a54", .27), n*2),
+      smile: mk(mini, new T.MeshBasicMaterial({color:"#643041"})),
+      antenna: mk(new T.CapsuleGeometry(1,3.8,3,6), matte("#663527", { emissive:"#642b26", emissiveIntensity:.30 }), n*2),
+      tip: mk(mini, glowing("#ffe5a0", .68), n*2),
+      wing: mk(new T.PlaneGeometry(1,1), new T.MeshBasicMaterial({
+        color:"#fff2ec", map:wingMap, transparent:true, side:T.DoubleSide,
+        depthWrite:false, opacity:.93, toneMapped:false,
+      }),n*4),
+      rim: mk(new T.TorusGeometry(1,.071,7,30), new T.MeshBasicMaterial({color:"#ffffff",toneMapped:false})),
+      trail: mk(mini, new T.MeshBasicMaterial({color:new T.Color(1.37,.72,.24),toneMapped:false}), n*5),
+      ring: mk(new T.TorusGeometry(.68,.048,7,36), new T.MeshBasicMaterial({color:"#fff3ad",toneMapped:false})),
+      hollow: mk(new T.TorusGeometry(.3,.034,7,28),new T.MeshBasicMaterial({color:"#9982ac",transparent:true,opacity:.77})),
     };
-    for (const k of ["body", "wing", "ring", "hollow"]) {
+    this.flyMeshes = Object.keys(this.fly).filter(k=>k !== "n");
+    for (const k of this.flyMeshes) {
       this.fly[k].frustumCulled = false;
       this.fly[k].count = 0;
       this.scene.add(this.fly[k]);
     }
-    for (let i = 0; i < n; i++) this.fly.body.setColorAt(i, new T.Color("#ffffff"));
+    const white = new T.Color("#ffffff");
+    for(let i=0;i<n;i++) this.fly.rim.setColorAt(i,white);
+    this.notePoint = new T.Vector3();
+    this.noteCol = new T.Color();
     this.dummy = new T.Object3D();
   }
-  // Где светлячок ноты при времени песни t
+  // Та же траектория по времени: ноты сохраняют исходное окно и центр дорожки.
   notePos(note, t, out) {
-    const dt = note.t - t;
-    const z = (dt / APPROACH) * SPAWN_Z;
-    const x = LANE_X[note.lane];
-    // Вылетает из окошка домика вверх, потом летит над дорожкой и опускается к кружку
-    const lift = Math.max(0, z / SPAWN_Z);
-    out.set(x, 0.75 + lift * 2.2 + Math.sin(t * 6 + note.i) * 0.08 * (1 - lift), z);
+    const dt = note.t - t, z = (dt / APPROACH) * SPAWN_Z, lift = Math.max(0, z / SPAWN_Z);
+    const ripple = this.motion.matches ? 0 : Math.sin(t*6+note.i)*.075*(1-lift);
+    out.set(LANE_X[note.lane], .84 + lift*2.15 + ripple, z);
     return out;
   }
-  // Каждый кадр: расставить светлячков. notes — ноты судьи (state: wait | hit | miss)
   drawNotes(notes, t) {
-    const F = this.fly,
-      d = this.dummy,
-      p = new T.Vector3();
-    let b = 0,
-      w = 0,
-      r = 0,
-      h = 0;
-    const col = new T.Color();
+    const F=this.fly, d=this.dummy, p=this.notePoint, col=this.noteCol;
+    const counts = Object.fromEntries(this.flyMeshes.map(k=>[k,0]));
+    let scale = 1, tilt = 0;
+    const part = (k,x,y,z,sx,sy,sz,rz=0,rx=0,ry=0) => {
+      const cos=Math.cos(tilt),sin=Math.sin(tilt);
+      d.position.set(p.x+(x*cos-y*sin)*scale,p.y+(y*cos+x*sin)*scale,p.z+z*scale);
+      d.rotation.set(rx,ry,rz+tilt);
+      d.scale.set(sx*scale,sy*scale,sz*scale);
+      d.updateMatrix();
+      F[k].setMatrixAt(counts[k]++,d.matrix);
+    };
     for (const n of notes) {
-      const dt = n.t - t;
-      if (dt > APPROACH || b >= F.n) continue;
-      if (n.state === "hit") continue;
-      if (n.state === "miss") {
-        if (dt < -0.7) continue;
-        this.notePos(n, t, p);
-        d.position.copy(p);
-        d.rotation.set(-pie / 2, 0, 0);
-        d.scale.setScalar(1 + Math.min(1, -dt) * 0.6);
-        d.updateMatrix();
-        F.hollow.setMatrixAt(h++, d.matrix);
+      const dt=n.t-t;
+      if(dt>APPROACH || n.state==="hit" || counts.core>=F.n) continue;
+      this.notePos(n,t,p);
+      tilt=0;
+      if(n.state==="miss") {
+        if(dt>=-.7 && counts.hollow<F.n){
+          scale=1+Math.min(1,-dt)*.6;
+          part("hollow",0,0,0,1,1,1,0,-pie/2);
+        }
         continue;
       }
-      if (dt < -WINDOW - 0.05) continue;
-      this.notePos(n, t, p);
-      const now = Math.abs(dt) <= WINDOW;
-      const appear = clamp((APPROACH - dt) / 0.35, 0, 1);
-      d.position.copy(p);
-      d.rotation.set(0, 0, 0);
-      d.scale.setScalar(appear * (now ? 1.3 : 1));
-      d.updateMatrix();
-      F.body.setMatrixAt(b, d.matrix);
-      F.body.setColorAt(b, col.set(LANE_COLORS[n.lane]));
-      b++;
-      // Крылышки машут
-      for (const s of [-1, 1]) {
-        d.position.copy(p).add(new T.Vector3(s * 0.45, 0.22, -0.05));
-        d.rotation.set(0.2, 0, s * (0.5 + Math.sin(this.time * 30 + n.i) * 0.6));
-        d.scale.set(appear * 0.9, appear * 1.3, 1);
-        d.updateMatrix();
-        F.wing.setMatrixAt(w++, d.matrix);
+      if(dt < -WINDOW-.05) continue;
+      const calm=this.motion.matches;
+      const now=Math.abs(dt)<=WINDOW;
+      const appear=clamp((APPROACH-dt)/.35,0,1);
+      const flap=calm ? .28 : Math.sin(this.time*25+n.i);
+      scale=appear*(now?1.13:1);
+      tilt=calm?0:Math.sin(this.time*6+n.i)*.12;
+      part("core",0,.18,0,.33,.31,.255);
+      // A tiny colored strip retains lane recognition; faces and note tips stay warm gold.
+      const k=counts.rim;
+      part("rim",0,.12,-.056,.339,.258,.28,0,.32);
+      F.rim.setColorAt(k,col.set(LANE_COLORS[n.lane]));
+      part("stem",-.058,-.245,-.065,.047,.129,.042,-.13);
+      part("tail",-.203,-.482,-.055,.186,.126,.112,.44);
+      part("smile",.014,.078,.250,.098,.048,.022,.09);
+      for(const s of [-1,1]){
+        part("eye",s*.119,.237,.217,.092,.102,.049,s*.12);
+        part("pupil",s*.105,.242,.260,.047,.068,.025);
+        part("spec",s*.105-.012,.270,.282,.017,.024,.01);
+        part("cheek",s*.205,.135,.194,.04,.027,.027);
+        part("antenna",s*.195,.464,-.027,.023,.052,.025,-s*.43);
+        part("tip",s*.256,.580,-.02,.049,.043,.043);
+        part("wing",s*.481,.407,-.118,.36,.78,1,-s*(.86+flap*.25),.26+s*flap*.54);
+        part("wing",s*.487,.169,-.115,.262,.63,1,-s*(1.27+flap*.17),.37+s*flap*.38);
       }
-      if (now) {
-        d.position.copy(p);
-        d.rotation.set(-pie / 2, 0, 0);
-        d.scale.setScalar(1 + Math.sin(this.time * 20) * 0.08);
-        d.updateMatrix();
-        F.ring.setMatrixAt(r++, d.matrix);
+      // Modest short motion streak behind the note, outside its face/timing silhouette.
+      if(!calm) for(let j=0;j<5;j++){
+        const d=.16+j*.166, k=(.040-j*.0055)*appear;
+        part("trail",Math.sin(t*8+j*.92+n.i)*d*.25,-.13+Math.sin(j*.7)*.109,-.28-j*.48,k,k,k*1.52);
+      }
+      if(now) {
+        tilt=0;
+        scale=calm?1:1+Math.sin(this.time*17)*.055;
+        part("ring",0,-.55,0,1,1,1,0,-pie/2);
       }
     }
-    F.body.count = b;
-    F.wing.count = w;
-    F.ring.count = r;
-    F.hollow.count = h;
-    for (const k of ["body", "wing", "ring", "hollow"]) F[k].instanceMatrix.needsUpdate = true;
-    if (F.body.instanceColor) F.body.instanceColor.needsUpdate = true;
+    for(const k of this.flyMeshes) {
+      F[k].count = counts[k];
+      F[k].instanceMatrix.needsUpdate = true;
+    }
+    F.rim.instanceColor.needsUpdate = true;
   }
   // ---------- Отклик ----------
   tap(lane) {
@@ -633,9 +570,18 @@ export class Stage {
   hit(lane, perfect, target) {
     const l = this.lanes[lane];
     l.flash = 1;
+    if (!this.motion.matches) {
+      const c=this.countermelody;
+      c.pulse=Math.max(c.pulse,perfect?1:.64);
+      const pool = this.pond.uniforms.poolPulse.value;
+      const key = lane < 2 ? "x" : "y";
+      pool[key] = Math.max(pool[key],perfect ? 1 : .65);
+    }
+    this.hitRings[lane].userData.hitAt = this.time;
+    this.hitRings[lane].userData.perfect = perfect;
     l.press = 1;
     const at = new T.Vector3(LANE_X[lane], 0.8, 0);
-    this.burst(at, perfect ? 34 : 20, [LANE_COLORS[lane], "#ffffff", "#fff3a0"], perfect ? 4.5 : 3.2);
+    this.burst(at, perfect ? 23 : 15, ["#ffc66d", "#fff2c2", LANE_COLORS[lane]], perfect ? 3.4 : 2.6);
     const m = this.musicians[lane];
     if (m) {
       m.userData.hop = 1;
@@ -648,20 +594,46 @@ export class Stage {
     const lights = this.lightList();
     const target = lights[index % lights.length];
     if (!target) return;
+    if (this.motion.matches) {
+      this.lightOn(target);
+      return;
+    }
     const to = new T.Vector3();
     target.getWorldPosition(to);
-    const s = glowSprite(color, 1.2, 1);
-    s.material.color.multiplyScalar(2);
+    const s = glowSprite("#ffd48b", 1.03, .9);
+    s.material.color.multiplyScalar(1.25);
     s.position.copy(from);
-    this.scene.add(s);
-    const mid = from.clone().lerp(to, 0.5).add(new T.Vector3(0, 8, 0));
+    const mark=new T.Group();
+    mark.name="Note flying to the pavilion";
+    mark.position.copy(from);
+    const art=this.travelNote ||= createTravelNote();
+    for(const mesh of art)mark.add(mesh.clone());
+    this.scene.add(s,mark);
+    const mid = from.clone().lerp(to, 0.5).add(new T.Vector3(0, 6.2, 0));
+    const a = new T.Vector3(), b = new T.Vector3();
+    const tail = Array.from({length: 5}, (_, i) =>
+      glowSprite(i < 4 ? "#ffae58" : color, .44-i*.036, .58-i*.065));
+    this.scene.add(...tail);
+    const at = (out, p) => out.copy(a.copy(from).lerp(mid, p).lerp(b.copy(mid).lerp(to, p), p));
     this.tween(0.75, (p) => {
-      const a = from.clone().lerp(mid, p),
-        b = mid.clone().lerp(to, p);
-      s.position.copy(a.lerp(b, p));
-      s.scale.setScalar(1.2 - p * 0.6);
+      at(s.position,p);
+      s.scale.setScalar(1.03-p*.52);
+      mark.position.copy(s.position);
+      mark.quaternion.copy(this.camera.quaternion);
+      mark.rotateZ(Math.cos(p*pie)*.54);
+      mark.scale.setScalar(1.12-.63*p);
+      tail.forEach((dot,i) => {
+        dot.visible = p > (i+1)*.067;
+        at(dot.position,Math.max(0,p-(i+1)*.067));
+      });
     }).then(() => {
       s.removeFromParent();
+      s.material.dispose();
+      mark.removeFromParent();
+      for(const dot of tail) {
+        dot.removeFromParent();
+        dot.material.dispose();
+      }
       this.lightOn(target);
     });
   }
@@ -674,10 +646,9 @@ export class Stage {
     this.burst(obj.getWorldPosition(new T.Vector3()), 6, ["#ffe6a0", "#ffffff"], 1.6);
   }
   resetLights() {
-    for (const w of this.windows) w.material.emissiveIntensity = 0;
-    for (const b of this.bulbs) {
-      b.userData.bulb = true;
-      b.material.emissiveIntensity = 0.05;
+    for (const o of this.lightList()) {
+      o.material.emissiveIntensity = o.userData.base ?? .2;
+      delete o.userData.lit;
     }
   }
   // Конец концерта: зажигается всё, салют
@@ -766,6 +737,23 @@ export class Stage {
       l.halo.material.opacity = l.flash * 0.9 + l.early * 0.35 + l.pulse * 0.15;
       l.halo.scale.setScalar(1 + (1 - l.flash) * 0.5 * l.flash);
     }
+    this.pond.uniforms.time.value = t * calm;
+    const pools = this.pond.uniforms.poolPulse.value;
+    if (this.motion.matches) pools.set(0,0);
+    else pools.multiplyScalar(Math.pow(.028,dt));
+    this.gardenLights.forEach((s, i) => {
+      s.material.opacity = .33 + (this.motion.matches ? 0 : .08 * Math.sin(t * 1.8 + i * .78));
+    });
+    const fungi=this.fairyMushrooms, fungusMotion=this.motion.matches?0:1;
+    fungi.mat.forEach((m,i)=>{m.emissiveIntensity=.75+.13*Math.sin(t*1.05+i*1.6)*fungusMotion;});
+    fungi.glow.forEach((p,i)=>{p.material.opacity=.19+.051*Math.sin(t*1.05+i*.7)*fungusMotion;});
+    this.hitRings.forEach((ring) => {
+      const age = (t - (ring.userData.hitAt ?? -1)) / 0.28;
+      ring.visible = age < 1;
+      if (!ring.visible) return;
+      ring.scale.setScalar(this.motion.matches ? 1 : 0.82 + age * 0.48);
+      ring.material.opacity = (1 - age) * (ring.userData.perfect ? 0.84 : 0.52);
+    });
     // Моргание: у каждого свой счётчик, глазки на миг сплющиваются
     const blink = (u) => {
       if (u.blinkAt == null) u.blinkAt = t + 1 + Math.random() * 3;
@@ -779,24 +767,25 @@ export class Stage {
     for (const m of this.musicians) {
       const u = m.userData;
       u.hop *= Math.pow(0.01, dt);
-      u.spin = (u.spin || 0) * Math.pow(0.02, dt);
-      m.position.y = 0.6 + Math.sin((1 - u.hop) * pie) * u.hop * 0.9;
-      // Танец: приседают на долю, качаются из стороны в сторону, тянутся в прыжке
-      const squash = this.bob * 0.14 * calm,
-        stretch = u.hop * 0.18;
-      m.scale.set(1 + squash - stretch * 0.5, 1 - squash + stretch, 1 + squash - stretch * 0.5);
-      m.rotation.z = this.swing * 0.12 * calm * Math.min(1, this.bob * 8);
-      m.rotation.y = (1 - Math.pow(1 - u.spin, 2)) * pie * 2 * (u.spin > 0.01 ? 1 : 0);
-      u.body.scale.y = 1.1 * (1 + Math.sin(t * 1.8 + m.position.x) * 0.03);
-      u.head.rotation.z = Math.sin(t * 2 + m.position.x) * 0.08 * calm;
-      u.head.rotation.x = -u.hop * 0.35;
+      u.spin = (u.spin || 0) * Math.pow(.01, dt);
+      const bounce = Math.sin((1-u.hop)*pie) * u.hop;
+      const squash = this.bob*.071*calm, stretch = bounce*.21*calm, k = u.size;
+      m.position.y = u.ground + bounce*.79*calm;
+      m.scale.set(k*(1+squash-stretch*.45), k*(1-squash+stretch), k*(1+squash-stretch*.45));
+      m.rotation.z = (Math.sin(t*1.6+m.position.x)*.032+this.swing*.068*Math.min(1,this.bob*8))*calm;
+      m.rotation.y = u.facing + u.spin*.46*calm;
+      u.body.scale.y = 1+Math.sin(t*1.8+m.position.x)*.014*calm;
+      u.head.rotation.z = (Math.sin(t*1.7+m.position.x)*.06+u.hop*.14)*calm;
+      u.head.rotation.x = (-.13-bounce*.34)*calm;
+      if(u.gesture) u.gesture.rotation.z = (.05*Math.sin(t*2)+this.bob*.21+bounce*.42)*calm;
+      if(u.tail) u.tail.rotation.y = Math.sin(t*4.4+m.position.x)*(.20+bounce*.42)*calm;
       blink(u);
     }
     if (this.owl) {
       const since = t - (this.owlBeat || -9);
       this.owl.userData.arm.rotation.z = -0.4 + Math.max(0, 1 - since * 3) * 0.9 * calm;
       this.owl.rotation.y = Math.sin(t * 0.7) * 0.15 * calm;
-      const k = 1.7 * (1 + Math.sin(t * 1.5) * 0.015);
+      const k = 1.14 * (1 + Math.sin(t * 1.5) * 0.015 * calm);
       this.owl.scale.set(k * (1 + this.bob * 0.06 * calm), k * (1 - this.bob * 0.08 * calm), k);
       blink(this.owl.userData);
     }
@@ -828,6 +817,14 @@ export class Stage {
     ap.needsUpdate = true;
     // Огоньки гирлянды мигают, когда горят
     for (const b of this.bulbs) if (b.userData.lit) b.material.emissiveIntensity = 1.8 + Math.max(0, Math.sin(t * 4 + b.position.x)) * 1.2;
+    this.chandelier.rotation.z = Math.sin(t*1.1)*(.016+.035*this.bob)*calm;
+    this.stageGlow.material.opacity = .33+.15*this.bob;
+    const clef=this.countermelody;
+    clef.pulse=this.motion.matches?0:clef.pulse*Math.pow(.19,dt);
+    clef.group.visible=clef.pulse>.044;
+    clef.mat.opacity=clef.pulse*.84;
+    clef.halo.material.opacity=clef.pulse*.30;
+    clef.group.rotation.y=Math.sin(t*.7)*.14;
     // Салют
     if (this.fireworks > 0) {
       this.fwAt -= dt;

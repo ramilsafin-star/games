@@ -1,7 +1,7 @@
 // «Дворовой кубок»: футбол один на один. Кубок — лига из трёх кубков (двор, улица, город) с соперниками-характерами
 // и испытаниями, «Вдвоём» — два игрока на одном экране, «Испытания» — мини-игры, «Раздевалка» — мячи, форма,
 // украшения двора за монетки, «Награды» — значки. Матч — match.js, лига — league.js (проверки в tests/), 3D — world.js.
-import { World, ANIMALS, QUALITY, ITEM_COLORS } from "./world.js?v=b03c5ace";
+import { World, ANIMALS, QUALITY, ITEM_COLORS } from "./world.js?v=jointed-kick-1";
 import { Match, Bot, STEP, TRIALS } from "./match.js?v=b03c5ace";
 import { HEROES, LOCKED, TIERS, STYLE_TEXT, stepsFor, SHOP, ACH, migrate, unlockedTier, heroLocked, owns, buy, wear, matchCoins, trialStars, trialCoins, award } from "./league.js?v=b03c5ace";
 
@@ -222,11 +222,7 @@ function badgesNow(list) {
 
 // ---------- Демо на заставке: два бота играют сами ----------
 function startDemo() {
-  const kinds = Object.keys(ANIMALS);
-  const a = kinds[Math.floor(Math.random() * kinds.length)];
-  let b = kinds[Math.floor(Math.random() * kinds.length)];
-  if (b === a) b = kinds[(kinds.indexOf(a) + 1) % kinds.length];
-  world.setPlayers([a, b]);
+  world.setPlayers(["fox", "bunny"]);
   world.setSky(TIERS[save.tier].sky);
   demo = { m: new Match({ seconds: 9999, bonuses: true }), bots: [new Bot(0, "mid"), new Bot(1, "mid", "hunter")] };
   match = null;
@@ -593,7 +589,7 @@ function handle(e) {
     Sound.whistle(false);
     Sound.crowd(2.6);
     Sound.fanfare();
-    world.goalScored(e.side, e.star);
+    world.goalScored(e.side, e.star, m.ball);
     // Замедление, вспышка и прыгающий счёт
     if (!world.motion.matches) slow = 0.75;
     flash(e.star);
@@ -1081,7 +1077,7 @@ world.onFrame = (dt) => {
       for (const e of demo.m.events.splice(0)) {
         if (e.type === "kick") world.kick(e.p, e.kind);
         else if (e.type === "swing") world.swing(e.p);
-        else if (e.type === "goal") world.goalScored(e.side, e.star);
+        else if (e.type === "goal") world.goalScored(e.side, e.star, demo.m.ball);
         else if (e.type === "item") world.itemFx(e.x, e.y, e.kind);
       }
     }

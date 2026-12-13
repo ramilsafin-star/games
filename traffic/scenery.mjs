@@ -6,19 +6,19 @@ export const U = 3;
 export const WORLDS = {
   city: {
     name: 'Солнечный квартал',
-    skyTop: '#26b6ff',
-    skyHorizon: '#b9f5e6',
-    fogColor: '#9cefd6',
-    ground: '#43b849',
-    groundDeep: '#2e8e38',
-    tileFixed: '#59cc55',
-    tileMovable: '#8fe65c',
-    tileSkirt: '#34873e',
-    turntableRim: '#ffe894',
-    street: '#2b394a',
-    curb: '#ffe9b8',
-    dash: '#fff7d4',
-    accent: '#ff7b29',
+    skyTop: '#a2d4d7',
+    skyHorizon: '#c6e8df',
+    fogColor: '#aed4ca',
+    ground: '#a8d7ce',
+    groundDeep: '#83b9ad',
+    tileFixed: '#c8d6a5',
+    tileMovable: '#e1e6af',
+    tileSkirt: '#779e7a',
+    turntableRim: '#b7c98a',
+    street: '#31404d',
+    curb: '#c3c4a0',
+    dash: '#f6efdb',
+    accent: '#e99b38',
   },
   harbor: {
     name: 'Морской порт',
@@ -109,6 +109,39 @@ export function paintMat(color) {
   return mats.get(key);
 }
 
+// Procedural finish samples share small, mipmapped textures across every tile;
+// asphalt uses tile-local UVs so the aggregate rotates with its road.
+export function surfaceMat(kind, color) {
+  const key = `surface:${kind}:${color}`;
+  if (!mats.has(key)) {
+    if (!groundTexCache.has(kind)) {
+      const c = document.createElement('canvas');
+      const size = c.width = c.height = 128;
+      const ctx = c.getContext('2d');
+      const data = ctx.createImageData(size, size);
+      const random = makeRng(kind);
+      const strength = kind === 'asphalt' ? 42 : 17;
+      for (let i = 0; i < data.data.length; i += 4) {
+        const v = 238 - strength * random() + strength * 0.35 * random();
+        data.data.set([v, v, v, 255], i);
+      }
+      ctx.putImageData(data, 0, 0);
+      const tex = new T.CanvasTexture(c);
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = T.RepeatWrapping;
+      tex.anisotropy = 4;
+      groundTexCache.set(kind, tex);
+    }
+    const map = groundTexCache.get(kind);
+    mats.set(key, new T.MeshStandardMaterial({
+      color, map, bumpMap: map, bumpScale: kind === 'asphalt' ? 0.018 : 0.008,
+      roughness: kind === 'asphalt' ? 0.93 : 0.76,
+      envMapIntensity: 0.23,
+    }));
+  }
+  return mats.get(key);
+}
+
 function getGroundMaterial(worldKey) {
   const key = `groundMat:${worldKey}`;
   if (mats.has(key)) return mats.get(key);
@@ -121,52 +154,31 @@ function getGroundMaterial(worldKey) {
     const ctx = c.getContext('2d');
 
     if (worldKey === 'city') {
-      ctx.fillStyle = '#48bd4e';
-      ctx.fillRect(0, 0, 256, 256);
-      // Playful sunlit mowed grass stripes
-      ctx.fillStyle = '#56cc59';
-      for (let i = -256; i < 512; i += 64) {
-        ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(i + 32, 0);
-        ctx.lineTo(i + 288, 256);
-        ctx.lineTo(i + 256, 256);
-        ctx.closePath();
-        ctx.fill();
+      // A matte mint studio floor, not more terrain competing with the puzzle.
+      const random = makeRng('mint-floor');
+      const pixels = ctx.createImageData(256, 256);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const grain = (random() - 0.5) * 7;
+        pixels.data.set([146 + grain, 191 + grain, 181 + grain, 255], i);
       }
-      ctx.fillStyle = '#6fe06e';
-      for (let i = 0; i < 42; i++) {
-        const x = (i * 59) % 256;
-        const y = (i * 97) % 256;
-        ctx.beginPath();
-        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.putImageData(pixels, 0, 0);
     } else if (worldKey === 'harbor') {
-      ctx.fillStyle = '#0ea1d6';
-      ctx.fillRect(0, 0, 256, 256);
-      // Sparkling ocean wave bands & caustics
-      ctx.fillStyle = '#22b7eb';
-      for (let y = 0; y < 256; y += 32) {
-        ctx.beginPath();
-        for (let x = 0; x <= 256; x += 16) {
-          const wy = y + Math.sin((x / 256) * Math.PI * 4) * 5;
-          if (x === 0) ctx.moveTo(x, wy);
-          else ctx.lineTo(x, wy);
+      // Periodic travelling wave detail, with a second diagonal frequency
+      // breaking up uniform bands. The same field drives the water normals.
+      const pixels = ctx.createImageData(256, 256);
+      const tau = 2 * Math.PI;
+      for (let y = 0; y < 256; y++) {
+        for (let x = 0; x < 256; x++) {
+          const u = x / 256, v = y / 256;
+          const a = Math.sin(tau * (4 * u + 7 * v) + 1.1 * Math.sin(tau * (2 * u - 3 * v)));
+          const b = Math.sin(tau * (9 * u - 3 * v) + 0.6 * Math.sin(tau * (3 * u + 5 * v)));
+          const crest = Math.pow((a + 1) * 0.5, 6) * (0.50 + 0.50 * b);
+          const shade = 0.62 * a + 0.38 * b;
+          pixels.data.set([35 + 12 * shade + 60 * crest, 132 + 14 * shade + 56 * crest,
+            175 + 12 * shade + 43 * crest, 255], (x + y * 256) * 4);
         }
-        for (let x = 256; x >= 0; x -= 16) {
-          const wy = y + 12 + Math.sin((x / 256) * Math.PI * 4) * 5;
-          ctx.lineTo(x, wy);
-        }
-        ctx.closePath();
-        ctx.fill();
       }
-      ctx.fillStyle = 'rgba(255,255,255,0.34)';
-      for (let i = 0; i < 24; i++) {
-        const x = (i * 73) % 256;
-        const y = (i * 43) % 256;
-        ctx.fillRect(x, y, 10, 2.5);
-      }
+      ctx.putImageData(pixels, 0, 0);
     } else {
       // Festival royal twilight mosaic pavers
       ctx.fillStyle = '#4c3673';
@@ -192,14 +204,16 @@ function getGroundMaterial(worldKey) {
     tex.wrapS = T.RepeatWrapping;
     tex.wrapT = T.RepeatWrapping;
     tex.repeat.set(28, 28);
+    tex.anisotropy = 4;
     groundTexCache.set(worldKey, tex);
   }
 
   const mat = new T.MeshStandardMaterial({
     map: tex,
-    roughness: worldKey === 'harbor' ? 0.35 : 0.8,
+    ...(worldKey === 'harbor' ? { bumpMap: tex, bumpScale: 0.08 } : {}),
+    roughness: worldKey === 'harbor' ? 0.31 : 0.8,
     metalness: worldKey === 'harbor' ? 0.08 : 0.02,
-    envMapIntensity: worldKey === 'harbor' ? 0.32 : 0.14,
+    envMapIntensity: worldKey === 'harbor' ? 0.56 : 0.14,
   });
   mats.set(key, mat);
   return mat;
@@ -369,25 +383,6 @@ function buildTree(parent, x, z, scale = 1, palette = ['#2db84b', '#52db5c'], tr
   return g;
 }
 
-function buildPine(parent, x, z, scale = 1, color = '#1f9e59') {
-  const g = new T.Group();
-  g.position.set(x, 0, z);
-  g.scale.setScalar(scale);
-  addCyl(g, 0, 0.26, 0, 0.1, 0.14, 0.52, '#7c4c2f').castShadow = true;
-  const tiers = [
-    [0.72, 0.54, 0.68, color],
-    [1.08, 0.43, 0.58, '#2cb869'],
-    [1.38, 0.29, 0.46, '#3fcf7a'],
-  ];
-  for (const [y, r, h, c] of tiers) {
-    const cone = addCone(g, 0, y, 0, r, h, c);
-    cone.castShadow = true;
-    cone.receiveShadow = true;
-  }
-  parent.add(g);
-  return g;
-}
-
 function buildPalm(parent, x, z, scale = 1, rot = 0) {
   const g = new T.Group();
   g.position.set(x, 0, z);
@@ -467,32 +462,6 @@ function buildHouse(parent, x, z, wallColor, roofColor, rot = 0, tall = false, n
   addBox(g, 0, 0.62, 0.66, 0.56, 0.1, 0.22, roofColor, 0.03);
   parent.add(g);
   return g;
-}
-
-function buildHotAirBalloon(parent, x, z, animated) {
-  const g = new T.Group();
-  g.position.set(x, 2.55, z);
-  // Basket
-  addBox(g, 0, -0.82, 0, 0.34, 0.28, 0.34, '#a86b3a', 0.05).castShadow = true;
-  for (const [rx, rz] of [
-    [-0.14, -0.14],
-    [0.14, -0.14],
-    [-0.14, 0.14],
-    [0.14, 0.14],
-  ]) {
-    addCyl(g, rx, -0.5, rz, 0.015, 0.015, 0.42, '#fff0c7');
-  }
-  // Colorful layered balloon envelope
-  addSphere(g, 0, 0.06, 0, 0.66, 0.72, 0.66, '#ff4769').castShadow = true;
-  addSphere(g, 0, 0.06, 0, 0.69, 0.34, 0.69, '#ffcf33');
-  addSphere(g, 0, 0.44, 0, 0.46, 0.32, 0.46, '#27c2ff');
-  addCyl(g, 0, -0.52, 0, 0.24, 0.16, 0.2, '#ff8e3c');
-
-  animated.push((t) => {
-    g.position.y = 2.55 + Math.sin(t * 1.35) * 0.22;
-    g.rotation.y = t * 0.35;
-  });
-  parent.add(g);
 }
 
 function buildUmbrella(parent, x, z, c1, c2) {
@@ -645,8 +614,8 @@ export function buildWorldDiorama(root, level, posFn) {
 
   if (worldKey === 'harbor' && groundMat.map) {
     animated.push((t) => {
-      groundMat.map.offset.x = (t * 0.03) % 1;
-      groundMat.map.offset.y = (t * 0.018) % 1;
+      groundMat.map.offset.x = (t * 0.045) % 1;
+      groundMat.map.offset.y = (t * 0.033) % 1;
     });
   }
 
@@ -673,15 +642,11 @@ export function buildWorldDiorama(root, level, posFn) {
       const s = 1 + Math.sin(t * 1.9) * 0.016;
       foamRing.scale.set(s, 1, s);
     });
-  } else if (worldKey === 'city') {
-    const pad = addBox(root, 0, -0.14, 0, level.width * U + 2.4, 0.14, level.height * U + 2.4, '#5ec953', 0.3);
-    pad.receiveShadow = true;
   } else if (worldKey === 'festival') {
     const pad = addBox(root, 0, -0.14, 0, level.width * U + 2.4, 0.14, level.height * U + 2.4, '#5c4385', 0.3);
     pad.receiveShadow = true;
   }
 
-  const houseColors = ['#ffe066', '#ff9e7d', '#82e8ff', '#a8f582', '#ffd194', '#ffadd2'];
   const roofColors = ['#ff4257', '#2684ff', '#ff851b', '#00bfa6', '#9b4dff'];
   const lanternColors = ['#ff4769', '#ffd12e', '#2ee6d6', '#ff6eb4', '#ffb703'];
 
@@ -707,12 +672,6 @@ export function buildWorldDiorama(root, level, posFn) {
     }
   }
 
-  // Place a cheerful floating hot-air balloon near a visible outer edge of the city board
-  if (worldKey === 'city') {
-    const [bx, bz] = posFn({ x: level.width - 0.5, z: -0.7 });
-    buildHotAirBalloon(root, bx, bz, animated);
-  }
-
   for (let gx = minX; gx <= maxX; gx++) {
     for (let gz = minZ; gz <= maxZ; gz++) {
       const cellKey = `${gx},${gz}`;
@@ -726,61 +685,41 @@ export function buildWorldDiorama(root, level, posFn) {
       const rot = Math.floor(rand() * 4) * (Math.PI / 2);
 
       if (worldKey === 'city') {
-        if (isInner) {
-          const r = rand();
-          if (r < 0.38) {
-            buildHouse(
-              root,
-              wx,
-              wz,
-              houseColors[Math.floor(rand() * houseColors.length)],
-              roofColors[Math.floor(rand() * roofColors.length)],
-              rot,
-              false,
-              false,
-            );
-          } else if (r < 0.74) {
-            const isApple = rand() < 0.45;
-            buildTree(
-              root,
-              jx,
-              jz,
-              0.9 + rand() * 0.24,
-              isApple ? ['#2bb849', '#5ee05b'] : ['#3ec456', '#72eb6e'],
-              '#8a5534',
-              isApple ? '#ff3b4d' : null,
-            );
-            buildFlowers(root, wx - (jx - wx) * 0.7, wz - (jz - wz) * 0.7, rand);
-          } else {
-            buildFlowers(root, wx, wz, rand);
-            buildPine(root, wx + 0.42, wz - 0.35, 0.76);
-          }
-        } else if (isNearOuter || rand() < 0.72) {
-          const r = rand();
-          if (r < 0.44) {
-            buildHouse(
-              root,
-              jx,
-              jz,
-              houseColors[Math.floor(rand() * houseColors.length)],
-              roofColors[Math.floor(rand() * roofColors.length)],
-              rot,
-              rand() < 0.45,
-              false,
-            );
-          } else if (r < 0.84) {
-            buildTree(
-              root,
-              jx,
-              jz,
-              0.95 + rand() * 0.32,
-              ['#2bb849', '#5ee05b'],
-              '#8a5534',
-              rand() < 0.4 ? '#ff3b4d' : null,
-            );
-          } else {
-            buildPine(root, jx, jz, 0.95 + rand() * 0.25);
-          }
+        // Keep all edge connectors visible and the mint negative space intact.
+        // Small planted islands appear only beside the actual route.
+        const adjacent = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+          .some(([dx, dz]) => occupied.has(`${gx + dx},${gz + dz}`));
+        if (!adjacent || rand() < (isInner ? 0.36 : 0.84)) continue;
+        const park = new T.Group();
+        park.position.set(wx, -0.07, wz);
+        park.scale.setScalar(isInner ? 0.72 : 0.60);
+        park.rotation.y = rot;
+        root.add(park);
+        addBox(park, 0, 0, 0, 1.94, 0.18, 1.74, surfaceMat('stone', '#a8c08f'), 0.09)
+          .receiveShadow = true;
+        buildTree(park, -0.46, 0.04, 0.7, ['#507f57', '#78a36b'], '#79654f');
+        addBox(park, 0.25, 0.17, 0.26, 0.65, 0.10, 0.21, '#ae7656', 0.035).castShadow = true;
+        for (const x of [0.02, 0.49]) {
+          addBox(park, x, 0.105, 0.26, 0.05, 0.135, 0.16, '#43554d');
+        }
+        buildFlowers(park, 0.32, -0.25, rand);
+        // Tiny irrigation fountain on the square, entirely outside the puzzle grid tiles.
+        if (isInner && (gx + 2 * gz) % 4 === 0) {
+          const basin=addCyl(park,.52,.13,-.37,.35,.38,.16,'#e7d8b8');
+          basin.castShadow=true;
+          addCyl(park,.52,.221,-.37,.28,.28,.024,paintMat('#91cfcd'));
+          const drops=new T.InstancedMesh(new T.IcosahedronGeometry(.034,0),glowMat('#d9ffff','#78d4d7',.36),7);
+          const proxy=new T.Object3D();
+          const paint=(t)=>{
+            for(let i=0;i<7;i++){
+              const phase=(i/7+t*.85)%1, a=i*2.399963;
+              proxy.position.set(.52+Math.sin(a)*phase*.22,.25+1.14*phase*(1-phase),-.37+Math.cos(a)*phase*.22);
+              proxy.updateMatrix();drops.setMatrixAt(i,proxy.matrix);
+            }
+            drops.instanceMatrix.needsUpdate=true;
+          };
+          drops.frustumCulled=false;
+          paint(0);park.add(drops);animated.push(paint);
         }
       } else if (worldKey === 'harbor') {
         if (isInner) {
