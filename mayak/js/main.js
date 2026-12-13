@@ -1,6 +1,6 @@
 // «Маяк»: управление, приборы, подсказки, панели и сохранение. Правила — в rules.js, картинка — в view.js.
 import { NIGHTS, UPGRADES, Bay, STORM_AT, FINDS } from "./rules.js?v=092eaf93";
-import { BayView } from "./view.js?v=coast-7";
+import { BayView } from "./view.js?v=crew-1";
 import { Sound } from "./sound.js?v=092eaf93";
 
 const id = (name) => document.getElementById(name);

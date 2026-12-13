@@ -9,8 +9,8 @@ import { makeSky, makeSea, makeFoam, makeDecals } from "./sea.js?v=coast-7";
 import { Particles, Marks, DOT, BUBBLE, SPARK, PUFF, STREAK, RAIN, MARK_ASK, MARK_ALARM, MARK_GRAB } from "./fx.js?v=092eaf93";
 import {
   BOAT_LOOK, LAMP_Y, SHARED, bellGeometry, boatGeometry, harborGeometry, lifeRingGeometry, lighthouseGeometry,
-  reefGeometry, shadeBodyGeometry, shadeMaterial, shoreGeometry, toyMaterial, whaleGeometry, findGeometry,
-} from "./models.js?v=coast-3";
+  reefGeometry, shadeBodyGeometry, shadeMaterial, shoreGeometry, toyMaterial, whaleGeometry, findGeometry, oarGeometry,
+} from "./models.js?v=crew-1";
 import { BOATS, SHADES, BUOY_R, WHALE } from "./rules.js?v=092eaf93";
 
 // Уровни графики: 0 — низкий (без свечения, мелкая картинка, мало капель), 1 — средний, 2 — высокий
@@ -450,12 +450,19 @@ blending: T.CustomBlending,
     lantern.scale.setScalar(boat.kind === "ferry" ? 0.3 : 0.24);
     const body = new T.Group(); // качается на волне
     body.add(mesh, lantern);
+    const oars=boat.kind==="row"?[-1,1].map(side=>{
+      const oar=new T.Mesh(oarGeometry(side),material);
+      oar.name="Rowboat oar "+side;
+      oar.position.set(side*.315,.39,.1);
+      body.add(oar);
+      return {oar,side};
+    }):[];
     body.position.y = -0.07;
     group.add(body);
     group.position.set(boat.x, 0, -boat.z);
     group.rotation.y = yawOf(boat.hx, boat.hz);
     this.scene.add(group);
-    const view = { group, body, mesh, material, lantern, look, kind: boat.kind, phase: boat.id * 1.7, grow: 0, glow: 1, lit: 0, wake: 0, spark: 0, smoke: 1 };
+    const view = { group, body, mesh, material, lantern, oars, look, kind: boat.kind, phase: boat.id * 1.7, grow: 0, glow: 1, lit: 0, wake: 0, spark: 0, smoke: 1 };
     this.boats.set(boat.id, view);
     return view;
   }
@@ -754,6 +761,12 @@ blending: T.CustomBlending,
       view.body.rotation.z = Math.sin(t * (boat.lost ? 2.6 : 1.4) + view.phase) * wobble + (boat.held ? Math.sin(t * 31) * 0.09 : 0) - this.gust * 0.12;
       view.body.rotation.x = Math.sin(t * 1.1 + view.phase * 1.3) * 0.04;
       view.body.position.y = -0.07 + Math.sin(t * 1.7 + view.phase) * 0.045 - (boat.held ? 0.12 : 0);
+      const stroke=t*(boat.lost?2.45:3.85)+view.phase;
+      for(const {oar,side} of view.oars){
+        const row=!this.calm&&!boat.held;
+        oar.rotation.y=side*(row? .16+.42*Math.sin(stroke):.15);
+        oar.rotation.z=side*(row? -.15+.20*Math.cos(stroke):-.12);
+      }
       g.scale.setScalar(BOAT_SCALE * (0.3 + 0.7 * view.grow * view.grow * (3 - 2 * view.grow)));
       // фонарик
       const k = boat.lantern;

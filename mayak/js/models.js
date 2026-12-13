@@ -161,13 +161,43 @@ function hull(L, W, H, { blunt = 0.25, sheer = 0.28, deckDrop = 0.06 } = {}) {
   return { lower, band, deck, top: (t) => H * (1 + sheer * t * t) };
 }
 
-// Человечек в плаще: тело-конус и голова.
+// Fishermen have a shaped collar, sleeves, a rubber brim and a simple readable face.
 function sailor(kit, x, y, z, coat, hat) {
-  kit.add(GEO.cone, coat, { p: [x, y + 0.17, z], s: [0.26, 0.36, 0.26] });
-  kit.add(GEO.ball, "#f2c9a2", { p: [x, y + 0.40, z], s: 0.19 });
-  kit.add(GEO.ball, hat, { p: [x, y + 0.47, z], s: [0.21, 0.12, 0.21] });
+  kit.add(GEO.ball, coat, { p: [x,y+.16,z],s:[.32,.37,.28],top:coat });
+  kit.add(GEO.ball, "#fff3c4", { p: [x,y+.32,z],s:[.25,.072,.235] });
+  for (const side of [-1,1]) {
+    kit.add(GEO.ball,coat,{p:[x+side*.149,y+.18,z-.048],r:[.51,0,side*-.38],s:[.13,.22,.14]});
+    kit.add(GEO.ball,"#f2c9a2",{p:[x+side*.16,y+.11,z-.117],s:.082});
+    kit.add(GEO.ball,"#46332c",{p:[x+side*.045,y+.406,z-.093],s:.019});
+  }
+  kit.add(GEO.ball, "#f2c9a2", { p: [x,y+.405,z],s:[.193,.213,.183] });
+  kit.add(GEO.ball,hat,{p:[x,y+.492,z],s:[.216,.142,.209]});
+  kit.add(GEO.ball,hat,{p:[x,y+.456,z-.045],s:[.259,.052,.252]});
 }
 
+// Geometry is immutable and shared across visitors to the bay; only their joints move.
+const oarCache=new Map();
+export function oarGeometry(side) {
+  if(!oarCache.has(side)){
+    const k=new Kit();
+    k.add(GEO.cyl6,"#c28b56",{p:[side*.18,0,0],r:[0,0,Math.PI/2],s:[.043,.60,.043],top:"#f7d8a3"});
+    k.add(GEO.ball,"#b47a3e",{p:[side*.55,0,0],s:[.29,.047,.146],top:"#f6dbab"});
+    k.add(GEO.cyl6,"#edd3ab",{p:[side*.38,0,0],r:[0,0,Math.PI/2],s:[.065,.047,.065]});
+    oarCache.set(side,k.build());
+  }
+  return oarCache.get(side);
+}
+function laidSail(kit, {lo,hi,z,width,billow,colors}) {
+  const panel=(u,v)=>{
+    const chord=width*(1-v)*(1+.18*v);
+    return [billow*Math.sin(u*Math.PI)*(1-.55*v),lo+(hi-lo)*v,z+u*chord];
+  };
+  for(let j=0;j<12;j++) for(let i=0;i<5;i++){
+    const u=i/5,v=j/12,uu=(i+1)/5,vv=(j+1)/12;
+    const a=panel(u,v),b=panel(uu,v),c=panel(uu,vv),d=panel(u,vv);
+    kit.tris([a,b,c,a,c,d],j===2||j===3?colors[1]:colors[0]);
+  }
+}
 // где у лодки висит фонарик и какого она размера (для пены и значков)
 export const BOAT_LOOK = {
   row: { lantern: [0, 0.98, -0.52], size: 1.5, height: 1.3 },
@@ -185,9 +215,7 @@ function buildBoat(kind) {
     kit.add(GEO.box, "#c79a62", { p: [0, 0.27, 0.22], s: [0.52, 0.05, 0.14] });
     kit.add(GEO.box, "#c79a62", { p: [0, 0.27, -0.25], s: [0.46, 0.05, 0.14] });
     sailor(kit, 0, 0.27, 0.22, "#f4c531", "#d8463c");
-    // вёсла
-    kit.add(GEO.box, "#e8d3a4", { p: [0.52, 0.34, 0.1], r: [0, 0.25, -0.35], s: [0.8, 0.04, 0.07] });
-    kit.add(GEO.box, "#e8d3a4", { p: [-0.52, 0.34, 0.1], r: [0, -0.25, 0.35], s: [0.8, 0.04, 0.07] });
+    for(const side of [-1,1])kit.add(GEO.cyl6,"#896140",{p:[side*.315,.385,.1],s:[.062,.081,.062]});
     // шест с фонарём на носу
     kit.add(GEO.cyl6, "#5d3b22", { p: [0, 0.62, -0.52], s: [0.05, 0.62, 0.05] });
   } else if (kind === "sail") {
@@ -199,9 +227,8 @@ function buildBoat(kind) {
     kit.add(GEO.cyl6, "#6b4426", { p: [0, 1.28, -0.08], s: [0.06, 1.85, 0.06] });
     kit.add(GEO.cyl6, "#6b4426", { p: [0, 0.66, 0.42], r: [Math.PI / 2, 0, 0], s: [0.045, 1.0, 0.045] });
     // грот и стаксель
-    const sail = [[0.02, 2.05, -0.06], [0.02, 0.72, -0.02], [0.1, 0.72, 0.9]];
-    kit.tris(sail, "#fff4d8");
-    kit.tris([[0.0, 1.9, -0.12], [-0.08, 0.6, -0.82], [0.0, 0.62, -0.14]], "#ffe2ad");
+    laidSail(kit,{lo:.72,hi:2.05,z:-.06,width:.94,billow:.18,colors:["#fff4d8","#d65e52"]});
+    laidSail(kit,{lo:.63,hi:1.9,z:-.14,width:-.71,billow:-.13,colors:["#ffe7bb","#517eb6"]});
     kit.tris([[0, 2.2, -0.08], [0, 2.08, -0.08], [0, 2.14, 0.24]], "#e8483f");
     sailor(kit, 0.12, 0.38, 0.72, "#3f7fd0", "#f4c531");
   } else if (kind === "speed") {
@@ -230,6 +257,16 @@ function buildBoat(kind) {
     kit.add(GEO.cyl, "#e2483e", { p: [0, 1.62, 0.3], s: [0.3, 0.5, 0.3] });
     kit.add(GEO.cyl, "#262b36", { p: [0, 1.9, 0.3], s: [0.32, 0.1, 0.32] });
     kit.add(GEO.cyl6, "#d8dde6", { p: [0, 1.64, -0.42], s: [0.04, 0.55, 0.04] });
+    // Glass mullions, painted deck rails and separate red/green running lamps.
+    for(const side of [-1,1]){
+      const x=side*.516;
+      for(const z of [-1.10,-.62,-.13,.36,.83,1.18])
+        kit.add(GEO.cyl6,"#e7e8d6",{p:[x,.88,z],s:[.026,.22,.026]});
+      kit.add(GEO.box,"#ede5d0",{p:[x,.981,.055],s:[.042,.035,2.29]});
+      kit.add(GEO.ball,side===-1?"#ff5b50":"#61efaa",{p:[side*.475,1.28,-.60],s:.148,glow:1.8});
+    }
+    for(const x of [-.235,0,.235])
+      kit.add(GEO.box,"#27475b",{p:[x,1.18,-.784],s:[.026,.174,.020]});
     kit.add(GEO.torus, "#ff8f3a", { p: [0.56, 0.62, 0.86], r: [0, Math.PI / 2, 0], s: 0.24 });
     kit.add(GEO.torus, "#ff8f3a", { p: [-0.56, 0.62, 0.86], r: [0, Math.PI / 2, 0], s: 0.24 });
   } else {
