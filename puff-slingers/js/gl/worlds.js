@@ -674,6 +674,45 @@ function windowsTexture() {
 }
 
 // Сборка мира по его характеру
+// A terraced cliff has broken radial shelves instead of the silhouette of
+// an upside-down cone. Baked into the static world, never part of physics.
+function meadowCliff(width, height, seed, quality) {
+  const count = quality > 0 ? 24 : 18;
+  const rings = [[.01, .91], [-.07, 1.00], [-.17, .87], [-.35, .91],
+    [-.47, .77], [-.65, .71], [-.81, .53], [-.99, .32]];
+  const random = seededRandom(seed + 15243), points = [], indices = [];
+  const facets = Array.from({length:count}, () => [random(),random(),random()]);
+  for (let j = 0; j < rings.length; j++) {
+    const [y, r] = rings[j];
+    for (let i = 0; i < count; i++) {
+      const [lean, rough, split] = facets[i];
+      const a = Math.PI * 2 * i / count;
+      const shelf = r * (.82 + .28*rough) * (1 + .105*Math.sin(a*3.0+seed*.018));
+      const cracks = height * ((split-.5)*.11) * Math.sin(j*.83);
+      const drift = j / (rings.length - 1);
+      const R = width * (shelf + drift*.13*Math.cos(a*2.7 + lean*3));
+      points.push(Math.cos(a)*R + width*drift*.23, y*height + cracks,
+        Math.sin(a)*R*(.83+.08*Math.sin(a*3+lean)) - width*drift*.14);
+      if(j===rings.length-1)continue;
+      const i2=(i+1)%count, lo=j*count, hi=lo+count;
+      indices.push(lo+i,lo+i2,hi+i,lo+i2,hi+i2,hi+i);
+    }
+  }
+  const top = points.length/3, base = top+1, lower = (rings.length - 1)*count;
+  points.push(0, .016*height, 0, width*.16,-1.02*height,-width*.11);
+  for (let i=0;i<count;i++) {
+    const next=(i+1)%count;
+    indices.push(top,next,i,base,lower+i,lower+next);
+  }
+  const raw = new T.BufferGeometry();
+  raw.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  raw.setIndex(indices);
+  const faceted=raw.toNonIndexed();
+  raw.dispose();
+  faceted.computeVertexNormals();
+  return faceted;
+}
+
 export function buildWorld(biome, tex, light, fog, shared, quality) {
   const B = BIOMES[biome];
   const look = LOOKS[B.id];
@@ -755,27 +794,43 @@ export function buildWorld(biome, tex, light, fog, shared, quality) {
       const islandRand = seededRandom(2026);
       for (const [x, y, z, k] of [[-255, 430, -1050, 0.87], [590, 567, -2220, 1.04], [1360, 455, -1820, 0.76], [2090, 640, -2500, 1.16]]) {
         const w = 143 * k, h = 185 * k, z0 = z + 42 * k;
-        const rock = new T.CylinderGeometry(w, w * 0.29, h, 11, 3);
-        const a = rock.attributes.position;
-        for (let j = 0; j < a.count; j++) {
-          const X = a.getX(j), Y = a.getY(j), Z = a.getZ(j);
-          const n = fbm3(X * 0.022, Y * 0.024, Z * 0.022, 2);
-          a.setXYZ(j, X * (0.82 + n * 0.31) + (h * 0.5 - Y) * 0.19, Y + 10 * (n - 0.45), Z * (0.81 + n * 0.23));
-        }
-        a.needsUpdate = true;
-        const faceted = rock.toNonIndexed();
-        rock.dispose();
-        faceted.computeVertexNormals();
-        const rockLit = new T.Color('#b993c0'), rockShade = new T.Color('#635d9d');
-        solids.push(paint(faceted, (c, X, Y, Z) => {
+        const rock = meadowCliff(w, h, x, quality);
+        const rockLit = new T.Color('#d39a89'), rockShade = new T.Color('#75619b');
+        const seam = new T.Color('#9c7790');
+        solids.push(paint(rock, (c, X, Y, Z, nx, ny, nz) => {
           const n = fbm3(X * 0.027, Y * 0.025, Z * 0.023, 3);
-          const bedding = 0.5 + 0.5 * Math.sin(Y * 0.123 + X * 0.023 + n * 2.4);
-          return c.copy(rockShade).lerp(rockLit, 0.13 + n * 0.52 + bedding * 0.27);
-        }, place(x, y - h * 0.48, z)));
-        const grassBright = new T.Color('#b6df64'), grassDark = new T.Color('#548b46');
-        solids.push(paint(blob(1, 2, 0.15, x + 1200), (c, X, Y, Z) =>
-          c.copy(grassDark).lerp(grassBright, 0.24 + Y * 0.32 + fbm3(X * 3, Z * 4, x, 2) * 0.3),
-          place(x, y + 9 * k, z, w * 1.04, 25 * k, w * 0.87)));
+          const bedding = 0.5 + 0.5 * Math.sin(Y * 0.13 + X * 0.022 + n * 2.4);
+          const lip = smooth(Y / h, -.73, -.05);
+          return c.copy(rockShade).lerp(rockLit,.23 + n*.38 + lip*.24)
+            .lerp(seam, .25*Math.pow(bedding,3) + .075*Math.abs(nx));
+        }, place(x, y, z)));
+        rock.dispose();
+        const grassBright = new T.Color('#afd94f'), grassDark = new T.Color('#4c863d');
+        solids.push(paint(blob(1, 2, 0.12, x + 1200), (c, X, Y, Z) =>
+          c.copy(grassDark).lerp(grassBright, 0.36 + Y * 0.35 + fbm3(X * 3, Z * 4, x, 2) * 0.24),
+          place(x, y + 9 * k, z, w * 1.04, 25 * k, w * 0.9)));
+        // A shelf catches the water before it spills over the grassy rim.
+        const pool = new T.SphereGeometry(1, 14, 7);
+        const poolTint = new T.Color('#5cced5'), foamTint = new T.Color('#bdffff');
+        solids.push(paint(pool, (c,X,Y) => c.copy(poolTint).lerp(foamTint, .18 + .32 * smooth(Y,0,1)),
+          place(x + 35*k, y + 26*k, z + 80*k, 33*k, 6*k, 31*k, 0.15, 0, 0.09)));
+        pool.dispose();
+        // Small shrubs at the lip and distant cloud tufts are baked into the same opaque geometry.
+        const meadowAccent = blob(1, 1, .075, x + 52);
+        for (let j = 0; j < 5; j++) {
+          const a = 1.3 + j * 1.15;
+          const X = x + Math.cos(a) * w * .72;
+          const Z = z + Math.sin(a) * w * .64;
+          if (X > x + 12*k && X < x + 75*k && Z > z + 49*k) continue;
+          solids.push(paint(meadowAccent,j % 2 ? '#f5aecb' : '#83ba55',place(X,y + 18*k,Z,15*k,12*k,13*k)));
+        }
+        const cloudTop = new T.Color('#ffe5f6'), cloudBase = new T.Color('#dca1dd');
+        for (let j = 0; j < 5; j++) {
+          const cloudS = k * (32 + 24 * Math.sin(j * Math.PI / 4));
+          solids.push(paint(meadowAccent, (c,X,Y) => c.copy(cloudBase).lerp(cloudTop,smooth(Y,-.66,.72)),
+            place(x+(j-2)*40*k-28*k, y-h*(.79+.15*Math.sin(j*1.6)),z-93*k,cloudS*1.48,cloudS*.62,cloudS)));
+        }
+        meadowAccent.dispose();
         // Sun-warmed moss and trailing vines break the cliff silhouette.
         for (let j = 0; j < 5; j++) {
           const a = 0.12 + j * 0.55 + islandRand() * 0.3;
@@ -787,18 +842,22 @@ export function buildWorld(biome, tex, light, fog, shared, quality) {
             u => k * (5.9 - 5.2*u), 6, 5), (c,X,Y) => c.copy(grassDark).lerp(grassBright, 0.21 + 0.51 * smooth(Y, y - len, y + 9*k))));
         }
         tree(f, solids, x - 48 * k, y + 14 * k, z - 11 * k, 78 * k, ['#ef8ac8', '#ffbeda', '#ee93dc'], ['#9770a0', '#6d5080'], islandRand, { count: 36 });
-        const fall = new T.PlaneGeometry(33 * k, h * 1.5, 5, 11);
+        const fallWidth = 48*k, fallHeight = h*1.28;
+        const fall = new T.PlaneGeometry(fallWidth, fallHeight, 7, 15);
         const fp = fall.attributes.position;
         for (let j = 0; j < fp.count; j++) {
-          const t = 0.5 - fp.getY(j) / (h * 1.5);
-          fp.setXYZ(j, fp.getX(j) * (0.85 + t * 0.3) - t * t * 23 * k, fp.getY(j), t * t * 43 * k + Math.cos(fp.getX(j) / (33 * k) * Math.PI) * (4 + 8*t) * k);
+          const t = 0.5 - fp.getY(j) / fallHeight;
+          const fan = 0.76 + t * 0.42 + t*t*.22;
+          const ledge = 37 * Math.sin(Math.min(1,t*3) * Math.PI / 2);
+          fp.setXYZ(j,fp.getX(j)*fan - t*t*19*k,fp.getY(j),
+            t*t*24*k + k*ledge + Math.cos(fp.getX(j)/fallWidth*Math.PI)*(5+9*t)*k);
         }
         fp.needsUpdate = true;
-        fall.translate(x + 33 * k, y - h * 0.72, z0 + 62 * k);
+        fall.translate(x + 34 * k, y + 28*k - fallHeight*.5, z + 97*k);
         water.push(fall.toNonIndexed());
         for (let j = 0; j < (quality > 0 ? 14 : 8); j++) {
           const phase = ((j * .618 + x * .027) % 1 + 1) % 1;
-          beading.push(x + 24 * k + Math.sin(j * 7.1) * 11 * k, y - h * 1.53, z0 + 101 * k, k, phase);
+          beading.push(x + 21 * k + Math.sin(j * 7.1) * 18 * k, y - h * 1.10, z0 + 114 * k, k, phase);
         }
         fall.dispose();
       }
@@ -808,12 +867,15 @@ export function buildWorld(biome, tex, light, fog, shared, quality) {
         fragmentShader: `uniform float uTime; varying vec2 vUV; void main(){
           float t=1.0-vUV.y; float streak=0.5+0.5*sin(43.0*vUV.x + 0.9*sin(25.0*t - 6.0*uTime));
           float ripple=0.5+0.5*sin(75.0*t - 19.0*uTime + 6.0*vUV.x);
-          float edge=sin(3.14159*vUV.x); float fade=1.0-smoothstep(0.54,1.0,t);
-          gl_FragColor=vec4(mix(vec3(0.13,0.55,0.96),vec3(0.80,0.98,1.0),0.18+0.47*streak+0.22*ripple),edge*fade*0.89);
+          float edge=sin(3.14159*vUV.x); float fade=1.0-smoothstep(0.68,1.0,t);
+          float froth=pow(streak,.85)*smoothstep(.72,1.0,ripple)*(.30+.56*t);
+          gl_FragColor=vec4(mix(vec3(0.07,0.42,0.92),vec3(0.86,0.99,1.0),0.22+0.49*streak+0.26*froth),edge*fade*.91);
           #include <colorspace_fragment>
         }`
       });
-      group.add(new T.Mesh(merge(water), fallMat));
+      const mistFalls = new T.Mesh(merge(water), fallMat);
+      mistFalls.name = 'meadow-terrace-waterfalls';
+      group.add(mistFalls);
       fallMat.userData.staticWhenReduced = true;
       animated.push(fallMat);
       water.forEach(g => g.dispose());

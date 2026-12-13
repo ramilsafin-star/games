@@ -699,7 +699,7 @@ async function start3D() {
   if (m && m[1] === '0') return;
   try {
     const gl = document.getElementById('gl');
-    const mod = await withTimeout(import('./gl/scene3d.js?v=plush-flight-5').then((x) => x.createScene3D(gl, !!m)), 15000);
+    const mod = await withTimeout(import('./gl/scene3d.js?v=terrace-fall-6').then((x) => x.createScene3D(gl, !!m)), 15000);
     if (!mod) return;
     scene3d = mod;
     gl.addEventListener('webglcontextlost', () => disable3D('потерян контекст WebGL'));

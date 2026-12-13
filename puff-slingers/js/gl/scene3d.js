@@ -9,7 +9,7 @@ import { Shards } from './shards.js';
 import { Fireballs } from './fireballs.js';
 import { Particles } from './particles.js';
 import { BalloonsGL } from './balloons.js';
-import { buildWorld, lookOf, makeSky, setSkyFor, windowsTexture } from './worlds.js?v=plush-flight-5';
+import { buildWorld, lookOf, makeSky, setSkyFor, windowsTexture } from './worlds.js?v=terrace-fall-6';
 
 const TEXTURES = ['wood', 'wood_n', 'stone', 'stone_n', 'steel', 'steel_n', 'ice', 'ice_n', 'crate', 'crate_n', 'cracks', 'turf', 'turf_n', 'sand', 'sand_n', 'snow', 'snow_n', 'crag', 'crag_n', 'strata', 'strata_n', 'leaves', 'clouds', 'sprites'];
 const LINEAR = /(_n|cracks|leaves|clouds|sprites)$/;
