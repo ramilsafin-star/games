@@ -172,7 +172,7 @@ export class View {
     if (!this.modelPass) {
       if (!this.modelPending) {
         this.modelPending=true;
-        import("./model-pass.js?v=meadow-wing-1").then(({ModelPass})=>{this.modelPass=new ModelPass();}).catch(()=>{this.modelFailed=true;});
+        import("./model-pass.js?v=tosha-hats-1").then(({ModelPass})=>{this.modelPass=new ModelPass();}).catch(()=>{this.modelFailed=true;});
       }
       return null;
     }
@@ -1193,7 +1193,7 @@ export class View {
         squash: h.hurt ? -0.08 : jump ? -0.04 : idle ? -0.05 * Math.sin(idle * Math.PI) : 0,
         hat: h.c === 0 ? this.hat : null,
       };
-      if (models && !L.lock && (!opts.hat || opts.hat==="none")) models.hero(p.x,p.y-jump-idle*10,HERO_R,h.c,opts);
+      if (models && !L.lock) models.hero(p.x,p.y-jump-idle*10,HERO_R,h.c,opts);
       else A.critter(c,p.x,p.y-jump-idle*10,HERO_R,h.c,opts);
     }
     // клетка с другом поверх друга

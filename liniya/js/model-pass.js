@@ -37,6 +37,104 @@ function fiber(to,color,pts,r,count=16) {
   const mesh=new T.Mesh(new T.TubeGeometry(curve,count,r,6,false),color);to.add(mesh);
   return mesh;
 }
+function starGem(radius, color) {
+  const shape=new T.Shape();
+  for(let i=0;i<10;i++){
+    const a=Math.PI/2+i*Math.PI/5,r=radius*(i%2?.46:1);
+    shape[i?"lineTo":"moveTo"](Math.cos(a)*r,Math.sin(a)*r);
+  }
+  shape.closePath();
+  const geo=new T.ExtrudeGeometry(shape,{depth:.027,bevelEnabled:true,bevelThickness:.013,bevelSize:.014,bevelSegments:1});
+  return new T.Mesh(geo,color);
+}
+function accessory(kind) {
+  const g=new T.Group();
+  g.name="Tosha accessory: "+kind;
+  const bronze=mat("#efa125",.41,.4), gold=mat("#ffd762",.33,.44);
+  const badge=(parent,x,y,z,r,paint=gold)=>{
+    const star=starGem(r,paint);
+    star.position.set(x,y,z);parent.add(star);return star;
+  };
+  if(kind==="cap"){
+    const red=mat("#e6403e"), edge=mat("#a21f32"), seam=mat("#ff9782");
+    const crown=new T.SphereGeometry(1,24,10,0,Math.PI*2,0,Math.PI*.52);
+    ball(g,red,0,.81,.04,.62,.43,.70,crown);
+    ball(g,edge,.035,.832,.619,.605,.085,.38);
+    ball(g,red,.035,.867,.63,.59,.056,.365);
+    ball(g,seam,0,1.215,.024,.081,.052,.082,small);
+    fiber(g,seam,[[0,.858,.733],[0,1.034,.650],[0,1.182,.41],[0,1.239,.041]],.009,10);
+    badge(g,0,1.044,.654,.122,white);
+  }else if(kind==="bow"){
+    const silk=mat("#fa5aab",.47), trim=mat("#ffc4dc",.42);
+    for(const s of [-1,1]){
+      const knot=ball(g,silk,.36+s*.225,.968+s*.057,.51,.28,.174,.104);
+      knot.rotation.z=s*.264;
+      const seam=ball(g,trim,.36+s*.183,1+s*.06,.59,.118,.020,.027,small);
+      seam.rotation.z=s*.292;
+    }
+    ball(g,trim,.36,.991,.574,.101,.117,.102,small);
+  }else if(kind==="flower"){
+    const petal=mat("#fff3ec",.55), edge=mat("#f39ad2",.56), seed=mat("#f8b32e");
+    g.position.set(-.37,.96,.53);
+    for(let i=0;i<6;i++){
+      const angle=i*Math.PI/3,p=ball(g,i%2?edge:petal,Math.cos(angle)*.168,Math.sin(angle)*.168,.017,.155,.095,.070);
+      p.rotation.z=angle;
+    }
+    ball(g,seed,0,0,.08,.115,.114,.071,small);
+    for(let i=0;i<7;i++)ball(g,gold,.045*Math.cos(i*.9),.045*Math.sin(i*.9),.143,.021,.022,.015,small);
+  }else if(kind==="phones"){
+    const band=mat("#383451",.48), metal=mat("#67d4e5",.33,.17), pad=mat("#5c3c72");
+    fiber(g,band,[[-1.001,.31,.024],[-.79,.92,.026],[0,1.17,.029],[.79,.92,.026],[1.001,.31,.024]],.087,22);
+    for(const s of [-1,1]){
+      ball(g,pad,s*.963,.153,.033,.125,.23,.211);
+      ball(g,metal,s*1.056,.153,.036,.105,.214,.199);
+      ball(g,band,s*1.119,.153,.04,.057,.118,.109,small);
+    }
+  }else if(kind==="ushanka"){
+    const leather=mat("#925234"), lining=mat("#f5d4ac");
+    lining.bumpMap=plushTexture;lining.bumpScale=.057;
+    ball(g,leather,0,.891,0,.635,.413,.664);
+    for(const s of [-1,1]){
+      const flap=ball(g,lining,s*.507,.566,.192,.204,.365,.249);
+      flap.rotation.z=s*.29;
+    }
+    ball(g,lining,0,.866,.515,.577,.157,.203);
+    badge(g,0,1.067,.593,.107,gold);
+  }else if(kind==="wizard"){
+    const linen=mat("#6d54d0",.69), ribbon=mat("#b08cfa",.58);
+    const cone=new T.ConeGeometry(.505,.92,25,11), verts=cone.attributes.position;
+    for(let i=0;i<verts.count;i++){
+      const p=(verts.getY(i)+.46)/.92;
+      verts.setX(i,verts.getX(i)+.30*p*p);
+      verts.setZ(i,verts.getZ(i)-.12*p*p);
+    }
+    cone.computeVertexNormals();
+    ball(g,linen,0,1.212,.031,1,1,1,cone);
+    ball(g,linen,0,.812,.029,.66,.085,.655);
+    ball(g,ribbon,0,.91,.029,.472,.077,.482);
+    for(const [x,y,z,r] of [[-.168,1.036,.397,.067],[.177,1.288,.265,.073],[.345,.976,.322,.053]])badge(g,x,y,z,r);
+  }else if(kind==="crown"){
+    const vertices=[], indices=[], teeth=20;
+    for(let i=0;i<teeth;i++){
+      const a=i/teeth*Math.PI*2,h=i%2?.97:1.26;
+      const x=Math.cos(a),z=Math.sin(a);
+      vertices.push(.425*x,.775,.425*z,.51*x,h,.51*z,.382*x,.775,.382*z,.468*x,h,.468*z);
+      const n=4*i,j=4*((i+1)%teeth);
+      indices.push(n,j,n+1,n+1,j,j+1,n+2,n+3,j+2,n+3,j+3,j+2,n+1,j+1,n+3,n+3,j+1,j+3);
+      if(!(i%2)) ball(g,gold,.49*x,h,.49*z,.056,.056,.056,small);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    const crown=gold.clone();crown.side=T.DoubleSide;
+    g.add(new T.Mesh(geo,crown));
+    const rim=new T.TorusGeometry(.426,.039,8,36).rotateX(Math.PI/2);
+    ball(g,bronze,0,.807,0,1,1,1,rim);
+    ball(g,mat("#ea4e65",.21,.2),0,.968,.479,.106,.117,.069,new T.OctahedronGeometry(1));
+  }else return null;
+  return g;
+}
+
 function heroMesh(c) {
   const palette=furColors[c]||furColors[0],root=new T.Group(),body=new T.Group();
   root.add(body);
@@ -100,7 +198,7 @@ function heroMesh(c) {
   }
   const mouth=ball(body,mouthMat,.03,-.39,.967,.213,.120,.060);
   const tongue=ball(body,rose,.037,-.434,1.009,.119,.060,.027,small);
-  return {root,body,tuft,arms,feet,eyes,brows,mouth,tongue,shell,type:c};
+  return {root,body,tuft,arms,feet,eyes,brows,mouth,tongue,shell,type:c,hats:new Map()};
 }
 const shellTints = ["#ee4055", "#ffcb35", "#9d63e1"];
 const veinMap = (() => {
@@ -269,6 +367,16 @@ export class ModelPass {
     m.root.rotation.set(.03+sy*.06,sx*.34,sx*.044);
     m.body.scale.set(1+stretch,1-stretch,1+stretch*.41);
     m.tuft.rotation.z=sx*.15+Math.sin(t*(fear?13:4.7))*.069;
+    const hat=o.hat||"none";
+    if(hat!==m.currentHat){
+      const previous=m.hats.get(m.currentHat);if(previous)previous.visible=false;
+      if(hat!=="none"&&!m.hats.has(hat)){
+        const made=accessory(hat);if(made){m.hats.set(hat,made);m.body.add(made);}
+      }
+      const next=m.hats.get(hat);if(next)next.visible=true;
+      m.currentHat=hat;
+    }
+    m.tuft.visible=!["cap","crown","ushanka","wizard"].includes(hat);
     m.arms.forEach((g,k)=>{
       const side=k?1:-1;
       // Brace toward the cheek as the beetles approach, then open both arms at victory.

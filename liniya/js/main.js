@@ -2,7 +2,7 @@
 import { LEVELS, CHAPTERS, PER_CHAPTER, ATTRACT, dailyLevel } from "./levels.js?v=c801a85e";
 import { useMatter, createSim, DT, play } from "./sim.js?v=c801a85e-meadow2";
 import { Pen, starsFor, W, H, flyHit } from "./world.js?v=c801a85e";
-import { View, THEMES } from "./view.js?v=meadow-wing-1";
+import { View, THEMES } from "./view.js?v=tosha-hats-1";
 import { Sound } from "./sound.js?v=c801a85e";
 import { FOLK, critter } from "./art.js?v=c801a85e-meadow3";
 import * as R from "./rules.js?v=c801a85e";
@@ -689,7 +689,8 @@ function paintPreviews() {
     if (tab === "ink") {
       const pts = [];
       for (let x = 12; x <= 84; x += 6) pts.push([x, 40 + Math.sin(x / 11) * 14]);
-      view.drawInk.call({ hq: true, s: 0.7, dpr: k, inkStyle: R.INKS[i] }, c, pts, THEMES[0], 1, false);
+      const preview = Object.assign(Object.create(View.prototype), { hq: true, s: 0.7, dpr: k, inkStyle: R.INKS[i] });
+      preview.drawInk(c, pts, THEMES[0]);
     } else critter(c, 48, 44, 22, 0, { t: performance.now() / 1000, mood: "joy", hat: R.HATS[i].id });
   }
 }
