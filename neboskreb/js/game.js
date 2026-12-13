@@ -8,7 +8,7 @@ import { Floors, MODULES, FLOOR_IDS, ROOF_IDS, FLOOR_W, FLOOR_H } from "./floors
 import { Crane } from "./crane.js?v=4b295c04";
 import { City, PLOTS, PLOT_STEP, DISTRICT, plotX as plotAt } from "./city.js?v=sunset-copper-1";
 import { Fx } from "./fx.js?v=4b295c04";
-import { Life } from "./life.js?v=sunset-copper-1";
+import { Life } from "./life.js?v=residents-1";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game");

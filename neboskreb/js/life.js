@@ -1,9 +1,10 @@
 // Жизнь в готовых домах: вход и жильцы, садовник на балконе, сосед машет рукой, зонт у бассейна,
 // пловец, водолаз в аквариуме, вертолёт на площадке и гости, которые приезжают к открытию.
-// Лиц у человечков нет: на таком расстоянии хватает головы и яркой одежды
+// На переднем плане видны лица и причёски; вдали остаются простые силуэты.
 import * as T from "../vendor/three/three.module.min.js?v=4b295c04";
 import { mergeGeometries } from "../vendor/three/BufferGeometryUtils.js?v=4b295c04";
 import { FLOOR_W, MODULES } from "./floors.js?v=sunset-copper-1";
+import { residentGeometry } from "./resident-models.js?v=residents-1";
 
 const HALF = FLOOR_W / 2;
 const WALK_Z = 26.8;
@@ -15,11 +16,13 @@ const TOWERS_MAX = 48;
 // Дальше этого расстояния от камеры ноги и руки уже не разглядеть
 const LIMBS_NEAR = 240;
 const DROPS_NEAR = 170;
+const PORTRAIT_NEAR = 118;
 
 const palette = (list) => list.map((c) => new T.Color(c));
 const CLOTHES = palette(["#e8503f", "#2f7fd1", "#ffc23c", "#3fb26a", "#b56be0", "#ff8a3c", "#22a6b3", "#f7f7f2", "#ff6fa8"]);
 const PANTS = palette(["#2b3a55", "#3b3f46", "#5a4632", "#27506b", "#6b3f5a"]);
 const SKIN = palette(["#f6cfa8", "#e3aa7c", "#b97a50", "#8a5a3b", "#f2c39b"]);
+const HAIR = palette(["#4a281b", "#282039", "#a94c2e", "#6a4330", "#886032", "#bf7936"]);
 const CANOPY = palette(["#e23b2e", "#2f7fd1", "#3fb26a", "#ff8a3c", "#b56be0", "#22a6b3"]);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -189,10 +192,16 @@ export class Life {
     this.paths.receiveShadow = true;
     this.poles = copies(new T.CylinderGeometry(0.07, 0.07, 2.9, 6).translate(0, 1.45, 0), new T.MeshStandardMaterial({ color: "#e9e4d6", roughness: 0.5 }), TOWERS_MAX);
     this.umbrellas = copies(umbrellaGeometry(), paint, TOWERS_MAX);
-    const body = new T.CylinderGeometry(0.23, 0.31, 0.95, 8);
-    this.heads = copies(new T.IcosahedronGeometry(0.28, 1), tinted, PEOPLE_MAX);
-    this.bodies = copies(body, tinted, PEOPLE_MAX);
-    this.limbs = copies(new T.BoxGeometry(0.15, 1, 0.15).translate(0, -0.5, 0), tinted, PEOPLE_MAX * 4, false);
+    const resident = residentGeometry();
+    this.heads = copies(resident.silhouette, tinted, PEOPLE_MAX);
+    this.faces = copies(resident.face, tinted, PEOPLE_MAX);
+    this.hair = resident.hair.map((g) => copies(g, tinted, PEOPLE_MAX, false));
+    const ink = new T.MeshBasicMaterial({ color: "#33202b" });
+    this.whites = copies(resident.whites, new T.MeshBasicMaterial({ color: "#fff2dd" }), PEOPLE_MAX, false);
+    this.pupils = copies(resident.pupils, ink, PEOPLE_MAX, false);
+    this.expression = copies(resident.expression, ink, PEOPLE_MAX, false);
+    this.bodies = copies(resident.torso, tinted, PEOPLE_MAX);
+    this.limbs = copies(resident.limbs, tinted, PEOPLE_MAX * 4, false);
     this.cans = copies(canGeometry(), paint, TOWERS_MAX, false);
     this.boxes = copies(new T.BoxGeometry(0.72, 0.56, 0.56), new T.MeshStandardMaterial({ color: "#c89b62", roughness: 0.9 }), 12, false);
     this.heli = makeHelicopter();
@@ -284,7 +293,7 @@ export class Life {
   }
 
   person(rec, o) {
-    return Object.assign({ rec, x: 0, y: 0.34, z: 0, rot: 0, size: 0.88 + Math.random() * 0.22, show: 0, phase: Math.random() * 6, walking: false, pose: null, wait: 0, path: null, cloth: pick(CLOTHES), pants: pick(PANTS), skin: pick(SKIN) }, o);
+    return Object.assign({ rec, x: 0, y: 0.34, z: 0, rot: 0, size: 0.88 + Math.random() * 0.22, show: 0, phase: Math.random() * 6, walking: false, pose: null, wait: 0, path: null, cloth: pick(CLOTHES), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), cut: Math.random() < 0.54 ? 0 : 1, blink: Math.random() * 5 }, o);
   }
 
   setPath(p, points, speed) {
@@ -324,7 +333,9 @@ export class Life {
       }
     }
     p.show = Math.min(1, Math.min(p.done, p.len - p.done) / 0.55);
-    p.y = Math.abs(p.x - p.rec.x0) < PAD && Math.abs(p.z) < PAD ? 0.52 : 0.34;
+    const atPad = Math.abs(p.x - p.rec.x0) < PAD && Math.abs(p.z) < PAD;
+    const onPath = Math.abs(p.x - p.rec.door.x) < 1.6 && p.z >= p.rec.door.z + 0.6;
+    p.y = atPad ? 0.50 : onPath ? 0.34 : 0.29;
     p.phase += dt * p.speed * 2.9;
     return p.at >= p.path.length - 1;
   }
@@ -505,8 +516,8 @@ export class Life {
     this.limbs.setColorAt(i, color);
   }
 
-  part(mesh, i, x, y, z) {
-    tmpLocal.makeTranslation(x, y, z);
+  part(mesh, i, x, y, z, scaleY = 1) {
+    tmpLocal.makeScale(1, scaleY, 1).setPosition(x, y, z);
     tmpOut.multiplyMatrices(tmpRoot, tmpLocal);
     mesh.setMatrixAt(i, tmpOut);
   }
@@ -516,27 +527,48 @@ export class Life {
     let l = 0;
     let c = 0;
     let b = 0;
+    let farHeads = 0;
+    let portraits = 0;
+    const cuts = [0, 0];
     const eye = camera.position;
     for (const p of this.people) {
       if (p.show <= 0.01 || n >= PEOPLE_MAX) continue;
       const far = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
       const moving = p.walking && p.kind !== "gardener" && p.kind !== "waver";
-      const bob = moving ? Math.abs(Math.sin(p.phase)) * 0.07 : 0;
+      const stride = moving ? Math.sin(p.phase) * 0.62 : 0;
+      const scale = p.size * p.show;
+      // The legs swing from the hips; lowering the hips restores foot contact
+      // when a slanted leg is vertically shorter.
+      const support = 0.87 * (1 - Math.cos(stride)) * scale;
       tmpE.set(p.pose === "swim" ? Math.PI / 2 : 0, p.rot, 0, "YXZ");
-      tmpRoot.compose(tmpV.set(p.x, p.y + bob, p.z), tmpQ.setFromEuler(tmpE), tmpS.setScalar(p.size * p.show));
+      tmpRoot.compose(tmpV.set(p.x, p.y - support, p.z), tmpQ.setFromEuler(tmpE), tmpS.setScalar(scale));
       this.part(this.bodies, n, 0, 1.33, 0);
-      this.part(this.heads, n, 0, 2.06, 0);
       this.bodies.setColorAt(n, p.cloth);
-      this.heads.setColorAt(n, p.skin);
+      if (far < PORTRAIT_NEAR && p.pose !== "swim") {
+        const h = portraits++;
+        const cut = p.cut;
+        const slot = cuts[cut]++;
+        const phase = (this.time + p.blink) % 4.7;
+        const eyes = phase < .17 ? 1 - .86 * Math.sin(Math.PI * phase / .17) : 1;
+        this.part(this.faces, h, 0, 2.07, 0);
+        this.faces.setColorAt(h, p.skin);
+        this.part(this.hair[cut], slot, 0, 2.07, 0);
+        this.hair[cut].setColorAt(slot, p.hair);
+        this.part(this.whites, h, 0, 2.106, 0, eyes);
+        this.part(this.pupils, h, 0, 2.106, 0, eyes);
+        this.part(this.expression, h, 0, 2.07, 0);
+      } else {
+        this.part(this.heads, farHeads, 0, 2.07, 0);
+        this.heads.setColorAt(farHeads++, p.skin);
+      }
       n++;
       if (far < LIMBS_NEAR) {
         let la = 0;
         let ra = 0;
         let lz = 0;
         let rz = 0;
-        let lega = 0;
+        let lega = stride;
         if (moving) {
-          lega = Math.sin(p.phase) * 0.62;
           la = -lega * 0.8;
           ra = lega * 0.8;
         }
@@ -580,14 +612,21 @@ export class Life {
         }
       }
     }
-    this.bodies.count = this.heads.count = n;
+    const batches = [
+      [this.bodies, n], [this.heads, farHeads], [this.faces, portraits],
+      [this.whites, portraits], [this.pupils, portraits], [this.expression, portraits],
+      [this.hair[0], cuts[0]], [this.hair[1], cuts[1]],
+    ];
+    for (const [mesh, count] of batches) {
+      mesh.count = count;
+      if (count) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    }
     this.limbs.count = l;
     this.cans.count = c;
     this.boxes.count = b;
-    if (n) {
-      this.bodies.instanceMatrix.needsUpdate = this.heads.instanceMatrix.needsUpdate = true;
-      this.bodies.instanceColor.needsUpdate = this.heads.instanceColor.needsUpdate = true;
-    }
     if (l) {
       this.limbs.instanceMatrix.needsUpdate = true;
       this.limbs.instanceColor.needsUpdate = true;
