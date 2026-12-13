@@ -46,6 +46,46 @@ function lockMesh(parent,points,material,thick,width=.95) {
   const geo=new T.BufferGeometry();geo.setIndex(indices);geo.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geo.computeVertexNormals();return part(geo,material,parent);
 }
+function hikePack(parent, rim, leather, brass) {
+  const marker = new T.Group();
+  marker.name = "Explorer satchel";
+  marker.position.set(0,1.8,-.52);
+  parent.add(marker);
+  const suede=std("#8c5534",rim,.31), seam=std("#ca925d",rim,.21);
+  const canvas=std("#9c8060",rim,.19), fold=std("#645643",rim,.20);
+  const body=part(G.ball,suede,marker,0,-.08,-.105,.62,.56,.40);
+  body.rotation.x=.17;
+  const flap=part(G.ball,leather,marker,0,.142,-.336,.53,.26,.18);
+  flap.rotation.x=-.19;
+  curve(marker,[[-.48,.117,-.414],[-.26,.022,-.504],[.04,-.013,-.509],[.30,.034,-.492],[.48,.12,-.401]],.018,seam,20);
+  curve(marker,[[-.49,-.13,-.30],[-.40,-.42,-.34],[0,-.53,-.35],[.40,-.42,-.34],[.49,-.13,-.30]],.021,leather,18);
+  const roll = new T.Group();
+  roll.name = "Rolled blanket with layered ends";
+  roll.position.set(0,.44,-.13);marker.add(roll);
+  part(G.cyl,canvas,roll,0,0,0,.208,1.22,.208).rotation.z=Math.PI*.5;
+  for(const s of [-1,1]){
+    part(G.cyl,fold,roll,s*.608,0,0,.203,.022,.203).rotation.z=Math.PI*.5;
+    const rings=Array.from({length:34},(_,i)=>{
+      const t=i/33,a=t*TAU*2.7;
+      const r=.028+t*.15;
+      return [s*.622,Math.cos(a)*r,Math.sin(a)*r];
+    });
+    curve(roll,rings,.014,seam,45);
+    part(G.torus,leather,roll,s*.398,0,0,.192,.192,.093).rotation.y=Math.PI*.5;
+    const strap=part(G.box,leather,marker,s*.40,.089,-.43,.098,.51,.055);
+    strap.rotation.x=s*.21;
+    const frame=part(G.box,brass,marker,s*.403,-.065,-.474,.136,.14,.037);
+    frame.rotation.z=s*.072;
+    part(G.box,leather,marker,s*.403,-.065,-.499,.082,.084,.013);
+    part(G.box,brass,marker,s*.404,-.069,-.509,.099,.017,.020);
+    for(let i=0;i<5;i++){
+      const stitch=part(G.box,seam,marker,s*(.425-i*.021),-.43-i*.009,-.357-i*.006,.012,.023,.013);
+      stitch.rotation.z=s*-.28;
+    }
+  }
+  return marker;
+}
+
 const lanternPane = (()=>{
   const canvas=document.createElement("canvas");canvas.width=384;canvas.height=96;
   const g=canvas.getContext("2d");
@@ -133,7 +173,7 @@ export function makeCharacter(kind) {
   const leather = isKid ? std("#5a342e",L.rim,.27) : null;
   const sleeve = isKid ? std("#d0b795",L.rim,.34) : coat;
   const buckle = isKid ? new T.MeshStandardMaterial({color:"#bc822d",metalness:.63,roughness:.38}) : null;
-  let cape = null, capeTail = null, curls = null;
+  let cape = null, capeTail = null, curls = null, fieldPack = null;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   if (isKid) {
     part(G.ball,sleeve,torso,0,1.96,.21,.53,.49,.5);
@@ -149,14 +189,8 @@ export function makeCharacter(kind) {
     const pouch=part(G.ball,leather,torso,-.56,1.04,.39,.244,.22,.151);
     pouch.rotation.z=-.23;
     part(G.box,buckle,torso,-.55,1.081,.535,.095,.064,.043).rotation.z=-.23;
-    const pack=part(G.ball,leather,torso,0,1.79,-.56,.60,.59,.395);
-    pack.rotation.x=.15;
-    const roll=part(G.cyl,std("#94816a",L.rim,.23),torso,0,2.24,-.60,.19,1.0,.19);
-    roll.rotation.z=Math.PI*.5;
-    for(const sign of [-1,1]){
-      const r=part(G.torus,leather,torso,sign*.40,2.24,-.60,.171,.171,.055);
-      r.rotation.y=Math.PI*.5;
-    }
+    fieldPack=hikePack(torso,L.rim,leather,buckle);
+
   } else part(G.ball, std(L.belly, L.rim), torso, 0, 1.55 * s, 0.32 * s, 0.48 * s, 0.6 * s, 0.38 * s);
   // шарф
   const scarf = part(G.torus, scarfMat, torso, 0, 2.28 * s, 0, 0.52 * s, 0.52 * s, 0.5 * s);
@@ -322,9 +356,9 @@ export function makeCharacter(kind) {
   const jarDots = [];
   if (isKid) {
     jar = new T.Group();
-    jar.position.set(0, 1.75, -0.72);
+    jar.position.set(0, -.025, -.57);
     jar.rotation.x = -0.15;
-    torso.add(jar);
+    fieldPack.add(jar);
     const glass = new T.Mesh(G.cyl, new T.MeshStandardMaterial({ color: "#bfe6ff", transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false }));
     glass.scale.set(0.36, 0.72, 0.36);
     jar.add(glass);
@@ -424,6 +458,11 @@ export function makeCharacter(kind) {
       if (st.blink < 0) st.blink = 2 + Math.random() * 4;
       for (const e of eyes) e.scale.y = e.userData.open*(closed ? .16 : 1);
       const clothMotion=motion.matches ? 0 : 1;
+      if(fieldPack){
+        fieldPack.rotation.x=clothMotion*(Math.sin(st.phase+.4)*.105*k+.03*k);
+        fieldPack.rotation.z=clothMotion*Math.cos(st.phase+.12)*.067*k;
+        fieldPack.position.y=1.8+clothMotion*Math.sin(st.phase*2+.6)*.024*k;
+      }
       if(cape){
         cape.rotation.y=.26+clothMotion*Math.sin(t*5+st.phase)*(.12+.28*k);
         cape.rotation.x=clothMotion*Math.sin(t*6)*.15*k;
