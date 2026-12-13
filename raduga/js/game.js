@@ -302,7 +302,14 @@ for (let i = 0; i < 10; i++) {
 }
 wheelMark.closePath();
 const badgeGeo = new T.ExtrudeGeometry(wheelMark,{depth:.032,bevelEnabled:true,bevelSegments:1,bevelSize:.014,bevelThickness:.014,steps:1});
-const wheelBadges = [];
+const wheelBadges = [], faceEyes = [];
+const faceAim = new T.Vector2(), faceLook = new T.Vector2();
+const blush = mat("#ff8e70", {roughness:.65});
+const tonguePaint = mat("#f3737d", {roughness:.48});
+const browPaint = mat("#904d43", {roughness:.55});
+const pupilPaint = mat("#201627", {roughness:.24});
+let faceJoy = 0;
+
 const muzzle = at(new T.Object3D(), 0, 0, 1.78);
 barrel.add(muzzle);
 barrelPivot.add(barrel);
@@ -324,13 +331,45 @@ for (const side of [-1, 1]) {
   cap.add(badge);
   cannon.add(cap);
   wheelBadges.push(badge);
-  cannon.add(at(part(GEO.ball, cream, 0.19, 0.22, 0.085), side * 0.23, 0.29, 0.71),
-    at(part(GEO.ball, iris, 0.105, 0.142, 0.05), side * 0.23, 0.31, 0.775),
-    at(part(GEO.ball, glint, 0.035), side * 0.23 - 0.03, 0.36, 0.813));
+  const eye = new T.Group();
+  eye.name = "Expressive candy eye";
+  eye.position.set(side*.254,.295,.687);
+  eye.rotation.y=side*.16;
+  const lids = new T.Group(), gaze = new T.Group();
+  eye.add(lids);
+  lids.add(at(part(GEO.ball,darkFace,.172,.208,.063),0,0,.002),
+    at(part(GEO.ball,cream,.153,.187,.063),0,0,.021),gaze);
+  gaze.add(at(part(GEO.ball,iris,.094,.116,.039),0,0,.067),
+    at(part(GEO.ball,pupilPaint,.054,.072,.028),.008,0,.098),
+    at(part(GEO.ball,glint,.030,.036,.014),-.023,.036,.121),
+    at(part(GEO.ball,glint,.012,.014,.009),.041,-.027,.116));
+  const browGeo=new T.TubeGeometry(new T.QuadraticBezierCurve3(
+    V(-.102,0,0),V(0,.100,.02),V(.102,0,0)),12,.019,7,false);
+  const brow = at(new T.Mesh(browGeo,browPaint),0,.211,.057);
+  eye.add(brow);
+  cannon.add(eye,at(part(GEO.ball,blush,.098,.047,.024),side*.37,.123,.739));
+  faceEyes.push({lids,gaze,brow,side});
 }
-const cannonSmile = at(new T.Mesh(GEO.frown, darkFace), 0, 0.08, 0.84);
-cannonSmile.rotation.z = Math.PI;
+const cannonSmile = new T.Group();
+cannonSmile.name="Candy cannon grin";
+cannonSmile.position.set(0,.059,.793);
+cannonSmile.add(at(part(GEO.ball,darkFace,.166,.086,.041),0,0,.033),
+  at(part(GEO.ball,tonguePaint,.087,.033,.019),0,-.038,.066),
+  at(part(GEO.ball,cream,.111,.025,.014),0,.040,.066));
 cannon.add(cannonSmile, at(part(GEO.ball, red, 0.16), -0.80, 0.69, 0.27));
+function animateFace(t, dt, recoil) {
+  faceLook.lerp(faceAim, Math.min(1,dt*11));
+  faceJoy *= Math.pow(.027,dt);
+  const blinkPhase = t % 4.65;
+  const blink = calm || blinkPhase > .18 ? 1 : .16 + .84*Math.abs(blinkPhase-.09)/.09;
+  for (const {lids,gaze,brow,side} of faceEyes) {
+    lids.scale.y = blink * (1 + faceJoy*.11 - (calm ? 0 : recoil*.13));
+    gaze.position.set(faceLook.x*.036, faceLook.y*.037, 0);
+    brow.position.y=.211 + faceJoy*.037 + (calm ? 0 : recoil*.019);
+    brow.rotation.z=side*faceJoy*.17;
+  }
+  cannonSmile.scale.set(1+.15*faceJoy,1+.29*faceJoy+(calm?0:recoil*.18),1);
+}
 scene.add(cannon);
 const aim = V(0, 6, -14);
 let recoil = 0;
@@ -500,6 +539,7 @@ function fireAt(x, y) {
   if (!target && star.visible && Math.sqrt(ray.ray.distanceSqToPoint(star.position)) < 2.4) target = "star";
   const point = target === "star" ? star.position.clone() : target ? target.pos.clone() : ray.ray.at(24, V());
   aim.copy(point);
+  faceAim.set(clamp(ndc.x,-1,1),clamp(ndc.y,-1,1));
   const n = performance.now() < tripleUntil ? 3 : 1;
   for (let i = 0; i < n; i++) {
     const color = PAINTS[paint];
@@ -551,6 +591,7 @@ function lightArc() {
   }
 }
 function onPainted(g, color) {
+  faceJoy = 1;
   g.state = "happy";
   g.t = 0;
   g.color = new T.Color(color);
@@ -766,6 +807,7 @@ function frame(ms) {
   look.lerp(aim, Math.min(1, dt * 14));
   barrelPivot.lookAt(look);
   recoil *= Math.pow(0.002, dt);
+  animateFace(t,dt,recoil);
   barrel.position.z = calm ? 0 : -recoil * 0.45;
   for (let i = 0; i < wheelBadges.length; i++) {
     wheelBadges[i].rotation.z = calm ? 0 : recoil * .38 * (i ? 1 : -1);
