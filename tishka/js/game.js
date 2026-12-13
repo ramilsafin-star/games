@@ -1,6 +1,6 @@
 // «Звездочёт Тишка»: мышонок пробирается по обсерватории, настраивает телескопы и не попадается в свет
 // фонарика робота-сторожа. Логика — sim.js (проверяется tests/rooms.mjs), 3D — world.js, комнаты — rooms.js.
-import { World } from "./world.js?v=terrace-5";
+import { World } from "./world.js?v=star-chart-1";
 import { ROOMS } from "./rooms.js?v=4d105ea8";
 import { Game } from "./sim.js?v=4d105ea8";
 

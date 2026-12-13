@@ -311,7 +311,7 @@ export class World {
     this.elevator.group.position.set(room.exit[0], 0, room.exit[1]);
     G.add(this.elevator.group);
     this.scopes = game.terms.map((tm, i) => {
-      const s = this.makeTelescope(i);
+      const s = this.makeTelescope(i, game.def.sky);
       s.group.position.set(tm.x, 0, tm.z);
       G.add(s.group);
       return s;
@@ -421,7 +421,7 @@ export class World {
     this.key.target.position.set(w / 2, 0, h / 2);
     this.fit();
   }
-  makeTelescope(i) {
+  makeTelescope(i, sky) {
     const g = new T.Group(), mount = new T.Group(), tube = new T.Group();
     const brass = glossy("#e6ac50", {metalness:.65,roughness:.27,emissive:"#a34f20",emissiveIntensity:.13});
     const edge = glossy("#ffcf72", {metalness:.6,roughness:.22,emissive:"#a95c32",emissiveIntensity:.17});
@@ -539,25 +539,56 @@ export class World {
     const sparkle=glowSprite(tubeCol,1.5,0);
     g.add(sparkle);
     const chart=new T.Group();
-    chart.name="Telescope projected stars";
-    chart.visible=false;g.add(chart);
-    const pattern=[[-.59,-.11],[-.26,.33],[.07,.15],[.35,.46],[.67,.24],[.31,-.23]];
-    const starInk=new T.MeshBasicMaterial({color:new T.Color(tubeCol).multiplyScalar(1.40),transparent:true,
-      depthWrite:false,toneMapped:false,blending:T.AdditiveBlending,opacity:0});
-    const nodes=new T.InstancedMesh(new T.IcosahedronGeometry(.045,1),starInk,pattern.length);
-    const point=new T.Object3D();
-    pattern.forEach(([x,y],j)=>{
-      point.position.set(x,y,0);
-      point.scale.setScalar(j===1||j===3?1.38:.82);
-      point.updateMatrix();nodes.setMatrixAt(j,point.matrix);
+    chart.name = "Telescope projected stars";
+    chart.userData.constellation = sky?.name;
+    chart.visible = false;
+    g.add(chart);
+    // Keep the observable star chart consistent with the one earned in the atlas.
+    const stars = sky?.stars || [], lines = sky?.lines || [];
+    const points = stars.map(([x, y]) => new T.Vector3((x - .5) * 2.06, (.5 - y) * 1.56, 0));
+    const starInk = new T.MeshBasicMaterial({color:new T.Color(tubeCol).lerp(new T.Color("#ffeac0"),.54).multiplyScalar(1.34),
+      transparent:true, depthWrite:false, toneMapped:false, blending:T.AdditiveBlending, opacity:0});
+    const nodes = new T.InstancedMesh(new T.IcosahedronGeometry(.052,1), starInk, points.length);
+    const haloInk = new T.ShaderMaterial({
+      uniforms:{tone:{value:new T.Color(tubeCol)}, reveal:{value:0}},
+      vertexShader:`
+        varying vec2 p;
+        void main(){
+          p=uv-.5;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        uniform vec3 tone; uniform float reveal; varying vec2 p;
+        void main(){
+          vec2 d=abs(p);
+          float haze=exp(-19.*dot(p,p));
+          float edge=1.-smoothstep(.19,.5,length(p));
+          float cross=(exp(-54.*d.x)+exp(-54.*d.y))*.19;
+          gl_FragColor=vec4(tone,reveal*edge*(haze*.46+cross));
+          #include <colorspace_fragment>
+        }`,
+      transparent:true, depthWrite:false, blending:T.AdditiveBlending,
     });
-    const ink=new T.LineBasicMaterial({color:tubeCol,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
-    const line=new T.Line(new T.BufferGeometry().setFromPoints(pattern.map(([x,y])=>new T.Vector3(x,y,-.022))),ink);
-    chart.add(line,nodes);
-    g.traverse(o=>{if(o.isMesh && o!==beam && o!==ringBase && o!==prog && o!==marks && o!==spec)o.castShadow=true;});
+    const halos = new T.InstancedMesh(new T.PlaneGeometry(.5,.5), haloInk, points.length);
+    const point = new T.Object3D();
+    points.forEach((v,j) => {
+      const intensity = j % 3 === 0 ? 1.16 : .83;
+      point.position.copy(v);
+      point.scale.setScalar(intensity);
+      point.updateMatrix();
+      nodes.setMatrixAt(j, point.matrix);
+      halos.setMatrixAt(j, point.matrix);
+    });
+    const ink = new T.LineBasicMaterial({color:tubeCol,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
+    const edges = lines.flatMap(([a,b]) => points[a] && points[b] ?
+      [points[a].clone().setZ(-.025), points[b].clone().setZ(-.025)] : []);
+    const line = new T.LineSegments(new T.BufferGeometry().setFromPoints(edges), ink);
+    line.name = "Constellation edges";
+    chart.add(halos,line,nodes);
+    g.traverse(o=>{if(o.isMesh && o!==beam && o!==ringBase && o!==prog && o!==marks && o!==spec && o!==nodes && o!==halos)o.castShadow=true;});
     mount.rotation.y=.48+i*1.52;
     tube.rotation.z=-1.05;
-    return {group:g,mount,tube,lens,lensGlint,prog,ringBase,beam,sparkle,chart,starInk,ink,tubeCol,last:-1,knob,focus,yaw:mount.rotation.y};
+    return {group:g,mount,tube,lens,lensGlint,prog,ringBase,beam,sparkle,chart,starInk,haloInk,ink,tubeCol,last:-1,knob,focus,yaw:mount.rotation.y};
   }
   makeElevator() {
     const g = new T.Group();
@@ -680,16 +711,20 @@ export class World {
       s.lensGlint.scale.setScalar(this.motion.matches ? 1.35 : 0.75 + q * 1.35);
     });
     s.beam.visible = true;
-    if (!this.motion.matches) {
-      s.chart.visible=true;
-      this.tween(1.65,(q)=>{
-        const pulse=Math.sin(q*pie)**.82;
-        s.starInk.opacity=pulse*.95;
-        s.ink.opacity=pulse*.67;
-        s.chart.scale.setScalar(.60+q*.53);
-        s.chart.visible=q<1&&!this.motion.matches;
-      });
-    }
+    if (!s.chart.userData.constellation) return;
+    s.chart.visible = true;
+    const show = q => {
+      const reduced = this.motion.matches;
+      const pulse = Math.min(1, q * 5, (1 - q) * 3);
+      s.starInk.opacity = pulse * .98;
+      s.haloInk.uniforms.reveal.value = pulse * .92;
+      s.ink.opacity = pulse * .80;
+      s.chart.scale.setScalar(reduced ? .95 : .82 + q * .30);
+      s.chart.visible = q < 1;
+    };
+    show(0);
+    this.tween(2.15, show);
+
   }
   gotStar() {
     if (!this.starMesh) return;
