@@ -1,0 +1,377 @@
+import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
+import { cloneProp, cloneSkinnedCharacter } from './assets.js';
+
+const SKATER_MODELS = [
+  'skater_casual_boy',
+  'skater_punk_boy',
+  'skater_casual_girl',
+  'skater_beach_boy',
+];
+
+const _eul = new T.Euler(0, 0, 0, 'YXZ');
+const _qChar = new T.Quaternion();
+const _qTmp = new T.Quaternion();
+
+function normBoneKey(name) {
+  return String(name || '').replace(/[._\s]/g, '').toLowerCase();
+}
+
+/**
+ * Bind a Quaternius rigged character bone for exact character-space rotations
+ * regardless of FBX/Blender local bone roll or Three.js GLTFLoader dot-stripping:
+ *   qLocal = invParentRest * Q_char * parentRest * qRest
+ */
+function captureBoneRest(modelRoot, boneNames) {
+  modelRoot.updateMatrixWorld(true);
+  const byName = new Map();
+  modelRoot.traverse((obj) => {
+    if (obj.isBone) byName.set(normBoneKey(obj.name), obj);
+  });
+
+  const rig = {};
+  for (const name of boneNames) {
+    const bone = byName.get(normBoneKey(name));
+    if (!bone || !bone.parent) continue;
+    const parentRest = new T.Quaternion();
+    bone.parent.getWorldQuaternion(parentRest);
+    rig[name] = {
+      bone,
+      restQ: bone.quaternion.clone(),
+      parentRest,
+      invParentRest: parentRest.clone().invert(),
+    };
+  }
+  return rig;
+}
+
+function setBoneCharRot(entry, rx, ry, rz) {
+  if (!entry) return;
+  _eul.set(rx, ry, rz, 'YXZ');
+  _qChar.setFromEuler(_eul);
+  _qTmp.copy(entry.invParentRest).multiply(_qChar).multiply(entry.parentRest).multiply(entry.restQ);
+  entry.bone.quaternion.copy(_qTmp);
+}
+
+/**
+ * Recolor clothing materials on a cloned Quaternius human while preserving natural Skin, Eyes, Eyebrows & Hair!
+ */
+function styleCharacterMaterials(root, outfitSpec) {
+  const hoodieCol = new T.Color(outfitSpec.hoodie || '#ff4757');
+  const pantsCol = new T.Color(outfitSpec.pants || '#1d4ed8');
+  const shoeCol = new T.Color(outfitSpec.shoeColor || outfitSpec.hoodie || '#ef4444');
+  const hairCol = outfitSpec.hair ? new T.Color(outfitSpec.hair) : null;
+
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    obj.frustumCulled = false; // Prevents SkinnedMesh popping at camera edges!
+
+    const meshName = obj.name || '';
+    const isBody = /Body/i.test(meshName);
+    const isLegs = /Legs/i.test(meshName);
+    const isFeet = /Feet/i.test(meshName);
+    const isHead = /Head/i.test(meshName);
+
+    const srcMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const cloned = srcMats.map((m) => {
+      if (!m) return m;
+      const mat = m.clone();
+      const mn = mat.name || '';
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 0.25;
+      if ('roughness' in mat) mat.roughness = Math.max(0.55, mat.roughness ?? 0.65);
+
+      const isKeepNatural = /Skin|Eye|Eyebrow|White|Earring/i.test(mn);
+      if (isBody && !isKeepNatural) {
+        mat.color.copy(hoodieCol);
+      } else if (isLegs && !isKeepNatural) {
+        mat.color.copy(pantsCol);
+      } else if (isFeet && !isKeepNatural) {
+        mat.color.copy(shoeCol);
+      } else if (isHead && /Hair/i.test(mn) && hairCol && outfitSpec.recolorHair) {
+        mat.color.copy(hairCol);
+      }
+      return mat;
+    });
+    obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
+  });
+}
+
+function buildFallbackBoard(boardSpec) {
+  const g = new T.Group();
+  const deck = new T.Mesh(
+    new T.BoxGeometry(0.38, 0.04, 1.15),
+    new T.MeshStandardMaterial({ color: boardSpec.primary || '#ff5722', roughness: 0.45 }),
+  );
+  deck.position.y = 0.14;
+  deck.castShadow = true;
+  g.add(deck);
+  return g;
+}
+
+export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = {}) {
+  const root = new T.Group();
+  // Make the player's hero skater noticeably larger & easier to spot than rivals (like the original)!
+  const heroScale = isPlayer ? 1.24 : 0.98;
+  root.scale.setScalar(heroScale);
+
+  // --- 1. AUTHENTIC KENNEY CC0 3D SKATEBOARD ---
+  const boardGroup = new T.Group();
+  root.add(boardGroup);
+
+  const skateMesh = cloneProp('skateboard') || buildFallbackBoard(boardSpec);
+  // Scale authentic skateboard cleanly for a 1.78m human skater (~1.16m long, 0.44m wide)
+  skateMesh.scale.set(1.12, 1.05, 1.2);
+  // Subtle deck tint matching the player's selected board theme!
+  const deckAccent = new T.Color(boardSpec.primary || '#ff5722');
+  const boardLight = new T.Color('#ffffff').lerp(deckAccent, 0.35);
+  skateMesh.traverse((o) => {
+    if (o.isMesh && o.material) {
+      o.material = o.material.clone();
+      o.material.color.multiply(boardLight);
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  boardGroup.add(skateMesh);
+
+  // Subtle glowing underglow rim on Neon/Gold boards
+  if (boardSpec.id === 'cyber' || boardSpec.id === 'gold') {
+    const glowBar = new T.Mesh(
+      new T.BoxGeometry(0.28, 0.025, 0.82),
+      new T.MeshBasicMaterial({ color: boardSpec.wheelColor || '#00f5ff' }),
+    );
+    glowBar.position.set(0, 0.13, 0);
+    boardGroup.add(glowBar);
+  }
+
+  // Turbo jet flames behind rear tail (visible during Nitro)
+  const flameMat = new T.MeshBasicMaterial({
+    color: boardSpec.trailColor || '#38f9d7',
+    transparent: true,
+    opacity: 0.88,
+  });
+  const flameCoreMat = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95 });
+  const nitroFlames = new T.Group();
+  nitroFlames.position.set(0, 0.16, 0.66);
+  for (const sx of [-0.11, 0.11]) {
+    const f = new T.Mesh(new T.ConeGeometry(0.11, 1.25, 8).rotateX(Math.PI / 2), flameMat);
+    f.position.set(sx, 0, 0.58);
+    nitroFlames.add(f);
+    const fc = new T.Mesh(new T.ConeGeometry(0.055, 0.78, 8).rotateX(Math.PI / 2), flameCoreMat);
+    fc.position.set(sx, 0, 0.38);
+    nitroFlames.add(fc);
+  }
+  nitroFlames.visible = false;
+  boardGroup.add(nitroFlames);
+
+  // --- 2. REAL QUATERNIUS CC0 RIGGED 3D HUMAN CHARACTER (49–51 BONES!) ---
+  const rider = new T.Group();
+  rider.position.y = 0.2; // Standing squarely on top of the skateboard grip tape!
+  root.add(rider);
+
+  // Sideways regular skateboarding stance: Left shoulder leads forward (-Z), chest faces forward-right!
+  const stanceGroup = new T.Group();
+  stanceGroup.rotation.y = Math.PI * 0.58;
+  rider.add(stanceGroup);
+
+  const modelKey = outfitSpec.modelKey || SKATER_MODELS[0];
+  const charClone = cloneSkinnedCharacter(modelKey) || cloneSkinnedCharacter('skater_casual_boy');
+  let rig = {};
+  let charRoot = null;
+
+  if (charClone) {
+    charRoot = charClone.scene;
+    styleCharacterMaterials(charRoot, outfitSpec);
+    // Normalize human height to ~1.76m with soles flush at y = 0
+    charRoot.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(charRoot);
+    const h = Math.max(0.1, box.max.y - box.min.y);
+    const normScale = 1.74 / h;
+    charRoot.scale.multiplyScalar(normScale);
+    charRoot.position.y = -box.min.y * normScale;
+
+    // Capture exact rest-pose bone matrices BEFORE mounting inside rotated stanceGroup!
+    rig = captureBoneRest(charRoot, [
+      'Hips',
+      'Abdomen',
+      'Torso',
+      'Chest',
+      'Neck',
+      'Head',
+      'Shoulder.L',
+      'UpperArm.L',
+      'LowerArm.L',
+      'Shoulder.R',
+      'UpperArm.R',
+      'LowerArm.R',
+      'UpperLeg.L',
+      'LowerLeg.L',
+      'Foot.L',
+      'UpperLeg.R',
+      'LowerLeg.R',
+      'Foot.R',
+    ]);
+    stanceGroup.add(charRoot);
+  }
+
+  // Soft contact shadow directly under the skateboard
+  const shadowMat = new T.MeshBasicMaterial({
+    color: '#09111c',
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const shadow = new T.Mesh(new T.CircleGeometry(0.84, 18).rotateX(-Math.PI / 2), shadowMat);
+  shadow.scale.set(0.7, 1, 1.38);
+  shadow.position.y = 0.04;
+  root.add(shadow);
+
+  // Subtle bright golden hero ground ring around the player's skateboard so kids always spot their skater instantly!
+  let heroRing = null;
+  let heroRingMat = null;
+  if (isPlayer) {
+    heroRingMat = new T.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      side: T.DoubleSide,
+    });
+    heroRing = new T.Mesh(new T.RingGeometry(0.68, 0.84, 24).rotateX(-Math.PI / 2), heroRingMat);
+    heroRing.scale.set(0.85, 1, 1.25);
+    heroRing.position.y = 0.05;
+    root.add(heroRing);
+  }
+
+  const baseCharY = charRoot ? charRoot.position.y : 0;
+
+  return {
+    root,
+    boardGroup,
+    rider,
+    stanceGroup,
+    nitroFlames,
+    shadow,
+    setPose({
+      lean = 0,
+      tuck = 0,
+      drift = 0,
+      nitro = false,
+      grinding = false,
+      airSpin = 0,
+      kickflip = 0,
+      speed = 0,
+      height = 0,
+      pushAmt = 0,
+      time = 0,
+      dt = 0.016,
+    }) {
+      // Board carve bank, drift yaw, grind tilt, and kickflip!
+      boardGroup.rotation.y = (grinding ? 0.55 : drift * 0.52) + airSpin;
+      boardGroup.rotation.z = -lean * 0.34 + kickflip;
+      boardGroup.rotation.x = 0;
+
+      rider.rotation.y = (grinding ? 0.42 : drift * 0.34) + airSpin;
+      rider.rotation.z = -lean * 0.38;
+      rider.rotation.x = 0;
+      rider.position.y = 0.2;
+
+      const airTuck = height > 0.35 ? Math.min(0.75, height * 0.16) : 0;
+      const carveCrouch = Math.abs(drift) * 0.48 + Math.abs(lean) * 0.18 + (grinding ? 0.38 : 0);
+      const crouch = Math.min(1.0, Math.max(tuck, carveCrouch, airTuck));
+      const bob = height < 0.1 && speed > 4 ? Math.sin(time * 7.5) * 0.015 : 0;
+
+      if (charRoot) {
+        charRoot.position.y = baseCharY - crouch * 0.23 + bob;
+      }
+
+      // --- LEGS: Wide athletic skateboard stance (front left leg toward nose, back right leg toward tail!) ---
+      const thighFlex = -(0.3 + crouch * 0.58);
+      const kneeBend = 0.52 + crouch * 0.92;
+      const footComp = -(thighFlex + kneeBend) * 0.72;
+
+      // Front (Left) leg planted firmly over front truck
+      setBoneCharRot(rig['UpperLeg.L'], thighFlex, 0.14, 0.24 + crouch * 0.08);
+      setBoneCharRot(rig['LowerLeg.L'], kneeBend, 0, -0.05);
+      setBoneCharRot(rig['Foot.L'], footComp, 0, -0.18);
+
+      // Back (Right) leg: realistic KICK-PUSH off the line, or bent stance on tail!
+      if (pushAmt > 0.05 && height < 0.15) {
+        const kick = Math.sin(time * 9.5);
+        setBoneCharRot(rig['UpperLeg.R'], -0.25 + kick * 0.52 * pushAmt, -0.1, -0.24 - kick * 0.22 * pushAmt);
+        setBoneCharRot(rig['LowerLeg.R'], 0.48 + Math.max(0, -kick) * 0.65 * pushAmt, 0, 0.05);
+        setBoneCharRot(rig['Foot.R'], -0.18, 0, 0.18);
+      } else {
+        setBoneCharRot(rig['UpperLeg.R'], thighFlex * 0.9, -0.16, -0.24 - crouch * 0.08);
+        setBoneCharRot(rig['LowerLeg.R'], kneeBend * 0.94, 0, 0.05);
+        setBoneCharRot(rig['Foot.R'], footComp * 0.9, 0, 0.18);
+      }
+
+      // --- SPINE & HEAD: Athletic downhill forward fold + head turned over leading left shoulder! ---
+      const spineFold = 0.14 + crouch * 0.46 + tuck * 0.34;
+      setBoneCharRot(rig['Hips'], 0.04, 0, lean * 0.06);
+      setBoneCharRot(rig['Abdomen'], spineFold * 0.42, 0.08, 0);
+      setBoneCharRot(rig['Torso'], spineFold * 0.38, 0.1, 0);
+      setBoneCharRot(rig['Chest'], spineFold * 0.25, 0.14, 0);
+      setBoneCharRot(rig['Neck'], -spineFold * 0.35, 0.24, 0);
+      setBoneCharRot(rig['Head'], -spineFold * 0.45, 0.46 - lean * 0.16, 0);
+
+      // --- ARMS: Expressive surfer balance, tight aero tuck, or rail-grind counterbalance! ---
+      const isCarving = Math.abs(drift) > 0.25 || grinding;
+      if (tuck > 0.48) {
+        // Pro downhill aerodynamic tuck (elbows tucked behind ribs!)
+        setBoneCharRot(rig['UpperArm.L'], 0.42, -0.35, -1.18);
+        setBoneCharRot(rig['LowerArm.L'], 0, -1.25, 0);
+        setBoneCharRot(rig['UpperArm.R'], 0.48, 0.35, 1.18);
+        setBoneCharRot(rig['LowerArm.R'], 0, 1.25, 0);
+      } else if (isCarving) {
+        // Dramatic powerslide / rail-grind balance arms!
+        setBoneCharRot(rig['UpperArm.L'], -0.18, -0.22, -0.52);
+        setBoneCharRot(rig['LowerArm.L'], 0, -0.45, 0);
+        setBoneCharRot(rig['UpperArm.R'], 0.24, 0.18, 0.48);
+        setBoneCharRot(rig['LowerArm.R'], 0, 0.38, 0);
+      } else {
+        // Natural relaxed skateboarding balance arms (lowered comfortably from T-pose, bobbing smoothly!)
+        const sway = Math.sin(time * 4.8) * 0.08 + (pushAmt > 0.05 ? Math.sin(time * 9.5) * 0.38 * pushAmt : 0);
+        const lift = Math.abs(lean) * 0.28 + airTuck * 0.45;
+        setBoneCharRot(rig['UpperArm.L'], -0.14 + sway * 0.4, -0.24, -1.02 + lift);
+        setBoneCharRot(rig['LowerArm.L'], 0, -0.62, 0);
+        setBoneCharRot(rig['UpperArm.R'], 0.14 - sway * 0.4, 0.24, 1.04 - lift);
+        setBoneCharRot(rig['LowerArm.R'], 0, 0.56, 0);
+      }
+
+      nitroFlames.visible = nitro;
+      if (nitro) {
+        const s = 0.85 + Math.sin(time * 42) * 0.25;
+        nitroFlames.scale.set(1, 1, s);
+      }
+
+      shadow.position.y = -height / heroScale + 0.04;
+      const shScale = Math.max(0.42, 1 - height * 0.06);
+      shadow.scale.set(0.7 * shScale, 1, 1.38 * shScale);
+      shadowMat.opacity = Math.max(0.08, 0.42 - height * 0.04);
+      if (heroRing && heroRingMat) {
+        heroRing.position.y = -height / heroScale + 0.055;
+        const pulse = 1 + Math.sin(time * 6) * 0.06;
+        heroRing.scale.set(0.85 * shScale * pulse, 1, 1.25 * shScale * pulse);
+        heroRingMat.opacity = Math.max(0.18, 0.65 - height * 0.045);
+      }
+    },
+
+    setRagdoll(t) {
+      rider.rotation.x = t * 7.5;
+      rider.rotation.z = t * 5.2;
+      rider.position.y = 0.42 + Math.abs(Math.sin(t * 6.5)) * 0.55;
+      setBoneCharRot(rig['UpperArm.L'], Math.sin(t * 14) * 0.9, 0, -0.3 + Math.cos(t * 12) * 0.6);
+      setBoneCharRot(rig['UpperArm.R'], -Math.sin(t * 14) * 0.9, 0, 0.3 - Math.cos(t * 12) * 0.6);
+      setBoneCharRot(rig['UpperLeg.L'], Math.sin(t * 13) * 0.8, 0, 0.25);
+      setBoneCharRot(rig['UpperLeg.R'], -Math.sin(t * 13) * 0.8, 0, -0.25);
+      setBoneCharRot(rig['LowerLeg.L'], 0.9, 0, 0);
+      setBoneCharRot(rig['LowerLeg.R'], 0.9, 0, 0);
+      boardGroup.position.set(Math.sin(t * 5) * 1.1, 0.38 + Math.abs(Math.cos(t * 7)) * 0.65, -0.7);
+      boardGroup.rotation.set(t * 13, t * 9, t * 8);
+      nitroFlames.visible = false;
+    },
+  };
+}
