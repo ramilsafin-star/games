@@ -1,9 +1,9 @@
-import * as THREE from '../vendor/three/three.module.min.js';
-import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js';
-import { EffectComposer } from '../vendor/three/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/three/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '../vendor/three/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js';
+import * as THREE from '../vendor/three/three.module.min.js?v=40ce2712';
+import { RoomEnvironment } from '../vendor/three/RoomEnvironment.js?v=dbfe8211';
+import { EffectComposer } from '../vendor/three/postprocessing/EffectComposer.js?v=dbfe8211';
+import { RenderPass } from '../vendor/three/postprocessing/RenderPass.js?v=dbfe8211';
+import { UnrealBloomPass } from '../vendor/three/postprocessing/UnrealBloomPass.js?v=dbfe8211';
+import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js?v=dbfe8211';
 
 import {
   SKATER_DIMS,
@@ -30,12 +30,12 @@ import {
   checkVehicleInteraction,
   computeRaceStars,
   createDefaultProfile,
-} from './rules.js';
-import { makeShadowTexture } from './textures.js';
-import { createVehicleMesh } from './vehicles.js';
-import { createSkaterRig, buildTrackWorld } from './models.js';
-import { ParticlePool } from './particles.js';
-import { SoundEngine } from './audio.js';
+} from './rules.js?v=dbfe8211';
+import { makeShadowTexture } from './textures.js?v=dbfe8211';
+import { createVehicleMesh, disposeVehicles } from './vehicles.js?v=dbfe8211';
+import { createSkaterRig, buildTrackWorld } from './models.js?v=dbfe8211';
+import { ParticlePool } from './particles.js?v=dbfe8211';
+import { SoundEngine } from './audio.js?v=dbfe8211';
 
 const STORAGE_KEY = 'skate_rush_profile_v2';
 
@@ -178,7 +178,7 @@ class SkateRushGame {
   _initScene() {
     this.scene = new THREE.Scene();
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.72;
+    this.scene.environmentIntensity = 0.46;
 
     this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 2400);
 
@@ -220,7 +220,8 @@ class SkateRushGame {
 
     // Post-processing bloom on real GPUs only
     this.composer = null;
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && !matchMedia('(pointer: coarse)').matches &&
+        this.renderer.extensions.has('EXT_color_buffer_float')) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloomPass = new UnrealBloomPass(
@@ -252,9 +253,17 @@ class SkateRushGame {
       this.world.dispose();
       this.world = null;
     }
+    disposeVehicles(this.vehicleMeshes);
     for (const vm of this.vehicleMeshes) this.scene.remove(vm.mesh);
     this.vehicleMeshes = [];
-    for (const rm of this.rivalMeshes) this.scene.remove(rm.rig.root);
+    for (const rm of this.rivalMeshes) {
+      this.scene.remove(rm.rig.root);
+      rm.rig.root.traverse(o => {
+        o.geometry?.dispose();
+        if (o.material?.map && o.material.map !== this.shadowTex) o.material.map.dispose();
+        o.material?.dispose();
+      });
+    }
     this.rivalMeshes = [];
   }
 
@@ -267,6 +276,7 @@ class SkateRushGame {
     // Biome lighting & atmospheric fog
     this.scene.fog = new THREE.Fog(track.fogColor, track.fogNear, track.fogFar);
     this.scene.background = new THREE.Color(track.skyMid);
+    this.scene.environmentIntensity = track.isNight ? 0.29 : 0.46;
     this.hemiLight.color.set(track.ambientColor);
     this.hemiLight.groundColor.set(track.groundColor);
     this.hemiLight.intensity = track.ambientIntensity;
@@ -437,13 +447,14 @@ class SkateRushGame {
     this.el.btnRetry.addEventListener('click', () => this.startGame());
     this.el.btnMenuFinish.addEventListener('click', () => this.returnToTitle());
 
-    // Build 5 track selection cards
+    // Track selection
     this.el.trackList.innerHTML = '';
     TRACKS.forEach((t, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'track-card';
       btn.dataset.track = String(idx);
+      btn.title = t.subtitle;
       btn.innerHTML = `
         <span class="track-dot" style="background:${t.accentHex}"></span>
         <span class="track-info">
@@ -452,7 +463,7 @@ class SkateRushGame {
         </span>
       `;
       btn.addEventListener('click', () => {
-        this._loadTrack(idx);
+        if (idx !== this.trackIdx) this._loadTrack(idx);
       });
       this.el.trackList.appendChild(btn);
     });
@@ -567,6 +578,7 @@ class SkateRushGame {
     cards.forEach((c) => {
       const idx = Number(c.dataset.track);
       c.classList.toggle('active', idx === this.trackIdx);
+      c.setAttribute('aria-pressed', String(idx === this.trackIdx));
       const t = TRACKS[idx];
       const stars = this.profile.trackStars[t.id] || 0;
       const starEl = c.querySelector(`[data-stars="${t.id}"]`);
@@ -670,7 +682,9 @@ class SkateRushGame {
     this._showFeed(
       this.playStyle === 'freeroam'
         ? 'СВОБОДНЫЙ ЗАЕЗД — съезжай с трассы куда хочешь!'
-        : 'ТУРБО СТАРТ! Трюки в воздухе — Пробел / Q E Z X',
+        : matchMedia('(pointer: coarse)').matches
+          ? 'Веди пальцем по экрану, чтобы повернуть!'
+          : 'ТУРБО СТАРТ! Трюки в воздухе — Пробел / Q E Z X',
       'cyan'
     );
   }
@@ -1024,7 +1038,7 @@ class SkateRushGame {
     for (const rm of this.rivalMeshes) {
       const r = rm.data;
       const distAhead = r.s - p.s;
-      let targetRivalSpd = (33 + track.index * 1.5) * r.baseSkill;
+      let targetRivalSpd = (track.rivalSpeed ?? (33 + track.index * 1.5)) * r.baseSkill;
       if (distAhead > 55) targetRivalSpd *= 0.86;
       if (distAhead < -38) targetRivalSpd *= 1.15;
       r.speed += (targetRivalSpd - r.speed) * Math.min(1, 2.5 * dt);
@@ -1051,6 +1065,11 @@ class SkateRushGame {
         p.runCoins = 0;
         saveProfile(this.profile);
         p.s = 18;
+        p.x = roadCenterX(p.s, this.trackIdx) + p.offset;
+        p.y = groundHeightAt(p.x, p.s, this.trackIdx);
+        p.vy = p.heightAboveGround = 0;
+        p.airborne = false;
+        this.camera.position.set(p.x, p.y + 3.25, -p.s + 6.4);
         for (const c of this.layout.coins) c.collected = false;
         this._showFeed('НОВЫЙ КРУГ СВОБОДНОГО СПУСКА!', 'cyan');
       } else {
@@ -1113,6 +1132,10 @@ class SkateRushGame {
     // 2. Sync Realistic Diverse Vehicles
     for (const vm of this.vehicleMeshes) {
       const v = vm.data;
+      const behindCamera = v.s < p.s - 11;
+      const blocksView = v.s < p.s - 1 && Math.abs(v.offset - p.offset) < vm.mesh.userData.spec.width * .6;
+      vm.mesh.visible = !behindCamera && !blocksView && v.s < p.s + (this.isSoftwareGl ? 215 : 370);
+      if (!vm.mesh.visible) continue;
       const vx = roadCenterX(v.s, this.trackIdx) + v.offset;
       const vy = groundHeightAt(vx, v.s, this.trackIdx);
       const vyaw = -Math.atan(roadTangentX(v.s, this.trackIdx)) + (v.direction < 0 ? Math.PI : 0);
@@ -1129,6 +1152,11 @@ class SkateRushGame {
     // 3. Sync Rival Longboarders
     for (const rm of this.rivalMeshes) {
       const r = rm.data;
+      const behindRider = r.s < p.s && Math.abs(p.offset - r.offset) < 1.45;
+      rm.rig.root.visible = this.mode === 'title'
+        ? r.s > p.s + 4
+        : !behindRider && r.s > p.s - 4 && r.s < p.s + 305;
+      if (!rm.rig.root.visible) continue;
       const rx = roadCenterX(r.s, this.trackIdx) + r.offset;
       const ry = groundHeightAt(rx, r.s, this.trackIdx);
       const ryaw = -Math.atan(roadTangentX(r.s, this.trackIdx));
@@ -1155,39 +1183,25 @@ class SkateRushGame {
     }
     this.world.coinInst.instanceMatrix.needsUpdate = true;
 
-    // 5. Animate Ocean Shimmer + Keep Sky Dome, Bay Horizon & Sun Anchored to Camera
-    this.world.waterTex.offset.y = (t * 0.015) % 1;
-    this.world.skyDome.position.copy(this.camera.position);
-    if (this.world.horizonGroup) {
-      this.world.horizonGroup.position.set(
-        this.camera.position.x,
-        this.camera.position.y + 42,
-        this.camera.position.z
-      );
-    }
-    this.world.sunSprite.position.set(
-      this.camera.position.x + track.sunPos[0] * 3.2,
-      this.camera.position.y + track.sunPos[1] * 2.2,
-      this.camera.position.z + track.sunPos[2] * 3.5
-    );
-
     // Move directional light target with player for crisp shadows
     this.sunLight.position.set(p.x + 48, p.y + 72, -p.s + 26);
     this.sunLight.target.position.set(p.x, p.y, -p.s - 20);
 
     // 6. Camera Framing
     if (this.mode === 'title') {
-      // Exact cover-art framing: low-medium dynamic angle behind & slightly right of the red-hoodie skater
-      // so skater sits in lower-left foreground carving sparks, while the curving street, towering yellow taxi,
-      // teal retro car, rivals, orange launch ramp + golden coin arc, pastel houses, palms & bay fill the vista!
-      const camX = p.x + 2.35;
-      const camY = p.y + 2.25;
-      const camZ = -p.s + 5.2;
-      this.camera.position.set(camX, camY, camZ);
-      this.camera.lookAt(roadCenterX(p.s + 55, this.trackIdx) + 0.8, roadElevationY(p.s + 55, this.trackIdx) + 1.8, -(p.s + 55));
+      // Frame the rider in the space between the title and the course selector.
+      const phone = this.camera.aspect < 0.9;
+      const d = phone ? 6.7 : 5.9;
+      const side = phone ? 0.46 : 1.6;
+      this.camera.position.set(p.x + side - tangent*d, p.y + 2.15, -p.s + d);
+      this.camera.lookAt(p.x + side + tangent*24, p.y - 24*track.slope, -p.s - 24);
       this.camera.fov = 60;
+      const w = window.innerWidth, h = window.innerHeight;
+      const bottom = this.el.trackList.parentElement.getBoundingClientRect().top;
+      this.camera.setViewOffset(w, h, 0, Math.max(0, h*.76 - bottom + 12), w, h);
       this.camera.updateProjectionMatrix();
     } else {
+      if (this.camera.view?.enabled) this.camera.clearViewOffset();
       // Elevated panoramic downhill chase camera — skater cleanly in lower third, full view of road, cars & off-road hills!
       const boosting = this.keys.turbo && p.nitro > 4;
       const targetFov = boosting ? 72 : 62 + Math.min(6, (p.speed - 25) * 0.18);
@@ -1195,7 +1209,7 @@ class SkateRushGame {
       this.camera.updateProjectionMatrix();
 
       const camDist = boosting ? 7.2 : 6.4;
-      const camHeight = 3.25 + p.heightAboveGround * 0.35;
+      const camHeight = (this.camera.aspect < .85 ? 2.85 : 3.25) + p.heightAboveGround * 0.35;
       const desiredCamX = p.x - tangent * 2.2;
       const desiredCamY = p.y + camHeight;
       const desiredCamZ = -p.s + camDist;
@@ -1210,6 +1224,24 @@ class SkateRushGame {
       this.camera.lookAt(lookX, lookY, -lookAheadS);
     }
 
+    // Animate Ocean Shimmer + Keep Sky Dome, Bay Horizon & Sun Anchored to Camera
+
+    this.world.waterTex.offset.y = (t * 0.015) % 1;
+    this.world.skyDome.position.copy(this.camera.position);
+    if (this.world.horizonGroup) {
+      this.world.horizonGroup.position.set(
+        this.camera.position.x,
+        this.camera.position.y,
+        this.camera.position.z
+      );
+    }
+    this.world.sunSprite.position.set(
+      this.camera.position.x + track.sunPos[0] * 3.2,
+      this.camera.position.y + track.sunPos[1] * 2.2,
+      this.camera.position.z + track.sunPos[2] * 3.5
+    );
+
+    this.world.updateScenery(p.s, dt, this.camera.position);
     this.particles.update(dt);
   }
 

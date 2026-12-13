@@ -21,7 +21,7 @@ import {
   checkVehicleInteraction,
   computeRaceStars,
   createDefaultProfile,
-} from './rules.js';
+} from './rules.js?v=dbfe8211';
 
 test('every vehicle type is substantially larger than the skater', () => {
   assert.ok(VEHICLE_TYPES.length >= 6, 'expected at least 6 diverse vehicle types');
@@ -41,12 +41,12 @@ test('every vehicle type is substantially larger than the skater', () => {
   }
 });
 
-test('5 distinct tracks exist with unique ids, biomes, and long downhill courses', () => {
-  assert.equal(TRACKS.length, 5);
+test('8 distinct tracks exist with unique ids, biomes, and long downhill courses', () => {
+  assert.equal(TRACKS.length, 8);
   const ids = new Set(TRACKS.map((t) => t.id));
   const biomes = new Set(TRACKS.map((t) => t.biome));
-  assert.equal(ids.size, 5);
-  assert.equal(biomes.size, 5);
+  assert.equal(ids.size, TRACKS.length);
+  assert.equal(biomes.size, TRACKS.length);
   for (const t of TRACKS) {
     assert.ok(t.length >= 1500, `${t.id} should be at least 1500m long`);
     assert.ok(roadElevationY(t.length, t.index) < roadElevationY(0, t.index) - 140);
@@ -129,4 +129,21 @@ test('boards, upgrades, tricks, and leagues scale monotonically', () => {
   assert.equal(computeRaceStars(1, 40, 44), 3);
   assert.equal(computeRaceStars(2, 46, 44), 2);
   assert.equal(computeRaceStars(4, 52, 44), 1);
+});
+
+test('every course has a playable racing line and off-road jumps', () => {
+  TRACKS.forEach((track, i) => {
+    assert.equal(track.index, i);
+    const layout = generateTrackLayout(i);
+    assert.equal(layout.ramps.filter(r => !r.isOffroad).length, track.rampCount + 1);
+    assert.ok(layout.ramps.some(r => r.isOffroad));
+    for (const ramp of layout.ramps) {
+      assert.ok(ramp.s > 0 && ramp.s < track.length);
+      assert.ok(Math.abs(ramp.offset) < EXPLORE_HALF_WIDTH);
+    }
+    for (let s = 0; s < track.length; s += 10) {
+      assert.ok(roadElevationY(s + 10, i) < roadElevationY(s, i));
+      assert.ok(Math.abs(roadCenterX(s + 10, i) - roadCenterX(s, i)) < 5);
+    }
+  });
 });

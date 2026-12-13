@@ -414,6 +414,57 @@ export const TRACKS = Object.freeze([
     parTime: 56,
     rewardCoins: 460,
   },
+  {
+    id: 'sakura', index: 5, biome: 'sakura',
+    name: 'Аллея сакуры', subtitle: 'Сады, пагоды и плавные виражи под цветущей сакурой',
+    length: 2160, slope: 0.116, curveAmp1: 27, curveFreq1: 0.0037,
+    curveAmp2: 10, curveFreq2: 0.0098, curvePhase: 1.8,
+    trafficCount: 29, rampCount: 11, offroadRampCount: 14, coinClusterCount: 38,
+    turboPadCount: 15, rivalSpeed: 32, parTime: 65, rewardCoins: 280,
+    houseDensity: 0, palmDensity: 0, pineDensity: 0,
+    skyTop: '#397dd1', skyMid: '#9edcff', skyHorizon: '#ffe6d8',
+    fogColor: '#fbd4d8', fogNear: 110, fogFar: 490,
+    sunColor: '#fff2db', sunIntensity: 2.85, sunPos: [-88, 125, -235],
+    ambientColor: '#e8eeff', ambientIntensity: 1.05,
+    groundColor: '#86bc69', groundAltColor: '#a4cd75', dirtColor: '#e5b492',
+    asphaltTint: '#525768', waterColor: '#5faabc', waterShoreColor: '#94eadf',
+    mountainColor: '#805c85', mountainSnow: '#fff6f5',
+    isNight: false, accentHex: '#fe84ac', bridges: [426, 1430],
+  },
+  {
+    id: 'aurora', index: 6, biome: 'aurora',
+    name: 'Полярное сияние', subtitle: 'Снежное ущелье и светящиеся арки под северным небом',
+    length: 2840, slope: 0.175, curveAmp1: 36, curveFreq1: 0.0051,
+    curveAmp2: 14, curveFreq2: 0.012, curvePhase: 3.65,
+    trafficCount: 50, rampCount: 18, offroadRampCount: 20, coinClusterCount: 51,
+    turboPadCount: 19, rivalSpeed: 37, parTime: 81, rewardCoins: 510,
+    houseDensity: 0, palmDensity: 0, pineDensity: 0,
+    skyTop: '#080f36', skyMid: '#174469', skyHorizon: '#78d4ed',
+    fogColor: '#679fc9', fogNear: 108, fogFar: 480,
+    sunColor: '#bfedff', sunIntensity: 1.7, sunPos: [100, 110, -265],
+    ambientColor: '#96caff', ambientIntensity: 1.24,
+    groundColor: '#d9f3ff', groundAltColor: '#9dc5df', dirtColor: '#92b8d7',
+    asphaltTint: '#223f59', waterColor: '#225a87', waterShoreColor: '#7ce6e5',
+    mountainColor: '#16385b', mountainSnow: '#cef6ff',
+    isNight: true, accentHex: '#56ffd6', bridges: [1320],
+  },
+  {
+    id: 'cape', index: 7, biome: 'cape',
+    name: 'Мыс семи ветров', subtitle: 'Длинный спуск мимо семи маяков и трёх подвесных мостов',
+    length: 3050, slope: 0.137, curveAmp1: 44, curveFreq1: 0.0048,
+    curveAmp2: 16, curveFreq2: 0.0114, curvePhase: 0.68,
+    trafficCount: 58, rampCount: 17, offroadRampCount: 24, coinClusterCount: 57,
+    turboPadCount: 22, rivalSpeed: 39, parTime: 86, rewardCoins: 600,
+    houseDensity: 0, palmDensity: 0.29, pineDensity: 0,
+    skyTop: '#4851a8', skyMid: '#ffac81', skyHorizon: '#ffe8a4',
+    fogColor: '#ffdaaf', fogNear: 140, fogFar: 520,
+    sunColor: '#ffdbac', sunIntensity: 3.15, sunPos: [52, 50, -269],
+    ambientColor: '#ffdecd', ambientIntensity: 1.05,
+    groundColor: '#afaa69', groundAltColor: '#87aa5c', dirtColor: '#e5bb83',
+    asphaltTint: '#534757', waterColor: '#16839e', waterShoreColor: '#81e5d6',
+    mountainColor: '#926076', mountainSnow: '#ffe1a4',
+    isNight: false, accentHex: '#ff934a', bridges: [332, 1250, 2360],
+  },
 ]);
 
 export function createRng(seed) {
@@ -498,13 +549,13 @@ export function groundHeightAt(x, s, trackIdx = 0) {
 
   // Gentle rolling hillside contour so you can ride freely everywhere without hitting cliffs
   let hillY = 0.18;
-  if (t.biome === 'beach' && side > 0) {
+  if ((t.biome === 'beach' || t.biome === 'cape') && side > 0) {
     // Right side slopes gently down to flat golden sandy beach & shoreline!
     hillY = 0.18 - Math.min(3.2, off * 0.075) + Math.sin(s * 0.04 + off * 0.08) * 0.25;
   } else if (t.biome === 'neon') {
     // Urban plazas & terraced parks
     hillY = 0.18 + Math.min(2.6, off * 0.04) + Math.sin(s * 0.03 + off * 0.06) * 0.22;
-  } else if (t.biome === 'sunset' || t.biome === 'alpine') {
+  } else if (['sunset', 'alpine', 'aurora', 'sakura'].includes(t.biome)) {
     // Sweeping canyon/alpine slopes with natural rideable berms
     const bank = Math.min(11.0, Math.pow(off, 1.12) * 0.12);
     const undulation = Math.sin(s * 0.028 + side * 1.1) * 0.9 + Math.cos(off * 0.09 + s * 0.019) * 0.55;

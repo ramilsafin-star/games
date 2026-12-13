@@ -204,7 +204,7 @@ html, body {
 
 .track-list {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -759,9 +759,7 @@ html, body {
   .track-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .track-card:last-child {
-    grid-column: 1 / -1;
-  }
+
   .controls-strip {
     display: none;
   }
@@ -779,4 +777,72 @@ html, body {
   .speed-num-row strong {
     font-size: 26px;
   }
+}
+
+.title-dock { padding: 10px 12px; gap: 9px; }
+.track-card { padding: 6px 9px; }
+@media (max-width: 780px), (max-height: 600px) {
+  .title-dock { padding: 8px; }
+  .track-list { gap: 5px; }
+  .track-card { padding: 5px 6px; gap: 5px; min-height: 44px; }
+  .track-name { font-size: clamp(10px, 3.08vw, 13px); }
+  .track-dot { width: 6px; }
+  .nav-chip, .league-chip, .coin-chip { font-size: 12px; padding: 7px; }
+  .controls-strip { display: none; }
+  .dock-row-top { justify-content: center; gap: 6px; }
+  .dock-actions { justify-content: center; }
+}
+@media (max-width: 555px) {
+  .title-top-left { justify-content: space-between; gap: 2px; }
+  .dock-actions, .mode-switch { width: 100%; }
+  .dock-actions button, .mode-switch button { flex: 1 0 auto; padding: 8px; }
+  .mode-btn { font-size: 13px; }
+  .title-svg { max-width: 70vw; }
+}
+@media (max-height: 510px) and (min-width: 556px) {
+  .title-overlay { padding: 6px 12px; }
+  .title-top { flex-direction: row; align-items: flex-start; }
+  .title-svg { max-width: 32vw; }
+  .track-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .track-card { min-height: 35px; padding: 3px 6px; }
+  .track-dot { height: 21px; }
+  .track-name { font-size: clamp(10px, 1.52vw, 13px); }
+  .track-meta { display: none; }
+  .title-dock { gap: 6px; padding: 5px; }
+  .dock-row-top { justify-content: space-between; }
+  .dock-row-top button { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 555px) and (max-height: 740px) {
+  .track-meta { display: none; }
+  .track-dot { height: 20px; }
+  .track-card { min-height: 34px; }
+  .title-svg { max-width: 55vw; }
+}
+
+/* Keep pause and both touch controls reachable on narrow displays. */
+@media (max-width: 930px) {
+  .hud { padding: 10px; }
+  .hud-top, .hud-left-cluster, .hud-right-cluster { gap: 5px; }
+  .hud-center-cluster { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); width: 96%; }
+  .hud-place-box { padding: 5px 8px; white-space: nowrap; }
+  .hud-track-box { min-width: 0; }
+  .hud-track-name { font-size: 12px; }
+  .hud-stat-chip { white-space: nowrap; font-size: 13px; padding: 6px; }
+  .hud-feed { top: 110px; right: 10px; max-width: calc(100vw - 20px); }
+  .feed-pill { padding: 6px 9px; font-size: 12px; }
+}
+@media (max-width: 555px) {
+  .hud-top { align-items: flex-start; }
+  .hud-left-cluster { flex: 1; }
+  .hud-place-box strong { font-size: 15px; }
+  .hud-track-box { flex: 1; }
+  .hud-right-cluster { display: grid; grid-template-columns: repeat(2, 44px); justify-items: center; }
+  .hud-right-cluster .icon-btn { grid-row: 1; width: 44px; height: 44px; }
+  .hud-stat-chip { font-size: 10px; border: 0; padding: 4px; }
+  .hud-center-cluster { top: 90px; }
+  .hud-feed { top: 156px; }
+  .speed-card { min-width: 104px; padding: 8px; }
+  .speed-num-row strong { font-size: 22px; }
+  .hud-bottom, .touch-controls { gap: 6px; }
+  .touch-btn { padding: 9px 10px; font-size: 12px; min-height: 48px; }
 }

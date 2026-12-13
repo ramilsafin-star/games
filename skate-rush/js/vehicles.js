@@ -1,7 +1,7 @@
-import * as THREE from '../vendor/three/three.module.min.js';
-import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
-import { VEHICLE_BY_ID } from './rules.js';
-import { makeTaxiCheckerTexture, makeTaxiSignTexture } from './textures.js';
+import * as THREE from '../vendor/three/three.module.min.js?v=40ce2712';
+import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=dbfe8211';
+import { VEHICLE_BY_ID } from './rules.js?v=dbfe8211';
+import { makeTaxiCheckerTexture, makeTaxiSignTexture } from './textures.js?v=dbfe8211';
 
 // Shared cached geometries & materials for crisp performance + glossy automotive look
 let shared = null;
@@ -488,4 +488,17 @@ export function createVehicleMesh(typeId, colorHex, { isNight = false, shadowTex
   group.userData.wheels = wheels;
   group.userData.spec = spec;
   return group;
+}
+
+// Wheel sets, chrome and glass are reused across routes. Bodywork is unique to each vehicle.
+export function disposeVehicles(vehicles) {
+  const keep = new Set(Object.values(getShared()).flat());
+  const resources = new Set();
+  for (const {mesh} of vehicles) {
+    mesh.traverse(o => {
+      if (o.geometry && !keep.has(o.geometry)) resources.add(o.geometry);
+      if (o.material && !keep.has(o.material)) resources.add(o.material);
+    });
+  }
+  for (const resource of resources) resource.dispose();
 }

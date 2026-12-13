@@ -1,5 +1,6 @@
-import * as THREE from '../vendor/three/three.module.min.js';
-import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
+import { addHorizon, buildScenery } from './scenery.js?v=dbfe8211';
+import * as THREE from '../vendor/three/three.module.min.js?v=40ce2712';
+import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=dbfe8211';
 import {
   ROAD_HALF_WIDTH,
   SIDEWALK_WIDTH,
@@ -10,7 +11,7 @@ import {
   getShortcutOffsetAt,
   hasGuardrailAt,
   createRng,
-} from './rules.js';
+} from './rules.js?v=dbfe8211';
 import {
   makeAsphaltTextures,
   makeRampTexture,
@@ -23,7 +24,7 @@ import {
   makeSkyTexture,
   makeSunSpriteTexture,
   makeFinishBannerTexture,
-} from './textures.js';
+} from './textures.js?v=dbfe8211';
 
 /**
  * Multi-part articulated 3D Longboarder matching /covers/skate-rush.jpg:
@@ -540,7 +541,7 @@ export function buildTrackWorld(layout, { isSoftwareGl = false } = {}) {
         ? ['#d8b992', '#f3e7d3', '#c89b6d', '#e8d8c2', '#b9895b', '#f0e2ce']
         : ['#a8e0c6', '#f5b79c', '#f7ead0', '#b5daf2', '#f8df8d', '#d9c8eb'];
 
-  const facadeMats = pastelColors.map((hex) => {
+  const facadeMats = (track.houseDensity ? pastelColors : []).map((hex) => {
     const tex = trackResource(makeVictorianFacadeTexture(hex, track.isNight ? '#38bdf8' : '#ffffff', track.isNight));
     return trackResource(new THREE.MeshStandardMaterial({
       map: tex,
@@ -757,47 +758,41 @@ export function buildTrackWorld(layout, { isSoftwareGl = false } = {}) {
     metalness: 0.25,
     fog: false,
   }));
+  // The shoreline follows the downhill terrain, beyond the free-roam limit.
+  if (['cape', 'beach', 'bay'].includes(track.biome)) {
+    const positions = [], uv = [], indices = [];
+    for (let r = 0; r <= terrainRows; r++) {
+      const s = sMin + (r / terrainRows) * (sMax - sMin);
+      const cx = roadCenterX(s, trackIdx);
+      const shore = 101 + 4 * Math.sin(s * .035);
+      const height = groundHeightAt(cx + shore, s, trackIdx) + .13;
+      positions.push(cx + shore, height, -s, cx + 600, height, -s);
+      uv.push(0, s / 680, .78, s / 680);
+      const k = r * 2;
+      if (r) indices.push(k-2, k-1, k, k-1, k+1, k);
+    }
+    const sea = new THREE.BufferGeometry();
+    sea.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    sea.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    sea.setIndex(indices);
+    sea.computeVertexNormals();
+    group.add(new THREE.Mesh(sea, new THREE.MeshStandardMaterial({map:waterTex, roughness:.32})));
+  }
   const bayGeo = trackResource(new THREE.PlaneGeometry(2400, 1100));
   const bayMesh = new THREE.Mesh(bayGeo, waterMat);
   bayMesh.rotation.x = -Math.PI / 2;
   bayMesh.position.set(0, -82, -720);
   horizonGroup.add(bayMesh);
 
-  // Distant Snow-Dusted Coastal Mountain Range rising majestically across the turquoise bay
-  const mtnBaseMat = trackResource(new THREE.MeshStandardMaterial({
-    color: track.mountainColor,
-    roughness: 0.9,
-    fog: false,
-  }));
-  const mtnSnowMat = trackResource(new THREE.MeshStandardMaterial({
-    color: track.mountainSnow,
-    roughness: 0.65,
-    fog: false,
-  }));
-  for (let i = 0; i < 13; i++) {
-    const frac = (i / 12) * 2 - 1; // -1..1 across horizon
-    const mx = frac * 760;
-    const mz = -980 - (i % 3) * 85;
-    const mh = 150 + ((i * 59) % 115);
-    const mr = 145 + ((i * 41) % 85);
-
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), mtnBaseMat);
-    peak.position.set(mx, -84 + mh * 0.5, mz);
-    peak.rotation.y = i * 0.65;
-    horizonGroup.add(peak);
-
-    // Offset slightly wider & higher than peak cone to guarantee zero z-fighting
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.46, mh * 0.42, 6), mtnSnowMat);
-    cap.position.set(mx, -84 + mh * 0.805, mz);
-    cap.rotation.y = i * 0.65;
-    horizonGroup.add(cap);
-  }
+  addHorizon(horizonGroup, track, createRng(4021 + trackIdx));
+  const animate = buildScenery(group, layout, createRng(6641 + trackIdx));
   group.add(horizonGroup);
 
   // 9. Sky Dome & Radiant Sun Sprite
   const skyTex = trackResource(makeSkyTexture(track));
   const skyMat = trackResource(new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }));
   const skyDome = new THREE.Mesh(trackResource(new THREE.SphereGeometry(1400, 24, 16)), skyMat);
+  skyDome.renderOrder = -100;
   group.add(skyDome);
 
   const sunTex = trackResource(makeSunSpriteTexture(track.sunColor));
@@ -939,8 +934,16 @@ export function buildTrackWorld(layout, { isSoftwareGl = false } = {}) {
   finGroup.add(banner);
   group.add(finGroup);
 
+  const roadside = group.children.filter(o => (o.isGroup || o.isMesh) && !o.isInstancedMesh && o.position.z < -10);
+  function updateScenery(s, dt, camera) {
+    const far = s + track.fogFar;
+    for (const o of roadside) o.visible = -o.position.z > s - 48 && -o.position.z < far;
+    animate(s, dt, camera);
+  }
+
   return {
     group,
+    updateScenery,
     skyDome,
     sunSprite,
     horizonGroup,
@@ -950,7 +953,14 @@ export function buildTrackWorld(layout, { isSoftwareGl = false } = {}) {
     coinPositions,
     houseBoxes,
     dispose() {
-      for (const r of disposables) {
+      const resources = new Set(disposables);
+      group.traverse(o => {
+        if (o.isInstancedMesh) resources.add(o);
+        if (!o.isSprite && o.geometry) resources.add(o.geometry);
+        if (o.material) resources.add(o.material);
+        if (o.material?.map) resources.add(o.material.map);
+      });
+      for (const r of resources) {
         if (r && typeof r.dispose === 'function') r.dispose();
       }
     },

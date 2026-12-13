@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three/three.module.min.js';
+import * as THREE from '../vendor/three/three.module.min.js?v=40ce2712';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -417,6 +417,23 @@ export function makeSkyTexture(track) {
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (track.id === 'aurora') {
+      for (let band = 0; band < 3; band++) {
+        for (let x = 0; x < c.width; x++) {
+          const a = x * Math.PI * 2 / c.width;
+          const y = 195 + Math.sin(4*a+band)*22 + Math.sin(9*a+band)*8 + band*13;
+          const curtain = ctx.createLinearGradient(0,y-68,0,y+3);
+          curtain.addColorStop(0,'rgba(96,168,255,0)');
+          curtain.addColorStop(.7,band===1?'rgba(130,113,250,.37)':'rgba(57,254,214,.42)');
+          curtain.addColorStop(.93,'rgba(93,255,204,.68)');
+          curtain.addColorStop(1,'rgba(56,219,207,0)');
+          ctx.globalAlpha = .7 + .25*Math.sin(a*98+Math.sin(a*37));
+          ctx.fillStyle = curtain;
+          ctx.fillRect(x,y-68,1,71);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
     // Subtle city horizon neon glow band
     const neonGlow = ctx.createLinearGradient(0, 210, 0, 290);
     neonGlow.addColorStop(0, 'rgba(99,102,241,0)');
@@ -426,8 +443,8 @@ export function makeSkyTexture(track) {
     ctx.fillRect(0, 210, 1024, 80);
   } else {
     // Crisp, soft horizontal California cumulus clouds well above the horizon (y = 95..205 on equirectangular UV)
-    const cloudTop = track.biome === 'sunset' ? 'rgba(255,230,198,0.88)' : 'rgba(255,255,255,0.92)';
-    const cloudBase = track.biome === 'sunset' ? 'rgba(230,136,105,0.45)' : 'rgba(190,224,248,0.52)';
+    const cloudTop = ['sunset', 'cape'].includes(track.biome) ? 'rgba(255,230,198,0.88)' : 'rgba(255,255,255,0.92)';
+    const cloudBase = ['sunset', 'cape'].includes(track.biome) ? 'rgba(230,136,105,0.45)' : 'rgba(190,224,248,0.52)';
     for (let i = 0; i < 18; i++) {
       const cx = (i * 62 + 28) % 1024;
       const cy = 128 + Math.sin(i * 1.9) * 38;

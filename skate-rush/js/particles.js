@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three/three.module.min.js';
+import * as THREE from '../vendor/three/three.module.min.js?v=40ce2712';
 
 const MAX_PARTICLES = 260;
 
