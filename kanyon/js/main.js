@@ -1,6 +1,6 @@
 // «Грозовой каньон»: управление, приборы, панели, звук и главный цикл.
 import { LEVELS, ZONES, PERKS, PERK_COST, Raid } from "./rules.js?v=40ce2712";
-import { CanyonView } from "./view.js?v=banked-flaps-1";
+import { CanyonView } from "./view.js?v=guardian261214a";
 import { Sound } from "./sound.js?v=40ce2712";
 import { readStorage, writeStorage } from "./kit.js?v=40ce2712";
 

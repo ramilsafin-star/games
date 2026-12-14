@@ -9,7 +9,7 @@ import { ShaderPass } from "../vendor/three/postprocessing/ShaderPass.js?v=40ce2
 import { createFx, tone, GLOW, SMOKE, FIRE, RING, STAR } from "./fx.js?v=40ce2712";
 import { jet, wingman, enemyModels, enemyColor, pillar, arch, ridge, ringGate, GEM_GEO, gemMaterial, repairKit, capsule, CAPSULE_COLOR } from "./models.js?v=banked-flaps-1";
 import { SCROLL, FAR } from "./rules.js?v=40ce2712";
-import { mesa, strataMaterial, rimStorm, distantSanctuary, windSand } from "./scenery-art.js?v=art261211d";
+import { mesa, strataMaterial, rimStorm, distantSanctuary, windSand } from "./scenery-art.js?v=guardian261214a";
 
 // Оформление зон по порядку. rock/rock2 — два оттенка скал, glow — цвет светящихся вкраплений (или null),
 // rain/snow — осадки, lightning — молнии в небе.

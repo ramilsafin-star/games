@@ -174,6 +174,28 @@ export function distantSanctuary(){
     put(new T.TorusGeometry(11.25,1.07,8,56,1.13),mineral,0,3.8,-1.7,1,1,1,s>0?.31:Math.PI-1.43);
     put(new T.TorusGeometry(11.28,.15,6,56,1.13),rim,0,3.8,-.81,1,1,1,s>0?.32:Math.PI-1.42);
   }
+  // An old stone guardian is carved out of the outpost itself. Its crown and shoulders
+  // are readable across the valley, but it never participates in the encounter.
+  const guardian = new T.Group(); guardian.name="Stone guardian of the canyon"; root.add(guardian);
+  function cut(name,points,x,y,z,sx,sy,sz,turn=0) {
+    const shape=new T.Shape();
+    points.forEach(([px,py],i)=>i?shape.lineTo(px,py):shape.moveTo(px,py));shape.closePath();
+    const stone=new T.ExtrudeGeometry(shape,{depth:.67,bevelEnabled:true,bevelSize:.038,bevelThickness:.077,bevelSegments:1});
+    const o=new T.Mesh(stone,[mineral,shadow]);
+    o.name=name;o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.z=turn;
+    guardian.add(o);
+    return o;
+  }
+  cut("Tapered carved chest",[[-.51,.45],[.51,.45],[.62,.12],[.36,-.48],[0,-.64],[-.36,-.48],[-.62,.12]],0,.73,3.8,11.3,10.4,3);
+  cut("Split stone visor",[[-.57,.14],[-.38,.49],[.41,.49],[.62,.10],[.38,-.46],[0,-.63],[-.31,-.46]],0,7.28,5.45,7.1,6.15,3.3);
+  cut("Central visor ridge",[[0,.72],[.24,.19],[.32,-.53],[0,-.66],[-.29,-.46],[-.20,.10]],0,7.48,7.68,6.5,4.7,1.0);
+  for(const s of [-1,1]){
+    cut("Horned crown",[[0,-.54],[.63,-.44],[.71,-.18],[.25,.84],[.04,.81]],s*2.9,10.08,5.24,s*3.4,6.65,2.4,-s*.17);
+    cut("Shoulder buttress",[[-.54,-.54],[.45,-.27],[.84,.12],[.43,.67],[-.28,.53],[-.72,.05]],s*8.6,1.59,3.96,s*9.5,6.65,3.15,s*.16);
+    cut("Fractured shoulder cap",[[0,-.53],[.44,-.34],[.51,.19],[.16,.62],[-.46,.13],[-.39,-.24]],s*12.7,1.05,4.57,s*6.4,4.8,2.2,s*.32);
+    const eye=put(geo,pulse,s*1.63,7.18,7.93,2.0,.38,.16,-s*.22);
+    guardian.attach(eye);
+  }
   const moving=put(new T.TorusGeometry(2.42,.115,7,30),pulse,0,-3,6.2);
   put(new T.OctahedronGeometry(1.34),pulse,0,-3,6.15,1,1,1,.28);
   return {root,materials:[mineral,shadow,rim],pulse,moving};
