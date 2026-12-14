@@ -458,6 +458,7 @@ const DerbyArt = (() => {
         derbyClock: roadClock,
         derbyRunner: { value: quayRunner },
         derbyRunnerTint: { value: quayTint },
+        derbyHeadlamp: { value: quayHeadlamp },
       });
       s.vertexShader =
         'varying vec3 vRoad;\n' +
@@ -466,7 +467,7 @@ const DerbyArt = (() => {
           '#include <begin_vertex>\n vRoad=(modelMatrix*vec4(position,1.0)).xyz;',
         );
       s.fragmentShader =
-        'varying vec3 vRoad; uniform sampler2D derbyGrain,derbyReflection; uniform mat4 derbyProjection; uniform float derbyClock; uniform vec4 derbyRunner; uniform vec3 derbyRunnerTint;\n' +
+        'varying vec3 vRoad; uniform sampler2D derbyGrain,derbyReflection; uniform mat4 derbyProjection; uniform float derbyClock; uniform vec4 derbyRunner; uniform vec3 derbyRunnerTint,derbyHeadlamp;\n' +
         s.fragmentShader
           .replace(
             '#include <map_fragment>',
@@ -525,14 +526,27 @@ const DerbyArt = (() => {
           float skirt=exp(-skirtDist*skirtDist*4.-along*along*.18);
           float tailDist=along+2.25;
           float tail=exp(-tailDist*tailDist*.43-cross*cross*1.25);
-          outgoingLight+=(derbyRunnerTint*skirt+vec3(.22,.012,.014)*tail)*(.37+.62*puddle)*(.55+grit.r*.45);` : ''}`
+          outgoingLight+=(derbyRunnerTint*skirt+vec3(.22,.012,.014)*tail)*(.37+.62*puddle)*(.55+grit.r*.45);
+          // Two independently shaped pools. The near core stays sharp on concrete
+          // while the elongated outer bloom is much brighter in the reflected puddles.
+          float ahead=along-derbyHeadlamp.z;
+          float bands=smoothstep(.03,1.38,ahead)*(1.-smoothstep(8.7,17.2,ahead));
+          float dL=cross-derbyHeadlamp.x-ahead*.027;
+          float dR=cross+derbyHeadlamp.x+ahead*.027;
+          float width=.23+max(ahead,0.)*.057;
+          float beams=(exp(-dL*dL/(width*width))+exp(-dR*dR/(width*width)))*bands;
+          float softW=.38+max(ahead,0.)*.089;
+          float scattered=(exp(-dL*dL/(softW*softW))+exp(-dR*dR/(softW*softW)))*bands;
+          float fragmentation=.53+.47*grit.b;
+          outgoingLight+=derbyHeadlamp.y*(vec3(.31,.67,1.)*scattered*(.075+puddle*.23)+
+            vec3(.61,.88,1.)*beams*(.14+puddle*.36))*fragmentation;` : ''}`
                 : ''
             }
           gl_FragColor = vec4(outgoingLight,diffuseColor.a);`,
           );
     };
     mat.extensions = { derivatives: true };
-    mat.customProgramCacheKey = () => 'derby-road-' + mapId;
+    mat.customProgramCacheKey = () => 'derby-road-headlamp-' + mapId;
     return mat;
   }
   const reflectCam = new T.PerspectiveCamera(),
@@ -541,15 +555,22 @@ const DerbyArt = (() => {
   const roadClock = { value: 0 };
   const quayRunner = new T.Vector4(1000, 1000, 0, 1);
   const quayTint = new T.Color();
+  // Half lamp spacing, output and longitudinal distance from the actor center.
+  const quayHeadlamp = new T.Vector3(.73, 0, 2.1);
   function quaysideAccent(actor) {
-    if (!actor?.alive || !['iskra', 'volt'].includes(actor.spec.id)) {
+    if (!actor?.alive) {
       quayRunner.set(1000, 1000, 0, 1);
+      quayHeadlamp.y=0;
       return;
     }
     quayRunner.set(actor.x, actor.z, Math.sin(actor.yaw), Math.cos(actor.yaw));
+    const air=Math.max(0,1-actor.y*.28);
     if (actor.spec.id === 'volt') quayTint.setRGB(.17, .044, .48);
-    else quayTint.setRGB(.020, .29, .38);
-    quayTint.multiplyScalar(Math.max(0, 1 - actor.y * .28));
+    else if (actor.spec.id === 'iskra') quayTint.setRGB(.020, .29, .38);
+    else quayTint.setRGB(0,0,0);
+    quayTint.multiplyScalar(air);
+    const health=actor.zoneBroken?.front ? .53 : 1;
+    quayHeadlamp.set(actor.spec.bodyW*.34, air*health, actor.spec.bodyL*.43);
   }
   let reflectTarget,
     lastReflection = -Infinity,
