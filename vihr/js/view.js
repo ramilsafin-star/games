@@ -238,25 +238,29 @@ function whirlwindFace() {
   const bead=new T.SphereGeometry(1,16,12);
   const eyes=new T.Group();
   face.add(eyes);face.userData.eyes=eyes;
+  face.userData.lookers=[];face.userData.brows=[];
   for(const side of [-1,1]){
     const x=side*.205;
     meshFace(eyes,bead,lining,x,.115,0,.148,.22,.038);
     meshFace(eyes,bead,white,x,.112,.026,.13,.197,.041);
-    meshFace(eyes,bead,iris,x+.028,.098,.061,.084,.144,.034);
-    meshFace(eyes,bead,pupil,x+.050,.104,.083,.061,.111,.023);
-    meshFace(eyes,bead,shine,x+.073,.166,.101,.027,.039,.013);
+    const gaze=new T.Group();gaze.position.x=x;eyes.add(gaze);
+    meshFace(gaze,bead,iris,.014,.098,.061,.081,.144,.034);
+    meshFace(gaze,bead,pupil,.028,.104,.083,.057,.109,.023);
+    meshFace(gaze,bead,shine,.048,.166,.101,.025,.037,.013);
+    meshFace(gaze,bead,shine,.001,.079,.102,.009,.013,.008);
+    face.userData.lookers.push({gaze,x});
     meshFace(face,bead,spot,side*.258,-.111,.023,.082,.045,.02);
     const points=[[-.126,-side*.024],[.012,.045],[.108,side*.009]]
       .map(([u,v])=>new T.Vector3(x+u,.385+v,.039));
     const brow=new T.TubeGeometry(new T.CatmullRomCurve3(points),12,.024,6,false);
-    meshFace(face,brow,lining,0,0,0);
+    face.userData.brows.push(meshFace(face,brow,lining,0,0,0));
   }
   const mouth=new T.Shape();
   mouth.moveTo(-.145,-.223);mouth.quadraticCurveTo(.01,-.166,.149,-.212);
   mouth.bezierCurveTo(.15,-.441,-.10,-.465,-.145,-.223);mouth.closePath();
   const smile=meshFace(face,new T.ExtrudeGeometry(mouth,{depth:.027,bevelEnabled:true,bevelSize:.008,bevelThickness:.006,bevelSegments:1}),lining,0,0,.030);
   face.userData.smile=smile;
-  meshFace(face,bead,tongue,.012,-.338,.065,.078,.040,.015);
+  face.userData.tongue=meshFace(face,bead,tongue,.012,-.338,.065,.078,.040,.015);
   return face;
 }
 
@@ -437,9 +441,28 @@ class Funnel {
       const blink = (t + 1.4) % 4.7;
       this.face.quaternion.copy(this.view.camera.quaternion);
       this.face.scale.set(bodyR*(1.82+this.pickup*.13),bodyR*1.30,bodyR);
-      this.face.userData.eyes.scale.y=!this.view.reduced&&blink<.14?.23+.77*Math.abs(blink/.07-1):1;
-      this.face.userData.smile.scale.y=1+.09*this.pickup;
-      for(const m of this.face.userData.palette)m.opacity=this.life;
+      const face=this.face.userData, reduced=this.view.reduced;
+      face.eyes.scale.y=!reduced&&blink<.14?.23+.77*Math.abs(blink/.07-1):1;
+      const cam=this.view.camera.matrixWorld.elements;
+      let look=(vx*cam[0]+vz*cam[2])*.007;
+      let lift=0;
+      if(this.lastLift && this.pickup>.01) {
+        const lx=this.lastLift.x-x,lz=this.lastLift.z-z;
+        look=lerp(look,clamp((lx*cam[0]+lz*cam[2])/Math.max(1.0,bodyR)*.04,-.045,.04),
+          this.pickup*.82);
+        lift=this.pickup*.018;
+      }
+      this.lookX=lerp(this.lookX||0,reduced?0:clamp(look,-.043,.036),Math.min(1,dt*11));
+      for(const {gaze,x} of face.lookers) {
+        gaze.position.x=x+this.lookX;
+        gaze.position.y=reduced?0:lift;
+      }
+      face.brows.forEach((b,i)=>{b.position.y=reduced?0:this.pickup*(.032+i*.010)+this.lookX*(i===0?-.24:.24);});
+      face.smile.scale.y=1+.22*this.pickup;
+      face.smile.position.y=.044*this.pickup;
+      face.tongue.position.y=-.338-.027*this.pickup;
+      face.tongue.scale.y=.040+.013*this.pickup;
+      for(const m of face.palette)m.opacity=this.life;
       if(this.leaves){
         const dL=this.leafDummy;
         const tt=this.view.reduced?0:t;
@@ -1196,7 +1219,10 @@ export class View {
     this.flying.push(o);
     if (T0.player && !this.reduced) {
       const f = this.funnels[o.by];
-      if (f) f.pickupAt = this.time;
+      if (f) {
+        f.pickupAt = this.time;
+        f.lastLift={x:o.x,z:o.z};
+      }
       // Короткое кольцо начинается у предмета, а не у условно увеличенной воронки.
       this.waves.add(o.x, o.z, 0.22, Math.min(3.2, 1.5 + o.size * 0.42), f?.look.c || "#f6d5ff", 0.42);
     }
