@@ -1,3 +1,4 @@
+import {openRoutes, routeOpening} from './open-routes.js?v=long-course-1';
 import { addHorizon, buildScenery } from '../js/scenery.js?v=unified-1';
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=40ce2712';
@@ -686,56 +687,7 @@ export function buildWorld(scene, spline, renderer = null) {
   const swW = 4.4;
   const edgeX = hw + swW;
 
-  // 6 generous open urban plazas / side-street shortcut districts where railings OPEN completely!
-  const openZones = [];
-  // Inside bends with room to leave and rejoin the road without skipping progress.
-  const markedCut = { cityhill: 870, alpine: 1890, canyon: 190, neon: 1550 }[track.id];
-  for (let i = 0; i < 6; i++) {
-    const start = 190 + i * 340;
-    const end = start + 135;
-    if (end >= spline.length - 120) continue;
-    if (spline.isInTunnel((start + end) * 0.5) || spline.isOnBridge((start + end) * 0.5)) continue;
-    const shortcut = start === markedCut;
-    const side = shortcut || i % 2 === 0 ? -1 : 1;
-    openZones.push({
-      shortcut,
-      start,
-      end,
-      side,
-      extraW: side < 0 ? 18.5 : 15.5, // Opens playable city width all the way out to ~34–36m!
-      kind: side < 0 ? 'plaza' : 'boardwalk',
-    });
-  }
-
-  if (track.portal) {
-    const distance = (start, end, offset) => {
-      let total = 0, prev = null;
-      for (let s = start - 18; s <= end + 18; s += 3) {
-        const f = spline.sample(s);
-        const x = offset * Math.sin(Math.PI * (s - start + 18) / (end - start + 36));
-        const p = f.pos.addScaledVector(f.right, x);
-        if (prev) total += p.distanceTo(prev);
-        prev = p;
-      }
-      return total;
-    };
-    let best = null;
-    for (let start = 126; start + 255 < track.length; start += 48) {
-      const end = start + 135;
-      if ([start - 18, start, (start + end) / 2, end, end + 18].some(s => spline.isOnBridge(s) || spline.isInTunnel(s))) continue;
-      const center = distance(start, end, 0);
-      for (const side of [-1, 1]) {
-        const gain = center - distance(start, end, side * (hw + 8));
-        if (gain > (best?.gain ?? 1.2)) best = { start, end, side, gain };
-      }
-    }
-    if (best) {
-      for (let i = openZones.length - 1; i >= 0; i--) {
-        if (openZones[i].start < best.end + 20 && openZones[i].end > best.start - 20) openZones.splice(i, 1);
-      }
-      openZones.push({ ...best, shortcut: true, extraW: best.side < 0 ? 18.5 : 15.5, kind: best.side < 0 ? 'plaza' : 'boardwalk' });
-    }
-  }
+  const openZones = openRoutes(spline);
 
   // Real 2D oriented box colliders (buildings, parked cars, outer plaza blocks) for free-roam collisions!
   const colliders = [];
@@ -760,13 +712,13 @@ export function buildWorld(scene, spline, renderer = null) {
     for (const z of openZones) {
       if (s >= z.start && s <= z.end) {
         if (z.side < 0) {
-          maxLeft = edgeX + z.extraW - 1.2;
+          maxLeft += (z.extraW - 0.35) * routeOpening(z, s);
           if (lateralX < -hw) {
             inPlaza = true;
             inShortcut = z.shortcut;
           }
         } else {
-          maxRight = edgeX + z.extraW - 1.2;
+          maxRight += (z.extraW - 0.35) * routeOpening(z, s);
           if (lateralX > hw) {
             inPlaza = true;
             inShortcut = z.shortcut;
@@ -841,12 +793,12 @@ export function buildWorld(scene, spline, renderer = null) {
   const spectators = [];
 
   for (const z of openZones) {
-    if (z.shortcut) {
+    {
       const meter = z.start - 14;
       const frame = spline.sample(meter);
       const sign = new T.Mesh(
         new T.PlaneGeometry(5.4, 1.65),
-        new T.MeshBasicMaterial({ map: makeBillboardTexture(z.side < 0 ? '← СРЕЗКА' : 'СРЕЗКА →', '#064e3b', '#047857'), side: T.DoubleSide }),
+        new T.MeshBasicMaterial({ map: makeBillboardTexture(z.shortcut ? (z.side < 0 ? '← СРЕЗКА' : 'СРЕЗКА →') : (z.side < 0 ? '← СЪЕЗД' : 'СЪЕЗД →'), '#064e3b', '#047857'), side: T.DoubleSide }),
       );
       sign.position.copy(frame.pos).addScaledVector(frame.right, z.side * (hw + 1.5)).addScaledVector(frame.up, 2.8);
       sign.quaternion.setFromRotationMatrix(spline.frameMatrix(meter));

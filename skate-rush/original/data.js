@@ -161,7 +161,11 @@ const ORIGINAL_TRACKS = [
   },
 ];
 
-export const TRACKS = Object.freeze([...ORIGINAL_TRACKS, ...expandedCourses(ORIGINAL_TRACKS)]);
+export const TRACKS = Object.freeze([...ORIGINAL_TRACKS, ...expandedCourses(ORIGINAL_TRACKS)].map(t => ({
+  ...t, length: Math.round(t.length * 1.65 / 10) * 10, width: t.width + 2,
+  parTime: Math.ceil(t.parTime * 1.65), rampCount: Math.ceil(t.rampCount * 1.35),
+  boostCount: Math.ceil(t.boostCount * 1.35),
+})));
 
 export const BOARDS = [
   {
@@ -409,6 +413,7 @@ export function loadProfile() {
       ownedOutfits: Array.isArray(raw.ownedOutfits) && raw.ownedOutfits.length ? raw.ownedOutfits : base.ownedOutfits,
       bestTimes: { ...(raw.bestTimes || {}) },
       medals: { ...(raw.medals || {}) },
+      courseEdition: 2,
     };
     if (!TRACKS.some(t => t.id === merged.selectedTrack)) merged.selectedTrack = base.selectedTrack;
     if (!merged.unifiedMigration) {
@@ -430,6 +435,12 @@ export function loadProfile() {
         // Old scores stay in their original key; the new racing physics use new records.
       }
       merged.unifiedMigration = true;
+      saveProfile(merged);
+    }
+    if (raw.courseEdition !== 2) {
+      // Keep old records separate: the longer courses must have their own timing board.
+      merged.shortCourseBestTimes = merged.bestTimes;
+      merged.bestTimes = {};
       saveProfile(merged);
     }
     return merged;

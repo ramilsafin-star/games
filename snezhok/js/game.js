@@ -8,6 +8,8 @@ import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js';
 import {
   STAGES,
   TRACK_HALF_WIDTH,
+  snowTrackWidth,
+  laneBounds,
   PLAYER_START_MASS,
   clamp,
   trackCenterX,
@@ -23,7 +25,7 @@ import {
   generateStageLayout,
   loadProgress,
   saveProgress,
-} from './rules.js';
+} from './rules.js?v=long-course-1';
 import { createTextureLibrary } from './textures.js';
 import {
   createHeroSnowball,
@@ -37,7 +39,7 @@ import {
   createPowerupMesh,
   createRampMesh,
   createAvalancheWall,
-} from './models.js?v=quality-2';
+} from './models.js?v=long-course-1';
 import { createStageBoss } from './bosses.js';
 import { createParticleSystem } from './particles.js';
 import { createAudio } from './audio.js';
@@ -309,7 +311,7 @@ function buildTerrain(stageIdx, stageLength) {
   const totalLen = zStart - zEnd;
   const width = 128;
   const segX = 60;
-  const segZ = Math.min(340, Math.max(220, Math.round(totalLen / 4.2)));
+  const segZ = Math.min(710, Math.max(220, Math.round(totalLen / 4.5)));
   const trackReps = Math.round(totalLen / 16);
   tex.trackMap.repeat.set(1, trackReps);
   tex.trackBump.repeat.set(1, trackReps);
@@ -355,22 +357,34 @@ function buildTerrain(stageIdx, stageLength) {
 
   // Groomed ski-slope carved-groove track ribbon sitting cleanly +0.03 above valley center
   const trackW = TRACK_HALF_WIDTH * 2.04;
-  const trackGeo = new THREE.PlaneGeometry(trackW, totalLen, 14, segZ);
+  const trackGeo = new THREE.PlaneGeometry(trackW, totalLen, 22, segZ);
   trackGeo.rotateX(-Math.PI / 2);
   const tPos = trackGeo.attributes.position;
+  const trackColor = new Float32Array(tPos.count * 3);
   for (let i = 0; i < tPos.count; i++) {
     const localX = tPos.getX(i);
     const z = zEnd + tPos.getZ(i) + totalLen * 0.5;
     const cx = trackCenterX(z, stageIdx);
-    const worldX = cx + localX;
-    const y = groundHeightAt(worldX, z, stageIdx) + 0.03;
+    // Retain the texture density on the central piste; only fan out its shoulders.
+    const n = localX / (trackW * 0.5);
+    const side = Math.sign(n);
+    const edge = snowTrackWidth(z, stageIdx, side) - TRACK_HALF_WIDTH;
+    const expandedX = localX + side * edge * Math.max(0, (Math.abs(n) - 0.46) / 0.54);
+    const worldX = cx + expandedX;
+    const blend = Math.min(1, edge / 5) * Math.max(0, (Math.abs(expandedX) - 9.4) / 6);
+    trackColor[i * 3] = 1 - blend * 0.14;
+    trackColor[i * 3 + 1] = 1 - blend * 0.045;
+    trackColor[i * 3 + 2] = 1;
+    const y = groundHeightAt(worldX, z, stageIdx) + 0.09;
     tPos.setXYZ(i, worldX, y, z);
   }
+  trackGeo.setAttribute('color', new THREE.BufferAttribute(trackColor, 3));
   trackGeo.computeVertexNormals();
 
   const trackMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: tex.trackMap,
+    vertexColors: true,
     bumpMap: tex.trackBump,
     bumpScale: 0.075,
     roughness: 0.58,
@@ -384,6 +398,41 @@ function buildTerrain(stageIdx, stageLength) {
   trackMesh.receiveShadow = true;
   group.add(trackMesh);
 
+  return group;
+}
+
+// Low powder-route markers guide the turn out and rejoin without obstructing the ball.
+function powderMarkers(layout, stageIdx) {
+  const starts = layout.boosts.filter(b => b.id.startsWith('powder-'));
+  const specs = starts.flatMap(b => {
+    const start = -b.z - 86;
+    return [[start + 18, 9.2], [start + 34, 12.6], [start + 53, 17.5],
+      [start + 80, 18.5], [start + 104, 15.6], [start + 119, 12.2]].map(
+      ([s, x]) => ({ z: -s, lane: Math.sign(b.laneX) * x }));
+  });
+  const base = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.09, 1.65, 6),
+    new THREE.MeshStandardMaterial({ color: 0x7abecc, roughness: 0.62 }), specs.length);
+  const flagGeo = new THREE.BufferGeometry();
+  flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0.72, 0, 0.72, 0.46, 0, 0, 0.22, 0,
+  ], 3));
+  flagGeo.computeVertexNormals();
+  const flag = new THREE.InstancedMesh(flagGeo, new THREE.MeshStandardMaterial({
+    color: 0x31c8e8, emissive: 0x1d7f9b, emissiveIntensity: 0.32, side: THREE.DoubleSide,
+  }), specs.length);
+  const mount = new THREE.Object3D();
+  for (const [i, { z, lane }] of specs.entries()) {
+    const x = trackCenterX(z, stageIdx) + lane;
+    mount.position.set(x, groundHeightAt(x, z, stageIdx) + 0.8, z);
+    mount.rotation.y = Math.sign(lane) * -0.22;
+    if (lane < 0) mount.rotation.y += Math.PI;
+    mount.updateMatrix();
+    base.setMatrixAt(i, mount.matrix);
+    flag.setMatrixAt(i, mount.matrix);
+  }
+  const group = new THREE.Group();
+  group.name = 'Powder route markers';
+  group.add(base, flag);
   return group;
 }
 
@@ -407,6 +456,10 @@ function buildStage(stageIdx) {
   if (stageGroup) {
     for (const gate of gateMeshes) gate.iceLight.shell.material.dispose();
     scene.remove(stageGroup);
+    stageGroup.getObjectByName('Powder route markers')?.children.forEach(child => {
+      child.material.dispose();
+      child.dispose();
+    });
     stageGroup.traverse((child) => {
       if (child.isMesh && child.geometry) child.geometry.dispose();
     });
@@ -420,7 +473,7 @@ function buildStage(stageIdx) {
   applyStageTheme(stage);
 
   // Terrain, biome-tinted snow-laden alpine forest, boulders & mountain peaks
-  stageGroup.add(buildTerrain(stageIdx, stage.length));
+  stageGroup.add(buildTerrain(stageIdx, stage.length), powderMarkers(layout, stageIdx));
   stageGroup.add(
     buildPineInstancedForest(stageIdx, stage.length, tex, isSoftwareGl, stage.theme?.foliageRgb)
   );
@@ -888,8 +941,10 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const rect = renderer.domElement.getBoundingClientRect();
   const dxPx = e.clientX - pointerStartX;
   const norm = dxPx / Math.max(220, rect.width * 0.42);
-  const maxLane = TRACK_HALF_WIDTH - Math.min(2.2, sim.radius * 0.6);
-  sim.targetLaneOffset = clamp(laneAtPointerStart + norm * TRACK_HALF_WIDTH * 1.45, -maxLane, maxLane);
+  const [left, right] = laneBounds(sim.z, selectedStageIdx, sim.radius);
+  const wanted = laneAtPointerStart + norm * TRACK_HALF_WIDTH * 1.85;
+  sim.targetLaneOffset = clamp(wanted, left, right);
+  if (wanted !== sim.targetLaneOffset) laneAtPointerStart += sim.targetLaneOffset - wanted;
 });
 
 const stopPointerSteer = () => {
@@ -1110,12 +1165,10 @@ function stepSimulation(rawDt) {
   const keyDir =
     (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) -
     (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
-  const maxLane = TRACK_HALF_WIDTH - Math.min(2.0, sim.radius * 0.55);
-  if (keyDir !== 0) {
-    sim.targetLaneOffset = clamp(sim.targetLaneOffset + keyDir * 20.5 * dt, -maxLane, maxLane);
-  }
+  const [left, right] = laneBounds(sim.z - sim.speed * dt, selectedStageIdx, sim.radius);
+  sim.targetLaneOffset = clamp(sim.targetLaneOffset + keyDir * 23 * dt, left, right);
   const prevLane = sim.laneOffset;
-  sim.laneOffset = THREE.MathUtils.damp(sim.laneOffset, sim.targetLaneOffset, 10.5, dt);
+  sim.laneOffset = clamp(THREE.MathUtils.damp(sim.laneOffset, sim.targetLaneOffset, 10.5, dt), left, right);
   sim.steerVel = (sim.laneOffset - prevLane) / Math.max(0.001, dt);
 
   // Forward velocity down the alpine slope

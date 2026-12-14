@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
 import { makeGateLight } from './gate-light.js?v=quality-2';
-import { TRACK_HALF_WIDTH, trackCenterX, groundHeightAt } from './rules.js';
+import { snowTrackWidth, trackCenterX, groundHeightAt } from './rules.js?v=long-course-1';
 
 function createOrganicSnowSphere(radius, segW = 32, segH = 24, roughnessAmp = 0.03) {
   const geo = new THREE.SphereGeometry(radius, segW, segH);
@@ -638,7 +638,7 @@ export function buildPineInstancedForest(stageIndex, stageLength, tex, isSoftwar
       for (let row = 0; row < 2; row++) {
         // Leave a tiny framing window on the very first right-hand slot so the golden sun shines through!
         if (side === 1 && row === 0 && z > -2 && z < 16) continue;
-        const offset = TRACK_HALF_WIDTH + 3.6 + row * 7.8 + rand() * 5.0;
+        const offset = snowTrackWidth(z, stageIndex, side) + 5.3 + row * 7.8 + rand() * 5.0;
         const x = cx + side * offset;
         const y = groundHeightAt(x, z, stageIndex) - 0.85;
         const scale = (row === 0 ? 1.05 : 1.42) + rand() * 0.56;
@@ -761,7 +761,7 @@ export function buildAlpineScenery(stageIndex, stageLength, tex, isSoftwareGl) {
     const z = 4 - (pair / (rockCount / 2)) * (stageLength + 16) - (small ? 1.7 : 0);
     const side = pair % 2 === 0 ? 1 : -1;
     const cx = trackCenterX(z, stageIndex);
-    const x = cx + side * (TRACK_HALF_WIDTH + 2.65 + ((pair * 37) % 10) * 0.31 + (small ? 1.6 : 0));
+    const x = cx + side * (snowTrackWidth(z, stageIndex, side) + 2.65 + ((pair * 37) % 10) * 0.31 + (small ? 1.6 : 0));
     const mainScale = .88 + ((pair * 19) % 10) * .115;
     const sc = small ? mainScale*.61 : mainScale;
     // Sink boulder cleanly INTO the snow bank so it is firmly grounded, never floating!

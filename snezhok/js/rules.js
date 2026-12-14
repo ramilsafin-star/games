@@ -1,6 +1,6 @@
 // Pure deterministic game rules, track geometry math, and 5-stage alpine definitions for «Снежный ком».
 
-export const TRACK_HALF_WIDTH = 9.4;
+export const TRACK_HALF_WIDTH = 11.2;
 export const PLAYER_START_MASS = 12;
 export const MIN_MASS = 5;
 export const MAX_MASS = 999;
@@ -10,7 +10,7 @@ export const STAGES = [
     id: 0,
     name: 'Солнечный склон',
     subtitle: 'Альпийский спуск · Король Снеговик',
-    length: 960,
+    length: 1680,
     baseSpeed: 30,
     maxSpeed: 46,
     avalancheBaseSpeed: 26.8,
@@ -39,7 +39,7 @@ export const STAGES = [
     id: 1,
     name: 'Ледяной каньон',
     subtitle: 'Кристальные виражи · Ледяной Голем',
-    length: 1140,
+    length: 1960,
     baseSpeed: 32,
     maxSpeed: 49,
     avalancheBaseSpeed: 29.0,
@@ -68,7 +68,7 @@ export const STAGES = [
     id: 2,
     name: 'Закатный перевал',
     subtitle: 'Золотой хребет · Снежный Йети',
-    length: 1320,
+    length: 2280,
     baseSpeed: 34,
     maxSpeed: 52,
     avalancheBaseSpeed: 31.2,
@@ -97,7 +97,7 @@ export const STAGES = [
     id: 3,
     name: 'Северное сияние',
     subtitle: 'Полярная трасса · Хрустальный Дракон',
-    length: 1500,
+    length: 2600,
     baseSpeed: 36,
     maxSpeed: 55,
     avalancheBaseSpeed: 33.4,
@@ -126,7 +126,7 @@ export const STAGES = [
     id: 4,
     name: 'Цитадель Мороза',
     subtitle: 'Королевский пик · Император Мороза',
-    length: 1720,
+    length: 3000,
     baseSpeed: 38,
     maxSpeed: 58,
     avalancheBaseSpeed: 35.6,
@@ -218,6 +218,32 @@ export function slopeY(z, stageIndex = 0) {
   return baseDrop * (1 - arenaFlat) + endDrop * arenaFlat + roller;
 }
 
+// A second line opens on alternating sides. The same envelope drives the
+// terrain, foliage, pickups and steering bounds, including the gradual rejoin.
+const SIDE_RUN_STRIDE = 230;
+const SIDE_RUN_START = 208;
+const SIDE_RUN_LENGTH = 134;
+
+export function sideRunAt(z, stageIndex) {
+  const dist = -z;
+  const i = Math.floor((dist - SIDE_RUN_START) / SIDE_RUN_STRIDE);
+  const start = SIDE_RUN_START + i * SIDE_RUN_STRIDE;
+  const end = start + SIDE_RUN_LENGTH;
+  if (i < 0 || dist > end || end > STAGES[stageIndex].length - 145) return null;
+  const amount = smoothstep(start, start + 35, dist) * (1 - smoothstep(end - 38, end, dist));
+  return { index: i, side: (i + stageIndex) % 2 ? 1 : -1, start, end, extra: 8 * amount };
+}
+
+export function snowTrackWidth(z, stageIndex, side) {
+  const route = sideRunAt(z, stageIndex);
+  return TRACK_HALF_WIDTH + (route?.side === side ? route.extra : 0);
+}
+
+export function laneBounds(z, stageIndex, radius) {
+  const gap = Math.min(2, radius * 0.6);
+  return [-snowTrackWidth(z, stageIndex, -1) + gap, snowTrackWidth(z, stageIndex, 1) - gap];
+}
+
 /**
  * Ground elevation at any (x, z) including gentle ski half-pipe inside track
  * and rising sculpted alpine valley slopes outside the banks.
@@ -227,12 +253,13 @@ export function groundHeightAt(x, z, stageIndex = 0) {
   const dx = Math.abs(x - cx);
   const baseY = slopeY(z, stageIndex);
 
-  if (dx <= TRACK_HALF_WIDTH) {
-    const norm = dx / TRACK_HALF_WIDTH;
+  const edge = snowTrackWidth(z, stageIndex, Math.sign(x - cx));
+  if (dx <= edge) {
+    const norm = dx / edge;
     return baseY + norm * norm * 0.42;
   }
 
-  const excess = dx - TRACK_HALF_WIDTH;
+  const excess = dx - edge;
   const bankRise = 0.42 + Math.pow(excess, 1.32) * 0.46;
   const ridge =
     Math.sin(z * 0.045 + x * 0.09) * 0.55 +
@@ -707,6 +734,26 @@ export function generateStageLayout(stageIndex = 0) {
     }
 
     cursorZ -= 50 + Math.round(rng() * 8);
+  }
+
+  // Voluntary powder line: skip central obstacles/gates in exchange for pickups
+  // and a boost. No traps on the outer lane; it merges before the boss arena.
+  for (let d = SIDE_RUN_START + 39; d < stage.length; d += SIDE_RUN_STRIDE) {
+    const route = sideRunAt(-d, stageIndex);
+    if (!route) break;
+    const laneX = route.side * (TRACK_HALF_WIDTH + 4.1);
+    for (let k = 0; k < 6; k++) clumps.push({
+      id: `powder-${route.index}-${k}`, laneX, z: -(d + k * 9),
+      value: 5 + stageIndex * 2, collected: false,
+    });
+    stars.push({
+      id: `powder-star-${route.index}`, laneX, z: -(d + 28),
+      heightOffset: 1.1, collected: false,
+    });
+    boosts.push({
+      id: `powder-boost-${route.index}`, laneX, z: -(d + 47),
+      width: 4.2, length: 10, triggered: false,
+    });
   }
 
   // Final Pre-Boss Hero ×2 Arch + Turbo + Ski-Jump Ramp straight into the Super Boss!

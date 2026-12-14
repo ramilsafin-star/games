@@ -142,3 +142,26 @@ test('generateStageLayout builds rich long courses with boosts, stars, powerups,
     assert.equal(layout.bossZ, -STAGES[i].length);
   }
 });
+
+import { sideRunAt, snowTrackWidth, laneBounds } from './rules.js';
+test('all extended mountains have alternating accessible powder lines and a clear boss approach', () => {
+  assert.deepEqual(STAGES.map(s => s.length), [1680, 1960, 2280, 2600, 3000]);
+  for (const stage of STAGES) {
+    const layout = generateStageLayout(stage.id);
+    const boosts = layout.boosts.filter(b => b.id.startsWith('powder-'));
+    assert.ok(boosts.length >= 5);
+    const sides = boosts.map(({ z, laneX }) => {
+      const route = sideRunAt(z, stage.id);
+      assert.equal(route.extra, 8);
+      assert.equal(Math.sign(laneX), route.side);
+      const [left, right] = laneBounds(z, stage.id, 2.55);
+      assert.ok(laneX >= left && laneX <= right);
+      assert.ok(Number.isFinite(groundHeightAt(trackCenterX(z, stage.id) + laneX, z, stage.id)));
+      assert.equal(snowTrackWidth(-route.start, stage.id, route.side), TRACK_HALF_WIDTH);
+      assert.equal(snowTrackWidth(-route.end, stage.id, route.side), TRACK_HALF_WIDTH);
+      return route.side;
+    });
+    assert.ok(sides.every((side, i) => !i || side !== sides[i - 1]));
+    assert.equal(sideRunAt(layout.bossZ + 80, stage.id), null);
+  }
+});

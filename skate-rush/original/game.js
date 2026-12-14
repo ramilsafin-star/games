@@ -12,12 +12,12 @@ import {
   loadProfile,
   saveProfile,
   computePlayerStats,
-} from './data.js?v=unified-1';
+} from './data.js?v=long-course-1';
 import { SoundEngine } from './audio.js';
 import { TrackSpline } from './track.js?v=unified-1';
 import { preloadAllAssets } from './assets.js?v=owned261214a';
 import { disposeCourseScene, keep } from './render-resources.js?v=owned261214a';
-import { buildWorld } from './world.js?v=owned261214a';
+import { buildWorld } from './world.js?v=long-course-1';
 import { createSkaterModel } from './skater.js?v=owned261214a';
 
 const $ = (id) => document.getElementById(id);
