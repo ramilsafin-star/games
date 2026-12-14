@@ -1,5 +1,5 @@
 import { Game, WORLDS, WEAPONS, PERKS, clamp } from './game.js?v=77cf01fd';
-import { View } from './view.js?v=silk-runway-3';
+import { View } from './view.js?v=step261214a';
 import { Audio } from './audio.js?v=77cf01fd';
 import { loadProfile, UPGRADES, MAX_RANK, price } from './profile.js?v=77cf01fd';
 

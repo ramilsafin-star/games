@@ -256,10 +256,26 @@ function buildFoot() {
   k.box(COL.accent, 0, -0.05, 0.075, 0.122, 0.034, 0.03, 0, 0, 0, 0.008);
   for (const s of [-1, 1]) k.box(COL.accent, s * 0.054, -0.044, -0.03, 0.012, 0.04, 0.13, 0, 0, 0, 0.004);
   for (const z of [-0.085, -0.055, -0.025]) k.box(COL.dark, 0, -0.02 + (z + 0.055) * -0.45, z, 0.06, 0.008, 0.012, 0, 0, 0, 0.003);
-  for (const z of [-0.135, -0.055, 0.031, 0.084]) {
-    k.box(COL.dark, 0, -0.099, z, 0.106, 0.019, 0.040, 0, 0, 0, 0.006);
-    k.box(COL.light, 0, -0.110, z, 0.075, 0.006, 0.023, 0, 0, 0, 0.003);
+  for (const z of [-0.135, -0.065, .018, .080]) {
+    for(const s of [-1,1]) {
+      k.box(COL.dark,s*.026,-.099,z,.056,.021,.036,0,s*.14,0,.006);
+    }
   }
+  k.box(COL.jacketDark,0,-.064,.105,.113,.051,.035,0,0,0,.008);
+  for(const z of [-.099,-.064,-.029]){
+    for (const s of [-1,1]) k.ball(COL.jacketDark,s*.036,-.018-(z+.055)*.39,z,.010,.006,.008);
+    k.box(COL.white,0,-.011-(z+.055)*.39,z,.076,.008,.013,0,.15,0,.003);
+  }
+  return k.build();
+}
+
+function buildFootLights() {
+  const k = new Kit();
+  // Split chevrons in the rubber outsole and a heel strip that remains visible from behind.
+  for(const z of [-.132,-.061,.014,.078]) {
+    for(const s of [-1,1]) k.box(COL.light,s*.023,-.113,z,.049,.008,.018,0,s*.25,0,.004);
+  }
+  k.box(COL.light,0,-.062,.126,.092,.012,.008,0,0,0,.004);
   return k.build();
 }
 
@@ -354,7 +370,13 @@ export class Hero {
       part(shin, geo('shin', buildShin), mat);
       const foot = group(shin, 0, -0.41, 0);
       part(foot, geo('foot', buildFoot), mat).scale.set(1.22, 1, 1.16);
-      return { thigh, shin, foot, side: s, was: 0 };
+      const tread = new T.Mesh(geo('foot-light',buildFootLights),new T.MeshStandardMaterial({
+        vertexColors:true,roughness:.43,emissive:0x36c8ff,emissiveIntensity:.23,
+      }));
+      tread.name="Cyan runner sole and heel strip";
+      tread.scale.set(1.22,1,1.16);
+      foot.add(tread);
+      return { thigh, shin, foot, tread, side: s, was: 0, footFlash: 0 };
     });
     this.arms = [SHOULDER_L, SHOULDER_R].map((shoulder) => {
       const upper = group(this.spine);
@@ -471,7 +493,14 @@ export class Hero {
       leg.foot.rotation.x = (footPitch - leg.thigh.rotation.x + kneeNow) * run + (kneeNow - leg.thigh.rotation.x) * (1 - run);
       // Момент касания земли: сюда view ставит облачко пыли
       const contact = Math.sin(p) > 0.86;
-      if (contact && !leg.was && run > 0.5) this.stepEvents.push(leg.side);
+      if (contact && !leg.was && run > 0.5) {
+        this.stepEvents.push(leg.side);
+        leg.footFlash=1;
+      }
+      leg.footFlash*=Math.pow(.0014,dt);
+      // A soft pulse lasts through toe-off. Under reduced motion the strips stay steady.
+      leg.tread.material.emissiveIntensity = this.bandMotion.matches ? .47 :
+        .23 + run*.51 + leg.footFlash*.74;
       leg.was = contact;
     }
 
