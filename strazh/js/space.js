@@ -243,16 +243,28 @@ function makeEarth(center, radius) {
           vec3 albedo = mix(sea, ground, land);
 
           vec2 cuv = uv * 1.5 + warp * 2.0 + vec2(time * 0.006, time * 0.002);
-          float cloud = smoothstep(0.48, 0.7, fbm(cuv));
+          float mass = fbm(cuv);
+          float cloud = smoothstep(0.455, 0.71, mass);
           vec2 toSun = vec2(dot(sunDir, capU), dot(sunDir, capV));
-          float shade = smoothstep(0.48, 0.7, fbm(cuv + toSun * 0.05));
+          float litMass = fbm(cuv + toSun * 0.118);
+          float shade = smoothstep(0.47, 0.70, litMass);
+          // High cirrus has its own wind speed and follows long, feathered bands.
+          // Reuse the terrain's deformation to avoid perfectly parallel streaks.
+          vec2 highUv = vec2(uv.x * 2.7 + uv.y * 1.1, uv.y * 6.8 - uv.x * 1.65)
+            + warp * vec2(2.3, 5.4) + vec2(time * .021, -time * .027);
+          float cirrus = smoothstep(.60, .86, vn(highUv))
+            * smoothstep(.41, .73, vn(highUv * .45 + 61.0)) * (1.0 - cloud * .74);
+          float bank = clamp((mass - litMass) * 4.5, -.28, .52);
 
           float ndl = dot(n, sunDir);
           float day = smoothstep(-0.1, 0.2, ndl);
           vec3 sunColor = mix(vec3(1.0, 0.42, 0.18), vec3(1.0, 0.95, 0.88), smoothstep(-0.02, 0.32, ndl));
-          vec3 col = albedo * (1.0 - shade * 0.5 * (1.0 - cloud));
-          col = mix(col, vec3(0.9, 0.93, 1.0), cloud * 0.93);
+          vec3 col = albedo * (1.0 - shade * 0.57 * (1.0 - cloud));
+          vec3 cloudTop = mix(vec3(.44,.60,.78), vec3(1.02,1.04,1.10), clamp(.43 + cloud * .48 + bank, 0.0, 1.0));
+          col = mix(col, cloudTop, cloud * .95);
+          col = mix(col, vec3(.51,.73,1.0), cirrus * .34);
           col *= sunColor * day * (0.2 + 0.95 * max(ndl, 0.0));
+          col += vec3(.036,.073,.12) * (cloud * .37 + cirrus * .57) * (1.0-day);
 
           // Солнечная дорожка на воде.
           vec3 halfway = normalize(sunDir + view);
@@ -286,6 +298,7 @@ function makeEarth(center, radius) {
         }`,
     }),
   );
+  surface.name = "Earth with cloud banks and high cirrus";
   surface.position.copy(center);
   // Свечение атмосферы над краем планеты: яркость падает с высотой луча над поверхностью.
   const air = new T.Mesh(
@@ -306,14 +319,21 @@ function makeEarth(center, radius) {
           vec3 ray = normalize(vWorld - cameraPosition);
           vec3 nearest = cameraPosition + ray * dot(center - cameraPosition, ray);
           float height = length(nearest - center) - radius;
-          float glow = exp(-max(height, 0.0) / 8.6) * (1.0 - smoothstep(12.0, 50.0, height));
+          float altitude = max(height, 0.0);
+          float glow = exp(-altitude / 7.1) * (1.0 - smoothstep(12.0, 50.0, height));
+          float cyanBand = exp(-abs(altitude - 5.4) / 4.25) * smoothstep(0.0, 4.0, altitude);
+          float upper = exp(-altitude / 13.8) * (1.0 - smoothstep(23.0, 50.0, height));
           float ndl = dot(normalize(nearest - center), sunDir);
-          vec3 tone = mix(vec3(1.0, 0.36, 0.12), vec3(0.14, 0.72, 1.0), smoothstep(-0.12, 0.26, ndl));
-          gl_FragColor = vec4(tone * glow * smoothstep(-0.3, 0.1, ndl) * 1.66, 1.0);
+          float daySide = smoothstep(-0.30, 0.1, ndl);
+          vec3 tone = mix(vec3(1.0, 0.36, 0.12), vec3(0.12, 0.64, 1.0), smoothstep(-0.12, 0.26, ndl));
+          vec3 atmosphere = tone * glow * 1.48 + vec3(.065,.55,.88) * cyanBand * .34
+            + vec3(.11,.21,.56) * upper * .29;
+          gl_FragColor = vec4(atmosphere * daySide, 1.0);
           ${FINISH}
         }`,
     }),
   );
+  air.name = "Layered blue atmospheric limb";
   air.position.copy(center);
   return { surface, air, uniforms };
 }
