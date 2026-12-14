@@ -97,6 +97,58 @@ function styleCharacterMaterials(root, outfitSpec) {
   });
 }
 
+// Carved cloth five-panel cap for the default downhill hoodie. It follows
+// the rigged head, including head turns and the original wipeout animation.
+function fitDownhillCap(charRoot, headBone) {
+  let headMesh;
+  charRoot.traverse((o)=>{if(o.isMesh && /casual.head/i.test(o.name))headMesh=o;});
+  if(!headMesh || !headBone)return;
+  charRoot.updateMatrixWorld(true);
+  const fit=new T.Box3().setFromObject(headMesh,true);
+  const c=fit.getCenter(new T.Vector3()), size=fit.getSize(new T.Vector3());
+  if(!Number.isFinite(size.y)||size.y<.15||size.y>.5)return;
+  const cap=new T.Group();cap.name="Dark cloth downhill cap";
+  cap.position.set(c.x,fit.min.y+size.y*.744,c.z-size.z*.045);
+  const width=size.x*.59, depth=size.z*.572, crown=size.y*.38;
+  const fabric=new T.MeshStandardMaterial({color:"#20232d",roughness:.89,envMapIntensity:.22});
+  const bound=new T.MeshStandardMaterial({color:"#13151d",roughness:.90,envMapIntensity:.16});
+  const thread=new T.MeshStandardMaterial({color:"#3b3b40",roughness:.84});
+  const bowlGeo=new T.SphereGeometry(1,28,12,0,Math.PI*2,0,Math.PI/2+.065);
+  const bowl=new T.Mesh(bowlGeo,fabric);
+  bowl.scale.set(width,crown,depth);bowl.castShadow=true;cap.add(bowl);
+  const ring=new T.Mesh(new T.TorusGeometry(1,.038,7,30),bound);
+  ring.rotation.x=Math.PI/2;ring.scale.set(width,depth,crown);ring.position.y=-.006;cap.add(ring);
+  const verts=[],id=[];
+  const sides=24;
+  for(let i=0;i<=sides;i++){
+    const u=i/sides*2-1;
+    const lip=Math.sqrt(1-u*u), x=u*width*.97;
+    const across=-(Math.abs(u)**2)*crown*.26;
+    for(const reach of [0,1]){
+      const z=depth*(.65+.27*lip+(.45+.38*lip)*reach);
+      const y=across-crown*(.06+.20*reach);
+      verts.push(x*(1+reach*.11),y,z);
+    }
+    if(i>0){const k=i*2; id.push(k-2,k-1,k,k-1,k+1,k);}
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.Float32BufferAttribute(verts,3));geo.setIndex(id);geo.computeVertexNormals();
+  const brim=new T.Mesh(geo,new T.MeshStandardMaterial({color:"#181a24",roughness:.91,side:T.DoubleSide}));
+  brim.castShadow=true;cap.add(brim);
+  for(const a of [-1.03,1.03,2.4,-2.4]){
+    const points=[];
+    for(let i=0;i<=12;i++){
+      const b=(.16+i*.106),x=width*Math.sin(b)*Math.sin(a),z=depth*Math.sin(b)*Math.cos(a);
+      points.push(new T.Vector3(x,crown*Math.cos(b),z).multiplyScalar(1.013));
+    }
+    const seam=new T.TubeGeometry(new T.CatmullRomCurve3(points),12,crown*.015,5,false);
+    cap.add(new T.Mesh(seam,thread));
+  }
+  const button=new T.Mesh(new T.SphereGeometry(crown*.069,10,7),thread);
+  button.position.y=crown*1.012;cap.add(button);
+  headBone.attach(cap);
+}
+
 function buildFallbackBoard(boardSpec) {
   const g = new T.Group();
   const deck = new T.Mesh(
@@ -212,6 +264,8 @@ export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = 
       'LowerLeg.R',
       'Foot.R',
     ]);
+    if (isPlayer && modelKey === 'skater_casual_boy' && outfitSpec.headgear === 'cap')
+      fitDownhillCap(charRoot,rig.Head?.bone);
     stanceGroup.add(charRoot);
   }
 
