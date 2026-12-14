@@ -22,7 +22,7 @@ import {
   heart,
   group,
   orb,
-} from "./models.js?v=woodland-rays-1";
+} from "./models.js?v=amber-lanterns-1";
 
 const clamp = T.MathUtils.clamp,
   mix = T.MathUtils.lerp,
@@ -70,7 +70,7 @@ export class Store {
     this.scene.add(rim);
 
     const room = group(this.scene);
-    shop(room);
+    this.lanterns = shop(room);
     // Two soft translucent planes behind the checkout sell the depth of the open arch.
     // They never touch item meshes or the input raycast list.
     const rayon=document.createElement("canvas");rayon.width=96;rayon.height=160;
@@ -751,6 +751,16 @@ export class Store {
         this.tweens.splice(this.tweens.indexOf(tw), 1);
         tw.done();
       }
+    }
+    for (let i = 0; i < this.lanterns.length; i++) {
+      const { swing, pane, halo, light } = this.lanterns[i];
+      const phase = i * 1.94;
+      swing.rotation.z = motion * (.053 * Math.sin(t * 1.62 + phase) + .012 * Math.sin(t * 2.76 + phase));
+      swing.rotation.x = motion * .031 * Math.sin(t * 1.24 + phase);
+      const warm = 1 + motion * (.09 * Math.sin(t * 3.4 + phase) + .036 * Math.sin(t * 7.1 + phase));
+      pane.emissiveIntensity = .85 * warm;
+      halo.material.opacity = .43 * warm;
+      if (light) light.intensity = 3 * warm;
     }
     // Лента бежит, пока по ней едет товар
     if (this.beltRun) beltTexture.offset.x -= dt * 2.4;

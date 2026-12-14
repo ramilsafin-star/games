@@ -876,29 +876,73 @@ function vine(p, make, count, seed, s = 1) {
     }
   }
 }
-function lamp(p, x, y, z, size) {
+function lamp(p, x, y, z, size, powered = false) {
   const g = group(p, x, y, z);
+  g.name = "Woodland lantern mount";
   g.scale.setScalar(size);
-  line(g, [[0, 0.36, 0], [0, 0.87, 0], [0.28, 1.07, 0.03]], 0.024, "#513321");
-  disk(g, 0, -0.39, 0, 0.27, 0.1, "#553925");
-  disk(g, 0, -0.46, 0, 0.13, 0.095, "#482c20");
-  cone(g, 0, 0.26, 0, 0.30, 0.29, "#51331e");
-  mesh(g, new T.CylinderGeometry(0.24, 0.17, 0.5, 6), new T.MeshStandardMaterial({
-    color: "#ffcd76", emissive: "#ffad4f", emissiveIntensity: 1.1, roughness: 0.62,
-  }), 0, -0.035, 0);
+  const iron = "#4d3323", trim = "#a77039";
+  line(g, [[0, 0.53, 0], [0.03, 0.88, 0], [0.28, 1.07, 0.03]], 0.028, iron);
+  const hook = new T.Mesh(new T.TorusGeometry(.065, .018, 6, 12), mat(trim));
+  hook.position.y = .48;
+  g.add(hook);
+
+  // The support is fixed, but the glass lantern hangs from its own pivot.
+  const swing = group(g, 0, .48, 0);
+  swing.name = "Hanging amber lantern";
+  const body = group(swing, 0, -.48, 0);
+  disk(body, 0, -.373, 0, .255, .09, iron);
+  disk(body, 0, -.423, 0, .155, .066, trim);
+  orb(body, 0, -.465, 0, .068, .069, .067, iron);
+  cone(body, 0, .285, 0, .316, .195, iron);
+  disk(body, 0, .204, 0, .27, .046, trim);
+
+  const pane = painted(96, 128, (ctx) => {
+    const shade = ctx.createLinearGradient(0, 0, 96, 128);
+    shade.addColorStop(0, "#c77a34");
+    shade.addColorStop(.24, "#ffd687");
+    shade.addColorStop(.50, "#fff3c0");
+    shade.addColorStop(.77, "#ffc65e");
+    shade.addColorStop(1, "#b46729");
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, 96, 128);
+    ctx.strokeStyle = "rgba(255,244,198,.56)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(20, 7); ctx.quadraticCurveTo(10, 52, 23, 116); ctx.stroke();
+    ctx.strokeStyle = "rgba(163,88,24,.24)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(71, 5); ctx.quadraticCurveTo(86, 56, 71, 119); ctx.stroke();
+  }, true);
+  pane.emissive = new T.Color("#ffb85b");
+  pane.emissiveMap = pane.map;
+  pane.emissiveIntensity = .85;
+  pane.roughness = .29;
+  const glass = new T.CylinderGeometry(.235, .179, .51, 6, 1, true);
+  const tex = glass.attributes.uv;
+  for (let i = 0; i < tex.count; i++) tex.setX(i, (Math.round(tex.getX(i) * 6) % 2));
+  mesh(body, glass, pane, 0, -.061, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = i * pie / 3, sn = Math.sin(a), cs = Math.cos(a);
+    line(body, [[sn * .181, -.32, cs * .181], [sn * .235, .193, cs * .235]], .021, iron);
+    orb(body, sn * .240, .192, cs * .240, .025, .026, .024, trim);
+  }
+  bake(body);
   const aura = painted(128, 128, (ctx) => {
     const r = ctx.createRadialGradient(64, 64, 5, 64, 64, 63);
-    r.addColorStop(0, "rgba(255,193,78,.32)"); r.addColorStop(0.42, "rgba(255,167,48,.10)"); r.addColorStop(1, "rgba(255,162,20,0)");
+    r.addColorStop(0, "rgba(255,193,78,.32)");
+    r.addColorStop(.42, "rgba(255,167,48,.10)");
+    r.addColorStop(1, "rgba(255,162,20,0)");
     ctx.fillStyle = r; ctx.fillRect(0, 0, 128, 128);
   });
-  aura.depthWrite = false;
-  const halo = mesh(g, new T.PlaneGeometry(1.7, 1.7), aura, 0, -0.06, 0.27);
-  halo.renderOrder = 1;
-  for (let i = 0; i < 6; i++) {
-    const a = i * pie / 3;
-    line(g, [[Math.sin(a) * 0.17, -0.34, Math.cos(a) * 0.17], [Math.sin(a) * 0.23, 0.2, Math.cos(a) * 0.23]], 0.026, "#603c24");
+  const halo = new T.Sprite(new T.SpriteMaterial({
+    map: aura.map, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: .43,
+  }));
+  aura.dispose();
+  halo.scale.set(1.7, 1.7, 1);
+  halo.position.set(0, -.08, .10);
+  body.add(halo);
+  const light = powered ? new T.PointLight("#ffb759", 3.0, 3.5, 1.8) : null;
+  if (light) {
+    light.position.set(0, -.19, .37);
+    body.add(light);
   }
-  return g;
+  return { swing, pane, halo, light };
 }
 export function shop(p) {
   const g = group(p);
@@ -983,8 +1027,6 @@ export function shop(p) {
       orb(g,...end,.031,.029,.024,"#f6b543");
     }
   }
-  lamp(g, 2.19, 3.83, -2.15, 1);
-  lamp(g, -3.86, 4.28, -2.39, 0.73);
   // A small carved brand plate leaves the forest arch and actors readable.
   const sign = group(g, 0.00, 4.27, -2.78);
   box(sign, 0, 0, 0, 2.38, 0.43, 0.12, "#315831", 0.07);
@@ -992,7 +1034,11 @@ export function shop(p) {
     ctx.fillStyle = "#f3de9d"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = '800 59px "Avenir Next", system-ui'; ctx.fillText("ЛАВКА ЛИСТИК", 322, 55, 615);
   }), 0, 0, 0.065);
-  return bake(g);
+  bake(g);
+  return [
+    lamp(g, 2.19, 3.83, -2.15, 1, true),
+    lamp(g, -3.86, 4.28, -2.39, .73),
+  ];
 }
 // Прилавок кассы: лента, сканер, лоток для покупок
 export function counter(p) {

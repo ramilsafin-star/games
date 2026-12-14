@@ -1,6 +1,6 @@
 // «Лавка Листик»: ход покупки, касания, голоса, наклейки. Всё, что видно в 3D, — в store.js.
-import { Store } from "./store.js?v=woodland-rays-1";
-import { goods } from "./models.js?v=woodland-rays-1";
+import { Store } from "./store.js?v=amber-lanterns-1";
+import { goods } from "./models.js?v=amber-lanterns-1";
 import { icon } from "./icons.js?v=2bf19ea2";
 
 const el = (id) => document.getElementById(id);
