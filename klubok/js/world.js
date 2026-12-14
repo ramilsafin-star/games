@@ -10,7 +10,7 @@ import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=bad15
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=bad15ac6";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=bad15ac6";
 import { DX, DY, isOpen, nb, xy, threadStep } from "./maze.js?v=bad15ac6";
-import { kitten, yarnBall, YARN, FRIENDS, ITEMS, keyModel, KEY_COLORS, glossy, matte, glowColor, glowSprite, canvasTexture } from "./models.js?v=bad15ac6";
+import { kitten, yarnBall, YARN, FRIENDS, ITEMS, keyModel, KEY_COLORS, glossy, matte, glowColor, glowSprite, canvasTexture } from "./models.js?v=wool261214a";
 
 const pie = Math.PI;
 const clamp = T.MathUtils.clamp;

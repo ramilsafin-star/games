@@ -217,10 +217,56 @@ const yarnTex = canvasTexture(256, 128, (x, w, h) => {
     }
   }
 });
+// Visible wool windings: tilted wraps packed around the ball's core.
+function woolWindings(r) {
+  const pos=[], normal=[], rgb=[], uv=[], indices=[];
+  const palette=["#f4478d","#f766aa","#e2317f","#ff8abd","#dc3c87"].map(c=>new T.Color(c));
+  const color=new T.Color(), q=new T.Quaternion(), e=new T.Euler();
+  const segments=48, sides=7, TAU=2*pie;
+  for(let bank=0;bank<3;bank++){
+    q.setFromEuler(e.set(.42+bank*.91,.42+bank*.78,-.44+bank*.82));
+    for(let i=0;i<8;i++){
+      const lat=(i-3.5)*.103;
+      const rad=r*(.928+bank*.021);
+      const points=Array.from({length:segments},(_,j)=>{
+        const a=j/segments*TAU;
+        const h=lat+.021*Math.sin(a+i*.66)+.014*Math.cos(a*2+bank);
+        const ring=rad*Math.sqrt(1-h*h);
+        return new T.Vector3(ring*Math.cos(a),rad*h,ring*Math.sin(a)).applyQuaternion(q);
+      });
+      const tube=new T.TubeGeometry(new T.CatmullRomCurve3(points,true),segments,r*(.047+(i%3)*.003),sides,true);
+      const p=tube.getAttribute("position"), n=tube.getAttribute("normal"), off=pos.length/3, index=tube.index.array;
+      const base=palette[(bank*3+i*2)%palette.length];
+      for(let j=0;j<p.count;j++){
+        const along=Math.floor(j/(sides+1))/segments, around=(j%(sides+1))/sides;
+        pos.push(p.getX(j),p.getY(j),p.getZ(j));
+        normal.push(n.getX(j),n.getY(j),n.getZ(j));uv.push(along,around);
+        const ply=Math.sin(TAU*(15*along+around*2))*.075+Math.cos(TAU*around)*.044;
+        color.copy(base).multiplyScalar(1+ply);rgb.push(color.r,color.g,color.b);
+      }
+      for(const k of index)indices.push(k+off);
+      tube.dispose();
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute("normal",new T.Float32BufferAttribute(normal,3));
+  geo.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
+  geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);
+  const yarn=new T.Mesh(geo,new T.MeshPhysicalMaterial({
+    vertexColors:true,roughness:.88,sheen:0.87,sheenRoughness:.65,sheenColor:"#ffacd2",
+    emissive:"#c83273",emissiveIntensity:.23,
+  }));
+  yarn.name="Raised wool windings";
+  return yarn;
+}
+
 export function yarnBall(r = 0.24) {
   const g = new T.Group();
-  const m = new T.Mesh(new T.SphereGeometry(r, 24, 18), new T.MeshStandardMaterial({ map: yarnTex, roughness: 0.64, bumpMap:yarnTex, bumpScale:r*0.11, emissive: new T.Color(YARN), emissiveIntensity: 0.25 }));
+  const m = new T.Mesh(new T.SphereGeometry(r*.89, 24, 18), new T.MeshStandardMaterial({ map: yarnTex, roughness: 0.91, bumpMap:yarnTex, bumpScale:r*0.075, emissive: new T.Color(YARN), emissiveIntensity: 0.25 }));
   m.castShadow = true;
+  m.add(woolWindings(r));
   g.add(m);
   // Волшебный ореол
   const halo = glowSprite("#ff9fd0", r * 4.5, 0.35);
