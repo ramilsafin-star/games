@@ -17,7 +17,7 @@ import { SoundEngine } from './audio.js';
 import { TrackSpline } from './track.js?v=unified-1';
 import { preloadAllAssets } from './assets.js';
 import { buildWorld } from './world.js?v=street261214b';
-import { createSkaterModel } from './skater.js?v=street261214a';
+import { createSkaterModel } from './skater.js?v=chase261214a';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1807,9 +1807,8 @@ function updateChaseCamera(dt) {
   const fr = spline.sample(p.s);
   const speedRatio = Math.min(1.4, p.speed / Math.max(1, p.stats.maxSpeed));
 
-  // Elevated, slightly top-down downhill chase camera (like Downhill Skate Race Game!):
-  // Tightly locked longitudinally so the larger hero skater NEVER shrinks away on Nitro,
-  // and tracks vertical jump height (p.y) cleanly so the skater NEVER leaves the frame on mega-ramps!
+  // Lower road-level composition leaves the skyline readable and shows the rider's posture.
+  // Give ramps extra clearance and open the field of view on landing approaches.
   const targetYaw = fr.yaw + wrapAngle(p.worldYaw - fr.yaw) * 0.52;
   if (!Number.isFinite(camSmoothYaw)) camSmoothYaw = targetYaw;
   camSmoothYaw += wrapAngle(targetYaw - camSmoothYaw) * Math.min(1, dt * 8.5);
@@ -1817,16 +1816,20 @@ function updateChaseCamera(dt) {
   const fwdZ = -Math.cos(camSmoothYaw);
 
   const safePy = Number.isFinite(p.y) ? Math.max(0, Math.min(28, p.y)) : 0;
-  const backDist = 6.1 + speedRatio * 0.72 + (p.nitroActive ? 0.55 : 0) + Math.min(2.4, safePy * 0.24);
+  const narrow=T.MathUtils.clamp((1.22-camera.aspect)/.67,0,1);
+  const airEase=T.MathUtils.smoothstep(safePy,0,1.8);
+  const close=lowMotion.matches ? 0 : (1-airEase)*(1-narrow*.5);
+  const backDist = 6.1 - close*.62 + speedRatio * 0.72 + (p.nitroActive ? 0.55 : 0) + Math.min(2.4, safePy * 0.24);
   const groundY = fr.pos.y + fr.right.y * p.x;
-  const targetCamY = groundY + 5.05 + safePy * 0.88 - p.tuck * 0.18;
+  const targetCamY = groundY + 5.05 - close*.84 + safePy * 0.88 - p.tuck * 0.18;
   if (!Number.isFinite(camSmoothY)) camSmoothY = targetCamY;
   camSmoothY += (targetCamY - camSmoothY) * Math.min(1, dt * 11);
 
+  const shoulder=(.42+T.MathUtils.clamp(p.lean*1.6,-.26,.26))*close*(1-narrow*.7);
   tmpV1.set(
-    p.wx - fwdX * backDist,
+    p.wx - fwdX * backDist + fr.right.x*shoulder,
     camSmoothY,
-    p.wz - fwdZ * backDist,
+    p.wz - fwdZ * backDist + fr.right.z*shoulder,
   );
 
   // Keep camera cleanly inside the playable corridor/plaza so it NEVER clips behind a building wall!
@@ -1861,7 +1864,7 @@ function updateChaseCamera(dt) {
   // Elevated look-ahead angled downward from above so FULL hero skater, skateboard & golden ring sit cleanly ABOVE the bottom slider!
   tmpV2.set(
     p.wx + fwdX * 12.5,
-    groundY - 1.15 + safePy * 0.85 - fr.slope * 7.8,
+    groundY - 1.15 + close*.33 + safePy * 0.85 - fr.slope * 7.8,
     p.wz + fwdZ * 12.5,
   );
   if (Number.isFinite(tmpV2.x) && Number.isFinite(tmpV2.y) && Number.isFinite(tmpV2.z)) {
@@ -1870,7 +1873,7 @@ function updateChaseCamera(dt) {
   camera.lookAt(camLook);
 
   // Clean punchy FOV (never stretches so wide that the hero skater looks tiny!)
-  const targetFov = lowMotion.matches ? 58 : 58 + speedRatio * 5.5 + (p.nitroActive ? 5.5 : 0);
+  const targetFov = lowMotion.matches ? 58 : 58 - close*2.7 + speedRatio * 5.5 + (p.nitroActive ? 5.5 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
   camera.updateProjectionMatrix();
 }

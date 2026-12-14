@@ -431,7 +431,8 @@ export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = 
         heroRing.position.y = -height / heroScale + 0.055;
         const pulse = 1 + Math.sin(time * 6) * 0.06;
         heroRing.scale.set(0.85 * shScale * pulse, 1, 1.25 * shScale * pulse);
-        heroRingMat.opacity = Math.max(0.18, 0.65 - height * 0.045);
+        // Keep the color cue while stopped; fade it once the board and its contact shadow are clear.
+        heroRingMat.opacity = Math.max(0.15, mix(.59,.30,smooth(speed,5,21)) - height * .031);
       }
     },
 
