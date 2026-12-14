@@ -16,8 +16,8 @@ import {
 import { SoundEngine } from './audio.js';
 import { TrackSpline } from './track.js?v=unified-1';
 import { preloadAllAssets } from './assets.js';
-import { buildWorld } from './world.js?v=bay-2';
-import { createSkaterModel } from './skater.js?v=downhill-cap261214a';
+import { buildWorld } from './world.js?v=street261214b';
+import { createSkaterModel } from './skater.js?v=street261214a';
 
 const $ = (id) => document.getElementById(id);
 

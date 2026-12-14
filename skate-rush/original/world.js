@@ -2,6 +2,7 @@ import { addHorizon, buildScenery } from '../js/scenery.js?v=unified-1';
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=40ce2712';
 import { cloneProp } from './assets.js';
+import { coastalDistrict } from './coastal-district.js?v=street261214b';
 
 const texLoader = new T.TextureLoader();
 const assetTexCache = new Map();
@@ -1047,6 +1048,7 @@ export function buildWorld(scene, spline, renderer = null) {
 
   // 6. REAL CC0 ARCHITECTURAL CITY BUILDINGS, TREES, PARKED CARS & BIOME SCENERY!
   if (variant === 'cityhill') {
+    const district=coastalDistrict(root);
     const cityBldgKeys = [
       'bldg_balcony_3f',
       'bldg_balcony_2f',
@@ -1071,21 +1073,7 @@ export function buildWorld(scene, spline, renderer = null) {
         if (!bldg) continue;
         // Give each sunlit coastal townhouse a cheerful Mediterranean/San Francisco stucco wall color!
         const wallHex = cityWallColors[Math.floor(rand() * cityWallColors.length)];
-        bldg.traverse((o) => {
-          if (!o.isMesh || !o.material) return;
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          const out = mats.map((m) => {
-            if (!m) return m;
-            if (/^Main$|^Bricks$/i.test(m.name || '')) {
-              const cm = m.clone();
-              cm.color.set(wallHex);
-              cm.roughness = 0.78;
-              return cm;
-            }
-            return m;
-          });
-          o.material = Array.isArray(o.material) ? out : out[0];
-        });
+
 
         const sz = bldg.userData.size || new T.Vector3(11, 12, 11);
         const baseEdge = z ? edgeX + z.extraW : edgeX;
@@ -1095,11 +1083,33 @@ export function buildWorld(scene, spline, renderer = null) {
 
         bldg.position.copy(fr.pos).addScaledVector(fr.right, side * dist).addScaledVector(fr.up, -0.1);
         bldg.rotation.y = bYaw;
-        root.add(bldg);
+        const style=cityBldgKeys.indexOf(key);
+        if (style!==4 && (s<390 || (Math.floor(s/26)+style)%3!==1)) {
+          district.house(bldg.position,bYaw,sz,s,style,side);
+        } else {
+          bldg.traverse((o) => {
+            if (!o.isMesh || !o.material) return;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            const out = mats.map((m) => {
+              if (!m) return m;
+              if (/^Main$|^Bricks$/i.test(m.name || '')) {
+                const cm = m.clone();
+                cm.color.set(wallHex);
+                cm.roughness = 0.78;
+                return cm;
+              }
+              return m;
+            });
+            o.material = Array.isArray(o.material) ? out : out[0];
+          });
+          root.add(bldg);
+        }
         // Real 3D building collider!
         addCollider(bldg.position, bYaw, sz.x * 0.48, sz.z * 0.48, 'building');
       }
     }
+
+    district.finish();
 
     // Real Kenney CC0 California Palms, Leafy Oaks & Bushes (ZERO lollipop spheres!)
     for (let s = 16; s < spline.length - 24; s += 20) {

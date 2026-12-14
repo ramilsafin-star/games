@@ -299,6 +299,9 @@ export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = 
   }
 
   const baseCharY = charRoot ? charRoot.position.y : 0;
+  let rideCompression=0, balanceWeight=0, tuckWeight=0, steerWeight=0;
+  const smooth=T.MathUtils.smoothstep, mix=T.MathUtils.lerp;
+
 
   return {
     root,
@@ -333,7 +336,12 @@ export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = 
 
       const airTuck = height > 0.35 ? Math.min(0.75, height * 0.16) : 0;
       const carveCrouch = Math.abs(drift) * 0.48 + Math.abs(lean) * 0.18 + (grinding ? 0.38 : 0);
-      const crouch = Math.min(1.0, Math.max(tuck, carveCrouch, airTuck));
+      const response=1-Math.exp(-Math.max(0,Math.min(dt,.1))*11);
+      const speedCrouch = isPlayer ? smooth(speed,8,36)*.30 : 0;
+      const crouchGoal = Math.min(1,Math.max(tuck,carveCrouch,airTuck,speedCrouch));
+      rideCompression=mix(rideCompression,crouchGoal,response);
+      const crouch=isPlayer?rideCompression:crouchGoal;
+      if(isPlayer)rider.rotation.x=-.055*crouch + .018*airTuck;
       const bob = height < 0.1 && speed > 4 ? Math.sin(time * 7.5) * 0.015 : 0;
 
       if (charRoot) {
@@ -373,7 +381,21 @@ export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = 
 
       // --- ARMS: Expressive surfer balance, tight aero tuck, or rail-grind counterbalance! ---
       const isCarving = Math.abs(drift) > 0.25 || grinding;
-      if (tuck > 0.48) {
+      if(isPlayer) {
+        const carve = grinding ? .94 : smooth(Math.max(Math.abs(drift),Math.abs(lean)*.8),.12,.66);
+        balanceWeight=mix(balanceWeight,Math.max(carve,airTuck*.69),response);
+        tuckWeight=mix(tuckWeight,smooth(tuck,.27,.68),response);
+        steerWeight=mix(steerWeight,T.MathUtils.clamp(lean+drift*.50,-1,1),response);
+        const swing=Math.sin(time*4.8)*.047 + Math.sin(time*9.5)*.24*pushAmt;
+        const upper=(idle,carve,aero)=>mix(mix(idle,carve,balanceWeight),aero,tuckWeight);
+        const elbow=(idle,carve,aero)=>mix(mix(idle,carve,balanceWeight),aero,tuckWeight);
+        setBoneCharRot(rig['UpperArm.L'],upper(-.22+swing,-.37+.20*steerWeight,.42),
+          upper(-.22,-.32+steerWeight*.18,-.35),upper(-.90,-.43-steerWeight*.23,-1.18));
+        setBoneCharRot(rig['UpperArm.R'],upper(.22-swing,.37+.20*steerWeight,.48),
+          upper(.23,.27+steerWeight*.18,.35),upper(.94,.49-steerWeight*.20,1.18));
+        setBoneCharRot(rig['LowerArm.L'],0,elbow(-.59,-.41,-1.25),0);
+        setBoneCharRot(rig['LowerArm.R'],0,elbow(.54,.42,1.25),0);
+      } else if (tuck > 0.48) {
         // Pro downhill aerodynamic tuck (elbows tucked behind ribs!)
         setBoneCharRot(rig['UpperArm.L'], 0.42, -0.35, -1.18);
         setBoneCharRot(rig['LowerArm.L'], 0, -1.25, 0);
