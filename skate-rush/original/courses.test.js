@@ -85,3 +85,35 @@ test('long courses separate time records without removing rewards and medals', (
     else delete globalThis.localStorage;
   }
 });
+
+import { courseSectors, sectorFeatures } from './course-sectors.js';
+test('each of the twelve courses has a distinct, safe three-section progression', () => {
+  const signatures = new Set(), labels = new Set();
+  for (const track of TRACKS) {
+    const spline = new TrackSpline(track);
+    const sections = courseSectors(spline, openRoutes(spline));
+    assert.equal(sections.length, 3, track.id);
+    assert.equal(new Set(sections.map(s=>s.kind)).size, 3, track.id);
+    signatures.add(sections.map(s=>s.kind).join('/'));
+    assert.ok(sections[0].start < track.length * .4 && sections.at(-1).start > track.length * .7, track.id);
+    for(const [i,s] of sections.entries()){
+      labels.add(s.name);
+      assert.ok(i===0 || s.start>sections[i-1].end+30, s.name);
+      assert.ok([...spline.tunnels,...spline.bridges].every(o=>o.end < s.start || o.start > s.end),s.name);
+      const f=sectorFeatures(s,spline.halfWidth);
+      const all=[...f.ramps,...f.boosts,...f.coins,...f.cones];
+      assert.ok(all.length>=4 && all.every(e=>e.s>s.start && e.s<s.end),s.name);
+      if(s.kind==='choice'){
+        assert.ok(s.zone && f.coins.some(e=>Math.abs(e.x)>spline.halfWidth+5),s.name);
+        assert.ok(f.boosts.some(e=>e.raised),s.name);
+      }
+      if(s.kind==='air'){
+        assert.equal(f.ramps.length,2);
+        assert.ok(f.ramps.every(e=>Math.abs(e.x)-2.75>3),s.name);
+      }
+      if(s.kind==='slalom')assert.ok(f.cones.length>=8 && f.cones.every(e=>Math.abs(e.x)>=2),s.name);
+    }
+  }
+  assert.equal(labels.size,36);
+  assert.equal(signatures.size,12);
+});

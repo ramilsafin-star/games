@@ -165,3 +165,58 @@ test('all extended mountains have alternating accessible powder lines and a clea
     assert.equal(sideRunAt(layout.bossZ + 80, stage.id), null);
   }
 });
+
+import { SNOW_SECTIONS, sectionSurface } from './course-setpieces.js';
+
+test('five slopes each contain three distinct playable, spaced set pieces', () => {
+  const sectionTypes = new Set();
+  for (const stage of STAGES) {
+    const layout = generateStageLayout(stage.id);
+    assert.deepEqual(layout.sections, SNOW_SECTIONS[stage.id]);
+    assert.equal(layout.sections.length, 3, stage.name);
+    const groupKeys = ['gates', 'obstacles', 'clumps', 'ramps', 'boosts', 'stars', 'powerups'];
+    let last = 350;
+    for (const piece of layout.sections) {
+      assert(!sectionTypes.has(piece.id), piece.id);
+      sectionTypes.add(piece.id);
+      assert(piece.start - last >= 30 && piece.end < stage.length - 145, piece.id);
+      last = piece.end;
+      const authored = groupKeys.flatMap(key => layout[key].filter(x => x.section === piece.id));
+      assert(authored.length >= 5, piece.id);
+      assert(groupKeys.filter(key => layout[key].some(x => x.section === piece.id)).length >= 2, piece.id);
+      assert(authored.every(x => -x.z > piece.start && -x.z < piece.end && Math.abs(x.laneX) <= TRACK_HALF_WIDTH - 1.7), piece.id);
+      const competing = groupKeys.flatMap(key => layout[key].filter(x => -x.z >= piece.start && -x.z <= piece.end
+        && !x.section && !x.id.startsWith('powder')));
+      assert.equal(competing.length, 0, piece.id);
+    }
+    assert.equal(layout.bossZ, -stage.length);
+    assert(layout.gates.some(g => g.id === 'gate-finale'));
+    assert(layout.boosts.some(g => g.id === 'powder-boost-0'));
+  }
+  assert.equal(sectionTypes.size, 15);
+});
+
+test('slick ice is avoidable and wind changes direction with tapered entry/exit', () => {
+  const mirror = SNOW_SECTIONS[1].find(s => s.id === 'mirror-lake');
+  assert.equal(sectionSurface(mirror, mirror.start, 0).grip, 10.5);
+  assert(sectionSurface(mirror, mirror.start + 41, 0).grip < 7);
+  assert.equal(sectionSurface(mirror, mirror.start + 41, 8.6).grip, 10.5);
+  assert.equal(sectionSurface(mirror, mirror.end, 0).grip, 10.5);
+  const ridge = SNOW_SECTIONS[2].find(s => s.id === 'wind-ridge');
+  assert(Math.abs(sectionSurface(ridge, ridge.start + 25, 0).impulse) > 2);
+  assert(sectionSurface(ridge, ridge.start + 25, 0).impulse > 0);
+  assert(sectionSurface(ridge, ridge.start + 60, 0).impulse < 0);
+  assert.equal(sectionSurface(ridge, ridge.end, 0).impulse, 0);
+});
+
+test('signature sections offer meaningfully different actions and safe alternatives', () => {
+  const [fir, ice, sunset, aurora, fortress] = STAGES.map(s => generateStageLayout(s.id));
+  assert.deepEqual(fir.gates.filter(o => o.section === 'fir-slalom').map(o => Math.sign(o.laneX)), [-1, 1, -1]);
+  assert(ice.obstacles.filter(o => o.section === 'rolling-gorge').every(o => o.kind === 'roller' && o.rollAmp > 5));
+  assert.equal(sunset.ramps.filter(o => o.section === 'double-flight' && o.launch > 18).length, 2);
+  assert(aurora.powerups.some(o => o.kind === 'magnet' && o.section === 'magnet-field'));
+  assert(aurora.gates.filter(o => o.section === 'aurora-weave').every(o => o.moveAmp > 4));
+  const court = fortress.gates.find(o => o.section === 'shield-court' && o.op === 'div');
+  assert(fortress.powerups.some(o => o.section === 'shield-court' && o.kind === 'shield' && o.z > court.z));
+  assert(fortress.clumps.some(o => o.section === 'shield-court' && o.z === court.z + 1 && o.laneX * court.laneX < 0));
+});

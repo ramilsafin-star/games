@@ -1,4 +1,5 @@
 // Pure deterministic game rules, track geometry math, and 5-stage alpine definitions for «Снежный ком».
+import { layCourseSections } from "./course-setpieces.js?v=course-variety-1";
 
 export const TRACK_HALF_WIDTH = 11.2;
 export const PLAYER_START_MASS = 12;
@@ -802,8 +803,10 @@ export function generateStageLayout(stageIndex = 0) {
     hit: false,
   });
 
+  const sections = layCourseSections(stage, { gates, obstacles, clumps, ramps, boosts, stars, powerups });
   return {
     stage,
+    sections,
     gates,
     obstacles,
     clumps,

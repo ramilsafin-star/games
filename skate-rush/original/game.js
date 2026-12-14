@@ -17,7 +17,7 @@ import { SoundEngine } from './audio.js';
 import { TrackSpline } from './track.js?v=unified-1';
 import { preloadAllAssets } from './assets.js?v=owned261214a';
 import { disposeCourseScene, keep } from './render-resources.js?v=owned261214a';
-import { buildWorld } from './world.js?v=long-course-1';
+import { buildWorld } from './world.js?v=distinct-1';
 import { createSkaterModel } from './skater.js?v=owned261214a';
 
 const $ = (id) => document.getElementById(id);
@@ -212,11 +212,11 @@ const touch = {
 
 const TRICK_NAMES = ['СУПЕР-ПРЫЖОК!', 'КРУТОЙ ТРЮК!', 'МЕГА-ФЛИП!', 'УРА! ТРЮК!'];
 
-function showCallout(text, kind = '') {
+function showCallout(text, kind = '', duration = 1.15) {
   const el = $('callout');
   el.textContent = text;
   el.className = 'show' + (kind ? ' ' + kind : '');
-  calloutTimer = 1.15;
+  calloutTimer = duration;
 }
 
 // --- PARTICLES & FLYING PHYSICS DEBRIS ---
@@ -334,6 +334,7 @@ function setupTrackScene(trackId) {
     wipeout: 0,
     wipeoutSpin: 0,
     coins: 0,
+    visitedSectors: new Set(),
     nearMisses: 0,
     smashes: 0,
     tricksLanded: 0,
@@ -972,6 +973,14 @@ function updatePlayer(dt, timeSec) {
     }
   }
 
+  if (state==='racing') {
+    const entry=world.sectors.find(section=>p.s>=section.start-33 && p.s<section.start+14);
+    if(entry && !p.visitedSectors.has(entry.name)){
+      p.visitedSectors.add(entry.name);
+      showCallout(entry.name.toUpperCase()+' · '+entry.hint, 'good', 2.45);
+    }
+  }
+
   if (state === 'racing' && rideMode === 'race') {
     const split = Math.floor(p.s / (spline.length / 4));
     if (split > checkpoint && split < 4) {
@@ -986,6 +995,7 @@ function updatePlayer(dt, timeSec) {
     Object.assign(p, { s: 4, x: 0, wx: start.pos.x, wz: start.pos.z,
       y: 0, vy: 0, worldYaw: start.yaw, grounded: true, speed: 12, nitro: .4, nitroActive: false,
       wipeout: 0, trickCount: 0, trickTimer: 0, airSpin: 0, kickflip: 0, grinding: false });
+    p.visitedSectors.clear();
     camSmoothYaw = start.yaw;
     camSmoothY = start.pos.y + 5;
     camLook.copy(start.pos).addScaledVector(start.tangent, 12);

@@ -25,7 +25,9 @@ import {
   generateStageLayout,
   loadProgress,
   saveProgress,
-} from './rules.js?v=long-course-1';
+} from './rules.js?v=course-variety-1';
+import { sectionSurface } from './course-setpieces.js?v=course-variety-1';
+import { paintLandmarks, disposeLandmarks } from './course-landmarks.js?v=course-variety-1';
 import { createTextureLibrary } from './textures.js';
 import {
   createHeroSnowball,
@@ -39,7 +41,7 @@ import {
   createPowerupMesh,
   createRampMesh,
   createAvalancheWall,
-} from './models.js?v=long-course-1';
+} from './models.js?v=course-variety-1';
 import { createStageBoss } from './bosses.js';
 import { createParticleSystem } from './particles.js';
 import { createAudio } from './audio.js';
@@ -455,6 +457,7 @@ function applyStageTheme(stage) {
 function buildStage(stageIdx) {
   if (stageGroup) {
     for (const gate of gateMeshes) gate.iceLight.shell.material.dispose();
+    disposeLandmarks(stageGroup.getObjectByName('Authored snow course landmarks'));
     scene.remove(stageGroup);
     stageGroup.getObjectByName('Powder route markers')?.children.forEach(child => {
       child.material.dispose();
@@ -473,7 +476,7 @@ function buildStage(stageIdx) {
   applyStageTheme(stage);
 
   // Terrain, biome-tinted snow-laden alpine forest, boulders & mountain peaks
-  stageGroup.add(buildTerrain(stageIdx, stage.length), powderMarkers(layout, stageIdx));
+  stageGroup.add(buildTerrain(stageIdx, stage.length), powderMarkers(layout, stageIdx), paintLandmarks(layout, stageIdx));
   stageGroup.add(
     buildPineInstancedForest(stageIdx, stage.length, tex, isSoftwareGl, stage.theme?.foliageRgb)
   );
@@ -703,6 +706,7 @@ function startRun(stageIdx = selectedStageIdx) {
   sim.squashX = 1.15;
   sim.squashY = 0.85;
   sim.fortressesSmashed = 0;
+  sim.shownSection = null;
   sim.gatesHit = 0;
   sim.bossHp = stage.bossHp;
   sim.bossMaxHp = stage.bossHp;
@@ -1167,8 +1171,17 @@ function stepSimulation(rawDt) {
     (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
   const [left, right] = laneBounds(sim.z - sim.speed * dt, selectedStageIdx, sim.radius);
   sim.targetLaneOffset = clamp(sim.targetLaneOffset + keyDir * 23 * dt, left, right);
+  const distance = -sim.z;
+  const section = layout.sections.find(s => distance >= s.start && distance <= s.end);
+  const surface = sectionSurface(section, distance, sim.laneOffset);
   const prevLane = sim.laneOffset;
-  sim.laneOffset = clamp(THREE.MathUtils.damp(sim.laneOffset, sim.targetLaneOffset, 10.5, dt), left, right);
+  const gust = sim.airborne ? 0 : surface.impulse * dt;
+  if (!pointerSteerActive && keyDir === 0 && gust) sim.targetLaneOffset = clamp(sim.targetLaneOffset + gust * .65, left, right);
+  sim.laneOffset = clamp(THREE.MathUtils.damp(sim.laneOffset, sim.targetLaneOffset, surface.grip, dt) + gust, left, right);
+  if (section && sim.shownSection !== section.id) {
+    sim.shownSection = section.id;
+    showCallout(section.label.toUpperCase());
+  }
   sim.steerVel = (sim.laneOffset - prevLane) / Math.max(0.001, dt);
 
   // Forward velocity down the alpine slope
@@ -1366,7 +1379,7 @@ function stepSimulation(rawDt) {
       if (Math.abs(sim.x - rx) < ramp.width * 0.55 + sim.radius * 0.5) {
         ramp.triggered = true;
         sim.airborne = true;
-        sim.vy = ramp.isFinale ? 18.8 : 15.6;
+        sim.vy = ramp.isFinale ? 18.8 : (ramp.launch ?? 15.6);
         sim.speedBonus = Math.max(sim.speedBonus, ramp.isFinale ? 12 : 7.0);
         sim.squashX = 0.84;
         sim.squashY = 1.22;
@@ -1459,7 +1472,8 @@ function stepSimulation(rawDt) {
 
     const dz = Math.abs(obs.z - sim.z);
     const hitZ = obs.kind === 'fortress' ? sim.radius + 1.5 : sim.radius + (obs.radius || 1.4);
-    if (dz < hitZ) {
+    const clearedJump = obs.jumpable && sim.airborne && sim.y - groundHeightAt(sim.x, sim.z, selectedStageIdx) > 1.5;
+    if (dz < hitZ && !clearedJump) {
       const dx = Math.abs(om.group.position.x - sim.x);
       const hitX = obs.kind === 'fortress' ? obs.width * 0.52 + sim.radius * 0.5 : (obs.radius || 1.5) + sim.radius * 0.72;
       if (dx < hitX) {

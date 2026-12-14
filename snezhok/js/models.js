@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
 import { makeGateLight } from './gate-light.js?v=quality-2';
-import { snowTrackWidth, trackCenterX, groundHeightAt } from './rules.js?v=long-course-1';
+import { snowTrackWidth, trackCenterX, groundHeightAt } from './rules.js?v=course-variety-1';
 
 function createOrganicSnowSphere(radius, segW = 32, segH = 24, roughnessAmp = 0.03) {
   const geo = new THREE.SphereGeometry(radius, segW, segH);

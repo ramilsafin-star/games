@@ -1,3 +1,4 @@
+import { courseSectors, sectorFeatures } from './course-sectors.js?v=distinct-1';
 import {openRoutes, routeOpening} from './open-routes.js?v=long-course-1';
 import { addHorizon, buildScenery } from '../js/scenery.js?v=unified-1';
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
@@ -413,7 +414,7 @@ function makeBillboardTexture(label, bgA, bgB) {
   ctx.font = '900 44px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 128, 66);
+  ctx.fillText(label, 128, 66, 227);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
@@ -688,6 +689,9 @@ export function buildWorld(scene, spline, renderer = null) {
   const edgeX = hw + swW;
 
   const openZones = openRoutes(spline);
+  const sectors = courseSectors(spline, openZones);
+  const dressing = sectors.map(section => ({ section, ...sectorFeatures(section, hw, swW) }));
+  const inAuthoredSection = (s, margin=0) => sectors.some(section => s >= section.start-margin && s <= section.end+margin);
 
   // Real 2D oriented box colliders (buildings, parked cars, outer plaza blocks) for free-roam collisions!
   const colliders = [];
@@ -1509,7 +1513,70 @@ export function buildWorld(scene, spline, renderer = null) {
   root.add(buildArch(spline, 0, 'start', theme, checkerTex));
   root.add(buildArch(spline, spline.length, 'finish', theme, checkerTex));
   for (let s = 380; s < spline.length - 220; s += 380) {
-    if (!spline.isInTunnel(s)) root.add(buildArch(spline, s, 'gate', theme, checkerTex));
+    if (!spline.isInTunnel(s) && !inAuthoredSection(s, 36)) root.add(buildArch(spline, s, 'gate', theme, checkerTex));
+  }
+
+  // Named landmarks and painted guidance. No colliders are added by the sign frames.
+  const postGeo = new T.CylinderGeometry(.13,.25,1,6);
+  const beamGeo = new T.BoxGeometry(1,.26,.45);
+  const titleGeo = new T.PlaneGeometry(12,3);
+  const arrowGeo = new T.PlaneGeometry(2.4,2.4).rotateX(-Math.PI/2);
+  const paint=document.createElement('canvas');
+  paint.width=64;paint.height=64;
+  const brush=paint.getContext('2d');
+  brush.lineWidth=7;
+  brush.lineCap='round';
+  brush.lineJoin='round';
+  brush.strokeStyle='#ffffff';
+  brush.beginPath();
+  brush.moveTo(12,33);brush.lineTo(32,12);brush.lineTo(52,33);
+  brush.moveTo(16,54);brush.lineTo(32,39);brush.lineTo(48,54);
+  brush.stroke();
+  const routeMarkerTex=new T.CanvasTexture(paint);
+  routeMarkerTex.colorSpace=T.SRGBColorSpace;
+  for (const data of dressing) {
+    const {section} = data;
+    const g = new T.Group();
+    g.name = 'Course sector: ' + section.name;
+    const matte = new T.MeshStandardMaterial({color:section.dark,metalness:.25,roughness:.45});
+    const trim = new T.MeshBasicMaterial({color:section.color});
+    const markMat = new T.MeshBasicMaterial({ color:section.color, map:routeMarkerTex, transparent:true,
+      depthWrite:false, polygonOffset:true, polygonOffsetFactor:-3 });
+    const signS=section.start+6;
+    const f=spline.sample(signS);
+    g.position.copy(f.pos);
+    g.quaternion.setFromRotationMatrix(spline.frameMatrix(signS));
+    for (const side of [-1,1]) {
+      const col = new T.Mesh(postGeo,matte);
+      col.scale.y=8.6;
+      col.position.set(side*(hw+.85),4.3,0);
+      g.add(col);
+      for (let j=0;j<3;j++) {
+        const tag=new T.Mesh(beamGeo,trim);
+        tag.position.set(col.position.x,2+j*1.38,0);
+        tag.scale.x=.55;
+        g.add(tag);
+      }
+    }
+    const bar=new T.Mesh(beamGeo,matte);
+    bar.scale.x=hw*2+2;
+    bar.position.y=8.55;
+    g.add(bar);
+    const title=new T.Mesh(titleGeo,new T.MeshBasicMaterial({
+      map:makeBillboardTexture(section.name.toUpperCase(),section.dark,section.color),side:T.DoubleSide,
+    }));
+    title.position.set(0,8.5,.28);
+    g.add(title);
+    root.add(g);
+    for(const [i,[s,x]] of data.markers.entries()) {
+      const fr=spline.sample(s);
+      const mark=new T.Mesh(arrowGeo,markMat);
+      mark.position.copy(fr.pos).addScaledVector(fr.right,x).addScaledVector(fr.up,Math.abs(x)>hw?.276:.056);
+      mark.quaternion.setFromRotationMatrix(spline.frameMatrix(s));
+      const [nextS,nextX]=data.markers[i+1]||[section.end,0];
+      mark.rotateY(-Math.atan2(nextX-x,Math.max(1,nextS-s)));
+      root.add(mark);
+    }
   }
 
   // 8. WIDE MEGA-RAMPS (5.4m wide across our 5 generous lanes!)
@@ -1535,35 +1602,44 @@ export function buildWorld(scene, spline, renderer = null) {
   rUv.needsUpdate = true;
 
   const ramps = [];
-  const rampGap = (spline.length - 240) / track.rampCount;
-  for (let i = 0; i < track.rampCount; i++) {
-    const s = 140 + i * rampGap + (rand() - 0.5) * 30;
-    const x = lanes[Math.floor(rand() * lanes.length)];
-    const fr = spline.sample(s);
-    const mesh = new T.Mesh(rampGeo, [rampSideMat, rampMat]);
-    mesh.position.copy(fr.pos).addScaledVector(fr.right, x);
+  const addRamp = (s, x, scale=1) => {
+    const fr=spline.sample(s);
+    const mesh=new T.Mesh(rampGeo,[rampSideMat,rampMat]);
+    mesh.scale.y=scale;
+    mesh.position.copy(fr.pos).addScaledVector(fr.right,x);
     mesh.quaternion.setFromRotationMatrix(spline.frameMatrix(s));
-    mesh.castShadow = true;
+    mesh.castShadow=true;
     root.add(mesh);
-    ramps.push({ s, x, halfW: 2.75, halfL: 4.2, height: 2.05 });
+    ramps.push({ s,x,halfW:2.75,halfL:4.2,height:2.05*scale });
+  };
+  const rampGap = (spline.length - 240) / track.rampCount;
+  for (let i=0;i<track.rampCount;i++){
+    const s=140+i*rampGap+(rand()-.5)*30;
+    const x=lanes[Math.floor(rand()*lanes.length)];
+    if (!inAuthoredSection(s, 35)) addRamp(s,x);
   }
+  for(const item of dressing) for(const r of item.ramps) addRamp(r.s,r.x,r.scale);
 
   // 9. WIDE TURBO BOOST PADS
   const boostTex = makeBoostTexture(theme.night);
   const boostMat = new T.MeshBasicMaterial({ map: boostTex, polygonOffset: true, polygonOffsetFactor: -2 });
   const boostGeo = new T.PlaneGeometry(4.0, 9.5).rotateX(-Math.PI / 2);
   const boosts = [];
-  const boostGap = (spline.length - 220) / track.boostCount;
-  for (let i = 0; i < track.boostCount; i++) {
-    const s = 95 + i * boostGap + (rand() - 0.5) * 26;
-    const x = lanes[Math.floor(rand() * lanes.length)];
-    const fr = spline.sample(s);
-    const m = new T.Mesh(boostGeo, boostMat);
-    m.position.copy(fr.pos).addScaledVector(fr.right, x).addScaledVector(fr.up, 0.06);
+  const addBoost = (s,x,raised=false) => {
+    const fr=spline.sample(s);
+    const m=new T.Mesh(boostGeo,boostMat);
+    m.position.copy(fr.pos).addScaledVector(fr.right,x).addScaledVector(fr.up,raised?.282:.06);
     m.quaternion.setFromRotationMatrix(spline.frameMatrix(s));
     root.add(m);
-    boosts.push({ s, x, halfW: 2.1, halfL: 4.75, cooldown: 0 });
+    boosts.push({ s,x,halfW:2.1,halfL:4.75,cooldown:0 });
+  };
+  const boostGap=(spline.length-220)/track.boostCount;
+  for(let i=0;i<track.boostCount;i++){
+    const s=95+i*boostGap+(rand()-.5)*26;
+    const x=lanes[Math.floor(rand()*lanes.length)];
+    if(!inAuthoredSection(s,10))addBoost(s,x);
   }
+  for(const item of dressing)for(const pad of item.boosts)addBoost(pad.s,pad.x,pad.raised);
 
   // 10. GOLDEN SPINNING COINS (Main avenue, soaring ramp arcs AND bonus plaza shortcut arcs!)
   const coinGeo = new T.CylinderGeometry(0.6, 0.6, 0.16, 16).rotateX(Math.PI / 2);
@@ -1598,8 +1674,10 @@ export function buildWorld(scene, spline, renderer = null) {
       addCoin(z.start + 18 + k * 14, px, 1.35);
     }
   }
+  for(const item of dressing)for(const c of item.coins)addCoin(c.s,c.x,c.y);
   for (let s = 70; s < spline.length - 80; s += 78) {
     const lane = lanes[Math.floor(rand() * lanes.length)];
+    if(inAuthoredSection(s,27))continue;
     for (let k = 0; k < 5; k++) addCoin(s + k * 5.2, lane, 1.05);
   }
 
@@ -1614,10 +1692,19 @@ export function buildWorld(scene, spline, renderer = null) {
   const barrierMat = new T.MeshStandardMaterial({ map: checkerTex, color: '#ffcf33', roughness: 0.5 });
 
   const props = [];
+  for(const item of dressing)for(const p of item.cones){
+    const fr=spline.sample(p.s);
+    const m=new T.Mesh(coneGeo,coneMat);
+    m.position.copy(fr.pos).addScaledVector(fr.right,p.x).addScaledVector(fr.up,.56);
+    m.castShadow=true;
+    root.add(m);
+    props.push({mesh:m,s:p.s,x:p.x,type:'cone',radius:.68,heavy:false,hit:false,color:'#ff5e1a'});
+  }
+  const corner = s => inAuthoredSection(s,14);
   const clusterGap = (spline.length - 200) / track.destructibleClusters;
   for (let i = 0; i < track.destructibleClusters; i++) {
     const baseS = 105 + i * clusterGap + (rand() - 0.5) * 18;
-    if (ramps.some((r) => Math.abs(r.s - baseS) < 24)) continue;
+    if (corner(baseS) || ramps.some((r) => Math.abs(r.s - baseS) < 24)) continue;
     const lane = lanes[Math.floor(rand() * lanes.length)];
     const roll = rand();
 
@@ -1727,6 +1814,7 @@ export function buildWorld(scene, spline, renderer = null) {
     oceanTex,
     ramps,
     boosts,
+    sectors,
     coins,
     props,
     traffic,
