@@ -1,6 +1,6 @@
 // «Ёжик-почтальон»: ребёнок рисует пальцем рельсы от почты до станции, вагончик с ёжиком едет сам.
 // Физика — physics.js (шаг 1/120 с, заезд повторяется точно), картинка — world.js, уровни — levels.js.
-import { World, SKINS, railUp } from "./world.js?v=lantern-cart-1";
+import { World, SKINS, railUp } from "./world.js?v=amber-cavern-1";
 import { LEVELS, WORLDS, STORIES, FREE_LEVEL } from "./levels.js?v=f915e1e0";
 import { Run, DT, processStroke, makeRail, anchors, canDraw, blockedSegment, SNAP, drawStrokes, fixedRails, railAt, predictJumps, bendRail } from "./physics.js?v=f915e1e0";
 

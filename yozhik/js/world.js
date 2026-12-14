@@ -494,6 +494,7 @@ export class World {
     this.flags = [];
     this.waters = [];
     this.cascades = [];
+    this.caveLight = null;
     this.clouds = [];
     this.boostChevrons = null;
   }
@@ -742,9 +743,45 @@ export class World {
   // Тоннель: тёмная глубина за рельсами, фонарики и каменная арка спереди
   tunnel([x0, x1, y0, y1], th) {
     const g = new T.Group();
-    const back = new T.Mesh(new T.PlaneGeometry(x1 - x0, y1 - y0 + 0.4), new T.MeshStandardMaterial({ color: "#392b27", roughness: 1 }));
-    back.position.set((x0 + x1) / 2, (y0 + y1) / 2, -1.9);
+    g.name = "Faceted amber cavern";
+    // A recessed, irregular cave wall. The facets catch the amber light from
+    // the crystals without moving the rail plane or changing physical terrain.
+    const wall = new T.PlaneGeometry(x1 - x0, y1 - y0 + .48, 15, 9);
+    const v = wall.attributes.position, tints = [];
+    const coal = new T.Color("#372a26"), shale = new T.Color("#77533b"), tint = new T.Color();
+    for (let i = 0; i < v.count; i++) {
+      const px = v.getX(i), py = v.getY(i), depth = .22 * Math.sin(px * 2.8 + py * 1.53)
+        + .14 * Math.cos(px * 4.65 - py * 3.2);
+      v.setZ(i, depth);
+      const grain = .43 + .26 * Math.sin(py * 7.2 + .75 * Math.cos(px * 3.2))
+        + .18 * Math.sin(px * 2 + py * 3.8);
+      tint.copy(coal).lerp(shale, T.MathUtils.clamp(grain + .18 * depth, 0, 1));
+      tints.push(tint.r, tint.g, tint.b);
+    }
+    wall.setAttribute("color", new T.Float32BufferAttribute(tints, 3));
+    wall.computeVertexNormals();
+    const back = new T.Mesh(wall, new T.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, flatShading: true, roughness: .94 }));
+    back.name = "Recessed cavern relief";
+    const cx = (x0 + x1) / 2;
+    back.position.set(cx, (y0 + y1) / 2, -2.08);
     g.add(back);
+    // Short pointed ledges increase the depth of the vault behind the rails.
+    const ledgeGeo = new T.DodecahedronGeometry(1, 0);
+    const ledgeMat = new T.MeshStandardMaterial({ color: "#59400d", roughness: .91, flatShading: true });
+    const ledges = new T.InstancedMesh(ledgeGeo, ledgeMat, 22);
+    const transform = new T.Object3D();
+    for (let k = 0; k < ledges.count; k++) {
+      const roof = k < 13, i = roof ? k : k - 13, n = roof ? 13 : 9;
+      const x = x0 + (i + .4) * ((x1 - x0) / n);
+      transform.position.set(x, roof ? y1 - .30 : y0 + .28, -1.60 + .13 * Math.cos(i * 2.1));
+      transform.rotation.set(i * .6, i * .72, Math.sin(i * 2.2) * .44);
+      transform.scale.set(.41 + .13 * Math.sin(i * 1.35) ** 2,
+        .31 + .34 * Math.cos(i * 1.52) ** 2, .51);
+      transform.updateMatrix();
+      ledges.setMatrixAt(k, transform.matrix);
+      ledges.setColorAt(k, tint.copy(shale).lerp(coal, .18 + .63 * Math.sin(i * 2.16) ** 2).multiplyScalar(2.6));
+    }
+    g.add(ledges);
     // Decorative stone voussoirs sit behind the rail plane and leave the full opening clear.
     const stone = new T.DodecahedronGeometry(0.62, 0);
     const mat = matte("#a18c9a", { flatShading: true });
@@ -778,9 +815,11 @@ export class World {
       stone.rotation.z=Math.cos(j*2.6)*0.48;
       g.add(stone);
     }
-    const light = new T.PointLight(0xffbf6d, 6, 7, 1.5);
-    light.position.set((x0 + x1) / 2, y1 - 0.8, -0.6);
+    const light = new T.PointLight(0xffbf6d, 5.2, 7, 1.5);
+    light.name = "Responsive amber cave light";
+    light.position.set(cx, y1 - 0.8, -0.6);
     g.add(light);
+    this.caveLight = { light, amber, cx, reach: (x1 - x0) * .68, lo: y0, hi: y1 };
     return g;
   }
   noDraw([x0, y0, x1, y1]) {
@@ -2192,6 +2231,16 @@ export class World {
       a.needsUpdate = true;
     }
     for (const cascade of this.cascades) cascade(t, calm);
+    if (this.caveLight) {
+      const { light, amber, cx, reach, lo, hi } = this.caveLight;
+      const p = this.wagon?.group.position;
+      const approach = !this.motion.matches && p && p.y >= lo - .1 && p.y <= hi + .2
+        ? 1 - T.MathUtils.smoothstep(Math.abs(p.x - cx), reach * .24, reach) : 0;
+      const pulse = this.motion.matches ? 0 : .16 * Math.sin(t * 3.2 + cx);
+      light.intensity = 5.2 + approach * 2.35 + pulse;
+      light.position.x = p ? cx + T.MathUtils.clamp(p.x - cx, -2.4, 2.4) * approach * .39 : cx;
+      amber.emissiveIntensity = .65 + approach * .70 + pulse * .32;
+    }
     for (const wtr of this.waters) {
       const a = wtr.geometry.attributes.position,
         b = wtr.userData.base;
