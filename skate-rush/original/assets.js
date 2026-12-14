@@ -1,6 +1,7 @@
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 import { GLTFLoader } from '../vendor/three/GLTFLoader.js?v=072a6ec7';
 import * as SkeletonUtils from '../vendor/three/SkeletonUtils.js?v=072a6ec7';
+import { keepModel } from './render-resources.js?v=owned261214a';
 
 const loader = new GLTFLoader();
 const rawGltfs = new Map();
@@ -205,7 +206,7 @@ export function preloadAllAssets(onProgress = null) {
 }
 
 export function cloneProp(key) {
-  const tpl = propTemplates.get(key);
+  const tpl = keepModel(propTemplates.get(key));
   if (!tpl) return null;
   const clone = tpl.clone(true);
   clone.userData.size = tpl.userData.size.clone();
@@ -219,6 +220,7 @@ export function getPropSize(key) {
 
 export function cloneSkinnedCharacter(key) {
   const gltf = rawGltfs.get(key);
+  keepModel(gltf?.scene);
   if (!gltf) return null;
   const cloned = SkeletonUtils.clone(gltf.scene);
   return { scene: cloned, animations: gltf.animations || [] };

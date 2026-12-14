@@ -1,4 +1,5 @@
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
+import { keep } from './render-resources.js?v=owned261214a';
 
 const TAU=Math.PI*2;
 const palette={
@@ -6,8 +7,8 @@ const palette={
   light:new T.Color('#a1b65b'), tip:new T.Color('#58833f'), rib:new T.Color('#d2b977'),
 };
 const geometryCache=new Map();
-const trunkFinish=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,envMapIntensity:.22});
-const frondFinish=new T.MeshStandardMaterial({vertexColors:true,roughness:.82,envMapIntensity:.23,side:T.DoubleSide});
+const trunkFinish=keep(new T.MeshStandardMaterial({vertexColors:true,roughness:.95,envMapIntensity:.22}));
+const frondFinish=keep(new T.MeshStandardMaterial({vertexColors:true,roughness:.82,envMapIntensity:.23,side:T.DoubleSide}));
 function palmGeometry(bent) {
   if(geometryCache.has(bent))return geometryCache.get(bent);
   const wood=[],woodTint=[],leaf=[],leafTint=[];
@@ -66,7 +67,7 @@ function palmGeometry(bent) {
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
   };
-  const out=[make(wood,woodTint),make(leaf,leafTint)];geometryCache.set(bent,out);return out;
+  const out=[keep(make(wood,woodTint)),keep(make(leaf,leafTint))];geometryCache.set(bent,out);return out;
 }
 export function batchCoastalPalms(root) {
   const sectors=new Map(), dummy=new T.Object3D();

@@ -1,7 +1,8 @@
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
+import { keep } from './render-resources.js?v=owned261214a';
 
-const BOX = new T.BoxGeometry(1, 1, 1);
-const ROOF = new T.BufferGeometry();
+const BOX = keep(new T.BoxGeometry(1, 1, 1));
+const ROOF = keep(new T.BufferGeometry());
 // A grounded gable with an actual ridge, not a flat facade card.
 ROOF.setAttribute('position', new T.Float32BufferAttribute([
   -.5,0,.5, .5,0,.5, 0,1,.5,   .5,0,-.5, -.5,0,-.5, 0,1,-.5,
@@ -9,7 +10,7 @@ ROOF.setAttribute('position', new T.Float32BufferAttribute([
   .5,0,.5, .5,0,-.5, 0,1,-.5,  .5,0,.5, 0,1,-.5, 0,1,.5,
 ],3));
 ROOF.computeVertexNormals();
-const SHRUB=new T.IcosahedronGeometry(1,1);
+const SHRUB=keep(new T.IcosahedronGeometry(1,1));
 let finishes;
 function materials() {
   if(finishes)return finishes;
@@ -23,11 +24,11 @@ function materials() {
   }
   const siding=new T.CanvasTexture(canvas);siding.colorSpace=T.SRGBColorSpace;siding.anisotropy=4;
   return finishes={
-    walls:new T.MeshStandardMaterial({map:siding,roughness:.89,envMapIntensity:.22}),
-    trim:new T.MeshStandardMaterial({roughness:.73,envMapIntensity:.26}),
-    glass:new T.MeshStandardMaterial({roughness:.23,metalness:.27,envMapIntensity:.66}),
-    roof:new T.MeshStandardMaterial({roughness:.84,envMapIntensity:.22,side:T.DoubleSide}),
-    leaves:new T.MeshStandardMaterial({roughness:.95,envMapIntensity:.2}),
+    walls:keep(new T.MeshStandardMaterial({map:siding,roughness:.89,envMapIntensity:.22})),
+    trim:keep(new T.MeshStandardMaterial({roughness:.73,envMapIntensity:.26})),
+    glass:keep(new T.MeshStandardMaterial({roughness:.23,metalness:.27,envMapIntensity:.66})),
+    roof:keep(new T.MeshStandardMaterial({roughness:.84,envMapIntensity:.22,side:T.DoubleSide})),
+    leaves:keep(new T.MeshStandardMaterial({roughness:.95,envMapIntensity:.2})),
   };
 }
 

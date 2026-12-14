@@ -15,9 +15,10 @@ import {
 } from './data.js?v=unified-1';
 import { SoundEngine } from './audio.js';
 import { TrackSpline } from './track.js?v=unified-1';
-import { preloadAllAssets } from './assets.js';
-import { buildWorld } from './world.js?v=fronds261214a';
-import { createSkaterModel } from './skater.js?v=denim261214a';
+import { preloadAllAssets } from './assets.js?v=owned261214a';
+import { disposeCourseScene, keep } from './render-resources.js?v=owned261214a';
+import { buildWorld } from './world.js?v=owned261214a';
+import { createSkaterModel } from './skater.js?v=owned261214a';
 
 const $ = (id) => document.getElementById(id);
 
@@ -219,8 +220,8 @@ function showCallout(text, kind = '') {
 }
 
 // --- PARTICLES & FLYING PHYSICS DEBRIS ---
-const sparkGeo = new T.BoxGeometry(0.16, 0.16, 0.16);
-const dustGeo = new T.SphereGeometry(0.14, 6, 6);
+const sparkGeo = keep(new T.BoxGeometry(0.16, 0.16, 0.16));
+const dustGeo = keep(new T.SphereGeometry(0.14, 6, 6));
 const particleMatCache = new Map();
 
 function getParticleMat(color) {
@@ -228,7 +229,7 @@ function getParticleMat(color) {
   let mat = particleMatCache.get(key);
   if (!mat) {
     mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false });
-    particleMatCache.set(key, mat);
+    particleMatCache.set(key, keep(mat));
   }
   return mat;
 }
@@ -276,7 +277,7 @@ function launchDebris(prop, skaterVelVec, sideKick) {
 
 // --- SCENE SETUP & REBUILD ---
 function clearScene() {
-  while (scene.children.length > 0) scene.remove(scene.children[0]);
+  disposeCourseScene(scene, renderer);
   particles = [];
   flyingDebris = [];
   rivals = [];

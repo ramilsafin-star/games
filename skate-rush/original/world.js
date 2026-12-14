@@ -1,9 +1,10 @@
 import { addHorizon, buildScenery } from '../js/scenery.js?v=unified-1';
 import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=40ce2712';
-import { cloneProp } from './assets.js';
-import { coastalDistrict } from './coastal-district.js?v=street261214b';
-import { batchCoastalPalms } from './coastal-palms.js?v=fronds261214a';
+import { cloneProp } from './assets.js?v=owned261214a';
+import { keep } from './render-resources.js?v=owned261214a';
+import { coastalDistrict } from './coastal-district.js?v=owned261214a';
+import { batchCoastalPalms } from './coastal-palms.js?v=owned261214a';
 
 const texLoader = new T.TextureLoader();
 const assetTexCache = new Map();
@@ -19,7 +20,7 @@ function loadAssetTexture(url, repeatX = 1, repeatY = 1, clampS = false, maxAnis
   tex.wrapT = T.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = maxAniso;
-  assetTexCache.set(key, tex);
+  assetTexCache.set(key, keep(tex));
   return tex;
 }
 
@@ -46,7 +47,7 @@ function getMicroBumpTexture(maxAniso = 12) {
   tex.wrapT = T.RepeatWrapping;
   tex.repeat.set(14, 14);
   tex.anisotropy = maxAniso;
-  cachedMicroBump = tex;
+  cachedMicroBump = keep(tex);
   return tex;
 }
 
@@ -174,7 +175,7 @@ function buildSkyAndEnvironment(scene, renderer, trackId, theme, cacheKey = trac
       const altitude=far?30+rand()*51:56+rand()*42;
       const span=(far?130:96)+rand()*55;
       const cloud=new T.Sprite(new T.SpriteMaterial({
-        map:range[i%range.length],opacity:far?.71:.88,transparent:true,depthWrite:false,
+        map:keep(range[i%range.length]),opacity:far?.71:.88,transparent:true,depthWrite:false,
         fog:false,toneMapped:false,
       }));
       cloud.position.set(Math.sin(angle)*radius,altitude,-Math.cos(angle)*radius);
