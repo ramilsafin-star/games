@@ -55,11 +55,56 @@ function setBoneCharRot(entry, rx, ry, rz) {
 /**
  * Recolor clothing materials on a cloned Quaternius human while preserving natural Skin, Eyes, Eyebrows & Hair!
  */
-function styleCharacterMaterials(root, outfitSpec) {
+function tailorFabric(mat, denim) {
+  mat.roughness=denim?.92:.88;
+  mat.metalness=0;
+  mat.customProgramCacheKey=()=>denim?'downhill-denim-v1':'downhill-fleece-v1';
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vTailorRest;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvTailorRest=position*100.0;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vTailorRest;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+        vec3 cloth=vTailorRest;
+        float rip=sin(cloth.z*28.0+cloth.y*11.0+sin(cloth.x*20.)*2.7);
+        float fine=sin((cloth.x+cloth.y)*277.0+cloth.z*242.0);
+        fine*=1.0-smoothstep(.15,.55,length(fwidth(cloth))*145.0);
+        ${denim?`
+          float cuff=smoothstep(.128,.151,cloth.z)*(1.0-smoothstep(.171,.195,cloth.z));
+          float faded=(.52+.48*cos(cloth.x*32.+sin(cloth.z*5.)*1.6))*smoothstep(-.046,.10,-cloth.y);
+          float seam=(1.0-smoothstep(.002,.009,abs(abs(cloth.x)-.157)))*smoothstep(.20,.64,cloth.z);
+          diffuseColor.rgb*=.89 + .12*faded + .075*rip + .055*fine - .16*cuff + .12*seam;
+        `:`
+          float fold=cos(cloth.z*25.5+cloth.x*9.5+sin(cloth.y*17.));
+          diffuseColor.rgb*=.94+.07*fold+.05*rip+.05*fine;
+        `}`);
+  };
+}
+function widenLowerDenim(mesh) {
+  mesh.geometry=mesh.geometry.clone();
+  const p=mesh.geometry.getAttribute('position');
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+    const taper=T.MathUtils.smoothstep(z,.00125,.00200)*
+      (1-T.MathUtils.smoothstep(z,.00580,.00643));
+    // Use one radial displacement for matching boundary vertices, even when the
+    // low-poly source splits them by normal or UV at its facet edges.
+    const ax=x-Math.sign(x)*.00101, ay=y+.00060;
+    const ring=Math.max(.00021,Math.hypot(ax,ay));
+    const extra=taper*(.000104+.000020*Math.cos(z*6300+x*1700));
+    p.setX(i,x+ax/ring*extra);p.setY(i,y+ay/ring*extra);
+  }
+  p.needsUpdate=true;
+}
+
+function styleCharacterMaterials(root, outfitSpec, isPlayer) {
   const hoodieCol = new T.Color(outfitSpec.hoodie || '#ff4757');
   const pantsCol = new T.Color(outfitSpec.pants || '#1d4ed8');
   const shoeCol = new T.Color(outfitSpec.shoeColor || outfitSpec.hoodie || '#ef4444');
   const hairCol = outfitSpec.hair ? new T.Color(outfitSpec.hair) : null;
+  const coverKit=isPlayer && outfitSpec.id==='street' && outfitSpec.modelKey==='skater_casual_boy';
+  const blueDenim=new T.Color('#24354c'), darkShoe=new T.Color('#222731');
 
   root.traverse((obj) => {
     if (!obj.isMesh) return;
@@ -82,12 +127,20 @@ function styleCharacterMaterials(root, outfitSpec) {
       if ('roughness' in mat) mat.roughness = Math.max(0.55, mat.roughness ?? 0.65);
 
       const isKeepNatural = /Skin|Eye|Eyebrow|White|Earring/i.test(mn);
-      if (isBody && !isKeepNatural) {
+      if (coverKit && isLegs) {
+        // This rig models the lower leg as a separate skinned primitive. Keep its bone
+        // weights; widen that section slightly so it reads as the same denim as the thigh.
+        if (/Skin/i.test(mn) && srcMats.length===1) widenLowerDenim(obj);
+        mat.color.copy(blueDenim);
+        mat.name='Downhill denim';
+        tailorFabric(mat,true);
+      } else if (isBody && !isKeepNatural) {
         mat.color.copy(hoodieCol);
+        if(coverKit)tailorFabric(mat,false);
       } else if (isLegs && !isKeepNatural) {
         mat.color.copy(pantsCol);
       } else if (isFeet && !isKeepNatural) {
-        mat.color.copy(shoeCol);
+        mat.color.copy(coverKit?darkShoe:shoeCol);
       } else if (isHead && /Hair/i.test(mn) && hairCol && outfitSpec.recolorHair) {
         mat.color.copy(hairCol);
       }
@@ -234,7 +287,7 @@ export function createSkaterModel(boardSpec, outfitSpec, { isPlayer = false } = 
 
   if (charClone) {
     charRoot = charClone.scene;
-    styleCharacterMaterials(charRoot, outfitSpec);
+    styleCharacterMaterials(charRoot, outfitSpec, isPlayer);
     // Normalize human height to ~1.76m with soles flush at y = 0
     charRoot.updateMatrixWorld(true);
     const box = new T.Box3().setFromObject(charRoot);
