@@ -11,7 +11,7 @@ import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=97fb4
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=97fb4cb8";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=97fb4cb8";
 import { HERO } from "./jump.js?v=97fb4cb8";
-import { makeRabbit, poseRabbit } from "./rabbit.js?v=workshop261211b";
+import { makeRabbit, poseRabbit } from "./rabbit.js?v=carved-ear261214a";
 import { buildWorkshop } from "./workshop.js?v=workshop262209a";
 
 const pie = Math.PI;

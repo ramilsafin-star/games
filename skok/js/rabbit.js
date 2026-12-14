@@ -47,6 +47,65 @@ const M = {
   gold: new T.MeshStandardMaterial({color: "#e5a627", metalness: 0.71, roughness: 0.25}),
   steel: new T.MeshStandardMaterial({color: "#c5a581", metalness: 0.64, roughness: 0.32}),
 };
+// Carved wooden rim and recessed pink bowl share one continuous surface.
+const earMaterial = new T.MeshPhysicalMaterial({
+  map: woodTex, vertexColors: true, roughness: 0.56,
+  clearcoat: 0.22, clearcoatRoughness: 0.38,
+});
+function carvedEar(side) {
+  const geo = new T.BufferGeometry(), xyz = [], uv = [], rgb = [], curl = [], ix = [];
+  const rings = 20, segments = 28;
+  const wood = new T.Color("#fff3df"), blush = new T.Color("#f6947e"), depth = new T.Color("#e26552");
+  const color = new T.Color();
+  for (let i=0;i<=rings;i++) {
+    const t=i/rings, lobe=Math.pow(Math.sin(Math.PI*t)*0.999+0.001,0.64);
+    for(let j=0;j<=segments;j++) {
+      const a=j/segments*2*PI, front=Math.sin(a);
+      const well=T.MathUtils.smoothstep(front,0.39,0.79) *
+        T.MathUtils.smoothstep(t,0.09,0.22) * (1-T.MathUtils.smoothstep(t,0.86,0.96));
+      xyz.push(-0.035*t-0.18*t*t+Math.cos(a)*lobe*(0.133+0.02*t),
+        0.67*t+0.026*Math.sin(PI*t)*Math.cos(a),
+        side*(0.052*t*t+front*0.084*lobe-well*0.037*lobe));
+      color.copy(wood).lerp(blush,well).lerp(depth,well*well*0.56);
+      rgb.push(color.r,color.g,color.b);
+      uv.push(t*0.92,0.5+0.41*Math.cos(a)*lobe);
+      curl.push(-0.235*t*t, -0.084*t*t*t, side*0.066*t*t);
+      if(i<rings && j<segments) {
+        const base=i*(segments+1)+j, next=base+segments+1;
+        if(side>0) ix.push(base,next,base+1,next,next+1,base+1);
+        else ix.push(base,base+1,next,next,base+1,next+1);
+      }
+    }
+  }
+  geo.setAttribute("position",new T.Float32BufferAttribute(xyz,3));
+  geo.setAttribute("color",new T.Float32BufferAttribute(rgb,3));
+  geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(ix);
+  geo.computeVertexNormals();
+  // Smooth the wrap seam and compute deformed surface normals as well as positions.
+  const blendSeam = normals => {
+    const v=new T.Vector3(), b=new T.Vector3();
+    for(let i=0;i<=rings;i++) {
+      const a=i*(segments+1), z=a+segments;
+      v.fromBufferAttribute(normals,a).add(b.fromBufferAttribute(normals,z)).normalize();
+      normals.setXYZ(a,v.x,v.y,v.z);normals.setXYZ(z,v.x,v.y,v.z);
+    }
+  };
+  const n=geo.getAttribute("normal"); blendSeam(n);
+  const bent=new T.BufferGeometry();
+  bent.setIndex(geo.index);
+  bent.setAttribute("position",new T.Float32BufferAttribute(xyz.map((v,i)=>v+curl[i]),3));
+  bent.computeVertexNormals();
+  const bn=bent.getAttribute("normal"); blendSeam(bn);
+  geo.morphAttributes.position=[new T.Float32BufferAttribute(curl,3)];
+  geo.morphAttributes.normal=[new T.Float32BufferAttribute(bn.array.map((v,i)=>v-n.array[i]),3)];
+  geo.morphTargetsRelative=true;
+  const mesh=new T.Mesh(geo,earMaterial);
+  mesh.name="carved wooden ear with inset pink cup";
+  mesh.castShadow=true;
+  return mesh;
+}
+
 const orb = new T.SphereGeometry(1, 24, 16);
 const tinyOrb = new T.SphereGeometry(1, 14, 10);
 const part = (at, x, y, z) => {
@@ -140,8 +199,9 @@ export function makeRabbit() {
   const head = part(body,0.414,0.254,0);
   ell(head,M.wood,0.022,0.012,0,0.347,0.305,0.325,-0.14);
   ell(head,M.wood,0.124,-0.112,0,0.259,0.172,0.274,0.1);
-  ell(head,M.mouth,0.29,-0.135,0,0.105,0.106,0.142,0.15);
-  ell(head,M.coral,0.334,-0.179,0,0.052,0.039,0.097,0.15,tinyOrb);
+  const smile = part(head,0.29,-0.135,0);
+  ell(smile,M.mouth,0,0,0,0.105,0.106,0.142,0.15);
+  ell(smile,M.coral,0.044,-0.044,0,0.052,0.039,0.097,0.15,tinyOrb);
   for(const s of [-1,1]) {
     ell(head,M.cream,0.302,-0.053,s*0.099,0.124,0.087,0.105,-0.16);
     ell(head,M.teeth,0.366,-0.131,s*0.034,0.026,0.041,0.029,-0.13,tinyOrb);
@@ -170,12 +230,10 @@ export function makeRabbit() {
     curve(socket,M.brow,[[0.032,0.160,-0.086],[0.069,0.185,0],[0.025,0.161,0.083]],0.017,8);
     eyes.push(eye);
     const ear = part(head,-0.137,0.195,s*0.131);
-    ell(ear,M.wood,-0.011,0.259,0,0.127,0.325,0.081);
-    ell(ear,M.rose,0.004,0.276,s*0.062,0.086,0.256,0.03);
-    ell(ear,M.coral,-0.001,0.276,s*0.086,0.064,0.217,0.010);
+    ear.add(carvedEar(s));
     ears.push(ear);
   }
-  const h = {group,turn,body,head,tail,key,ears,eyes,limbs,stride:0,kick:0,land:0,blinkAt:1.55};
+  const h = {group,turn,body,head,tail,key,ears,eyes,smile,limbs,stride:0,kick:0,land:0,blinkAt:1.55};
   poseRabbit(h,{time:0,dt:0,vy:0,running:false,air:false,calm:true,joy:0});
   return h;
 }
@@ -193,13 +251,19 @@ export function poseRabbit(h, {time:t,dt,vy,running,air,calm,joy}) {
   h.body.rotation.z = calm ? 0 : air ? T.MathUtils.clamp(vy*0.035,-0.27,0.27) : Math.sin(cycle*2)*0.046*pace-land*0.11;
   h.head.rotation.z = calm ? 0 : air ? -h.body.rotation.z*0.44+0.05 : -h.body.rotation.z*0.8 + Math.sin(t*5)*0.035*joy;
   h.head.rotation.y = calm ? 0 : Math.sin(t*3)*0.013 + joy*0.12;
+  const grin = calm ? 0 : Math.max(joy,air ? 0.22 + kick*0.36 : 0);
+  h.smile.scale.set(1 + grin*0.10, 0.83 + grin*0.38, 1 + grin*0.10);
+  h.smile.position.y = -0.129-grin*0.012;
   h.tail.rotation.z = calm ? 0 : Math.sin(cycle*2)*0.13*pace+kick*0.15;
   if (!calm) h.key.rotation.y += dt*(running ? 7.0 : air ? 6.0 : 1.3);
   if (t > h.blinkAt + 0.15) h.blinkAt = t + 2.0 + (Math.sin(t*3.1)+1)*0.79;
   const blink = !calm && t >= h.blinkAt ? 1-0.91*Math.sin(PI*(t-h.blinkAt)/0.15) : 1;
   for (const eye of h.eyes) eye.scale.y = blink;
   h.ears.forEach((ear,k) => {
-    ear.rotation.z = 0.73+k*0.20 + (calm ? 0 : air ? 0.61+kick*0.28+Math.sin(t*13+k)*0.125 : Math.sin(cycle*2+k*1.1)*0.18*pace-land*0.32);
+    const flex = air ? 0.5 + kick*0.29 + Math.sin(t*11-k*1.35)*0.13 :
+      0.16 + pace*(Math.sin(cycle*2-k*1.35)*0.14+0.14) - land*0.09;
+    ear.children[0].morphTargetInfluences[0] = calm ? 0.14 : T.MathUtils.clamp(flex,0,1);
+    ear.rotation.z = 0.54+k*0.13 + (calm ? 0 : air ? 0.26+kick*0.15+Math.sin(t*13+k)*0.085 : Math.sin(cycle*2+k*1.1)*0.18*pace-land*0.32);
     ear.rotation.x = (k ? 1 : -1)*0.28 + (calm ? 0 : Math.sin(t*8+k)*0.057);
   });
   for (const {s,rear,rearFoot,fore,foreFoot} of h.limbs) {
