@@ -61,6 +61,50 @@ function makeRng(seedStr) {
   };
 }
 
+let coastalCloudMaps;
+// Cache a few softly lit cumulus silhouettes. Density builds from overlapping
+// volumes, giving the cloud a shaded underside and bright sun-facing ridges.
+function cloudMaps() {
+  if(coastalCloudMaps)return coastalCloudMaps;
+  const smooth=T.MathUtils.smoothstep;
+  return coastalCloudMaps=Array.from({length:3},(_,k)=>{
+    const random=makeRng('bay-cumulus-map-'+k),c=document.createElement('canvas');
+    const W=c.width=384,H=c.height=160,ctx=c.getContext('2d');
+    const pixels=ctx.createImageData(W,H), puff=[];
+    for(let i=0;i<13;i++){
+      const x=-.77+i*.128+(random()-.5)*.084;
+      puff.push({x,y:.34-Math.max(0,1-Math.abs(x)*1.25)*(.24+random()*.38),
+        rx:.115+random()*.18,ry:.20+random()*.22});
+    }
+    const density=(x,y)=>{
+      let sum=0;
+      for(const q of puff){
+        const dx=(x-q.x)/q.rx,dy=(y-q.y)/q.ry;
+        const t=Math.max(0,1-dx*dx-dy*dy);
+        sum+=t*t;
+      }
+      return Math.min(1,sum);
+    };
+    for(let gy=0;gy<H;gy++)for(let gx=0;gx<W;gx++){
+      const x=(gx+.5)/W*2-1,y=(gy+.5)/H*2-1;
+      const wind=.028*Math.sin(x*17+y*11)+.017*Math.sin(x*39-y*22)+.009*Math.cos(x*89+y*37);
+      const n=density(x+wind,y-wind);
+      const top=density(x-.027,y-.092);
+      const edge=smooth(n,.005,.23)*(1-smooth(Math.abs(x),.87,.998));
+      const lit=Math.max(0,Math.min(1,.50+(top-n)*1.15-y*.37+wind*.55));
+      const skyFade=smooth(y,.39,.78);
+      const j=(gy*W+gx)*4;
+      pixels.data[j]=Math.round(174+lit*79+skyFade*7);
+      pixels.data[j+1]=Math.round(194+lit*57+skyFade*6);
+      pixels.data[j+2]=Math.round(216+lit*37);
+      pixels.data[j+3]=Math.round(edge*(236+lit*14)*(1-skyFade*.53));
+    }
+    ctx.putImageData(pixels,0,0);
+    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
+    return t;
+  });
+}
+
 // Vibrant stylized atmospheric sky dome + glowing sun disc + balanced PMREM reflections (never blows out bloom!)
 function buildSkyAndEnvironment(scene, renderer, trackId, theme, cacheKey = trackId) {
   const skyGroup = new T.Group();
@@ -118,7 +162,26 @@ function buildSkyAndEnvironment(scene, renderer, trackId, theme, cacheKey = trac
   sunOrb.position.copy(sunDir).multiplyScalar(380);
   skyGroup.add(sunOrb);
 
-  if (!theme.night) {
+  const coastClouds=[];
+  if (!theme.night && trackId==='cityhill') {
+    const range=cloudMaps(),rand=makeRng('low-bay-cumulus-v1');
+    const group=new T.Group();group.name='Bay cumulus banks';skyGroup.add(group);
+    // Two heights keep some cloud above the ridge in the lower chase camera.
+    for(let i=0;i<24;i++){
+      const far=i%2===0,angle=(i/24)*Math.PI*2+(rand()-.5)*.10;
+      const radius=far?418+rand()*42:306+rand()*54;
+      const altitude=far?30+rand()*51:56+rand()*42;
+      const span=(far?130:96)+rand()*55;
+      const cloud=new T.Sprite(new T.SpriteMaterial({
+        map:range[i%range.length],opacity:far?.71:.88,transparent:true,depthWrite:false,
+        fog:false,toneMapped:false,
+      }));
+      cloud.position.set(Math.sin(angle)*radius,altitude,-Math.cos(angle)*radius);
+      cloud.scale.set(span,span*(far?.35:.42),1);cloud.renderOrder=-39;
+      group.add(cloud);
+      coastClouds.push({cloud,x:cloud.position.x,z:cloud.position.z,p:rand()*Math.PI*2,far});
+    }
+  } else if (!theme.night) {
     const rand = makeRng('clouds-' + trackId);
     const cloudMat = new T.MeshBasicMaterial({
       color: trackId === 'canyon' ? '#ffe4b5' : '#ffffff',
@@ -161,7 +224,7 @@ function buildSkyAndEnvironment(scene, renderer, trackId, theme, cacheKey = trac
   }
 
   scene.add(skyGroup);
-  return { skyGroup, sunDir };
+  return { skyGroup, sunDir, coastClouds };
 }
 
 function makeNeonRoadTexture(theme, maxAniso = 12) {
@@ -594,7 +657,7 @@ export function buildWorld(scene, spline, renderer = null) {
   const microBump = getMicroBumpTexture(maxAniso);
 
   // 1. REAL PHYSICAL ATMOSPHERIC SKY + PMREM ENVIRONMENT REFLECTIONS
-  const { skyGroup: skyDome, sunDir } = buildSkyAndEnvironment(scene, renderer, variant, theme, track.id);
+  const { skyGroup: skyDome, sunDir, coastClouds } = buildSkyAndEnvironment(scene, renderer, variant, theme, track.id);
 
   // Rich balanced sunlit lighting (crisp contrast without blowing out bright textures!)
   if (track.portal) addHorizon(skyDome, track.portal, makeRng("horizon:" + track.id), .47);
@@ -1679,6 +1742,10 @@ export function buildWorld(scene, spline, renderer = null) {
   function animateBay(distance, dt, reducedMotion) {
     if(dt<=0 || reducedMotion) return;
     bayTime+=dt;
+    for(const {cloud,x,z,p,far} of coastClouds){
+      const drift=Math.sin(bayTime*(far?.041:.059)+p)*9.4;
+      cloud.position.x=x+drift;cloud.position.z=z+drift*.23;
+    }
     for(const entry of bayBoats){
       if(Math.abs(entry.s-distance)>470) continue;
       const t=bayTime+entry.phase;
