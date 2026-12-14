@@ -3,6 +3,7 @@ import * as T from '../vendor/three/three.module.min.js?v=072a6ec7';
 import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js?v=40ce2712';
 import { cloneProp } from './assets.js';
 import { coastalDistrict } from './coastal-district.js?v=street261214b';
+import { batchCoastalPalms } from './coastal-palms.js?v=fronds261214a';
 
 const texLoader = new T.TextureLoader();
 const assetTexCache = new Map();
@@ -1175,6 +1176,7 @@ export function buildWorld(scene, spline, renderer = null) {
     district.finish();
 
     // Real Kenney CC0 California Palms, Leafy Oaks & Bushes (ZERO lollipop spheres!)
+    const bayPalms=batchCoastalPalms(root);
     for (let s = 16; s < spline.length - 24; s += 20) {
       if (spline.isOnBridge(s)) continue;
       const fr = spline.sample(s);
@@ -1196,7 +1198,8 @@ export function buildWorld(scene, spline, renderer = null) {
         tree.scale.multiplyScalar(sc);
         tree.position.copy(fr.pos).addScaledVector(fr.right, side * dist).addScaledVector(fr.up, -0.15);
         tree.rotation.y = rand() * Math.PI * 2;
-        root.add(tree);
+        if(treeKey.startsWith('palm_'))bayPalms.add(tree,s,treeKey==='palm_bend');
+        else root.add(tree);
 
         if (rand() < 0.45) {
           const bush = cloneProp('bush');
@@ -1208,6 +1211,8 @@ export function buildWorld(scene, spline, renderer = null) {
         }
       }
     }
+
+    bayPalms.finish();
 
     // Sculpted café umbrellas give the seafront a human scale, beyond the rideable plazas.
     const awningGeo = new T.ConeGeometry(1.43, .64, 10);
