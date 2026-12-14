@@ -367,14 +367,57 @@ export function buildPavilion(R, glow) {
   const piano=new T.Group();piano.position.set(-.2,1.61,5.51);piano.rotation.y=-.31;g.add(piano);
   mesh(piano,bevel,pianoMat,0,.92,.19,2.51,.44,1.46);
   mesh(piano,ball,pianoMat,.51,.93,-.62,.75,.245,1.31);
-  mesh(piano,bevel,matte("#ead8ba"),-.2,1.06,1.005,1.95,.09,.42);
-  mesh(piano,bevel,pianoMat,.17,1.6,-.46,2.30,.079,1.91).rotation.z=.39;
-  for(let i=0;i<12;i++) mesh(piano,bevel,pianoMat,-1.10+i*.166,1.12,1.035,.069,.026,.29);
+  mesh(piano,bevel,matte("#866344"),-.2,1.06,1.005,1.99,.09,.48);
+  mesh(piano,bevel,pianoMat,.17,1.77,-.56,2.30,.087,1.97).rotation.z=.51;
+  mesh(piano,bevel,trim,.18,1.054,-.51,1.78,.06,1.55);
+  mesh(piano,bevel,matte("#4d2c30"),.18,1.096,-.51,1.68,.04,1.46);
+  const lanes=[0,1,2,3].map(()=>({ keys:[], strength:0, tail:0 }));
+  const ivory=shine("#fff6df",{roughness:.43}), ebony=shine("#40263f",{roughness:.38});
+  const keys=new T.Group();keys.name="Playable pavilion piano keyboard";piano.add(keys);
+  for(let i=0;i<12;i++) {
+    const white=mesh(keys,bevel,ivory,-1.10+i*.166,1.126,1.048,.153,.045,.36);
+    lanes[Math.floor(i/3)].keys.push({mesh:white,y:1.126});
+    if([0,1,3,4,5,7,8,10].includes(i)) {
+      const black=mesh(keys,bevel,ebony,-1.10+i*.166+.081,1.150,.953,.074,.042,.203);
+      lanes[Math.floor(i/3)].keys.push({mesh:black,y:1.150});
+    }
+  }
   for(const [x,z] of [[-.85,.62],[1.0,.58],[.39,-1.21]]) mesh(piano,lathe,pianoMat,x,0,z,.18,.79,.18);
   stick(piano,v(.99,1.09,-.59),v(1.09,1.94,-.59),.045,trim);
   mesh(piano,bevel,pianoMat,-.24,.46,2.05,1.02,.21,.56);
   for(const x of [-.63,.18]) mesh(piano,lathe,pianoMat,x,0,2.05,.12,.45,.12);
   bake(piano);
+  const strings = new T.Group(); strings.name="Golden piano strings";piano.add(strings);
+  const chordColors=["#ffa36e","#ffd069","#a7f2ef","#d6acff"];
+  lanes.forEach((lane,i)=>{
+    const mat=lit(chordColors[i],.14), course=new T.Group();
+    strings.add(course);
+    for(let n=0;n<3;n++) {
+      const x=-.60+i*.40+n*.080;
+      stick(course,v(x,1.134,.26-n*.018),v(x*.86+.22,1.153,-.97+i*.098),.016,mat);
+    }
+    bake(course);
+    lane.rim=mat;
+  });
+  const keyboard={
+    strike(i,strong){const lane=lanes[i];if(lane)lane.strength=Math.max(lane.strength,strong?1:.73);},
+    pose(dt,calm){
+      for(const lane of lanes){
+        lane.tail=calm ? 0 : Math.max(lane.strength,lane.tail*Math.pow(.055,dt));
+        const pressure=calm ? 0 : lane.strength;
+        for(const key of lane.keys){
+          key.mesh.position.y=key.y-.038*pressure;
+          key.mesh.rotation.x=.15*pressure;
+        }
+        lane.rim.emissiveIntensity=.14+lane.tail*1.94;
+        lane.strength=calm ? 0 : lane.strength*Math.pow(.006,dt);
+      }
+    },
+    clear(){
+      for(const lane of lanes)lane.strength=lane.tail=0;
+      this.pose(0,true);
+    },
+  };
 
   const chandelier=new T.Group();chandelier.position.set(0,5.22,6.30);g.add(chandelier);
   mesh(chandelier,taper,trim,0,.51,0,.054,.89,.05);
@@ -387,7 +430,7 @@ export function buildPavilion(R, glow) {
   bake(chandelier);
   const glowCore=glow("#ffaf54",8,.37);glowCore.position.set(0,3.35,5.12);g.add(glowCore);
   const chandelierGlow=glow("#ffd085",2.5,.43);chandelierGlow.position.set(0,-.04,.04);chandelier.add(chandelierGlow);
-  return {g,litWindows,bulbs,chandelier,glowCore};
+  return {g,litWindows,bulbs,chandelier,glowCore,keyboard};
 }
 
 export function makeAudience(kind) {

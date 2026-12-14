@@ -1,6 +1,6 @@
 // «Светлячковый концерт»: светлячки-нотки летят по дорожкам, ребёнок нажимает на кружок в такт —
 // звучит нота мелодии, светлячок зажигает окошко концертного домика. Ритм — rhythm.js, 3D — world.js.
-import { Stage, LANE_COLORS } from "./world.js?v=concert-clef-3";
+import { Stage, LANE_COLORS } from "./world.js?v=piano261214a";
 import { SONGS, CHORDS } from "./songs.js?v=06963f92";
 import { parseSong, Judge, Clock, WINDOW } from "./rhythm.js?v=06963f92";
 

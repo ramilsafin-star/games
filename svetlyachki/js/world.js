@@ -4,7 +4,7 @@ import * as T from "../vendor/three/three.module.min.js?v=06963f92";
 import { RoomEnvironment } from "../vendor/three/RoomEnvironment.js?v=06963f92";
 import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js?v=06963f92";
 import { polish } from "./gfx.js?v=06963f92";
-import { buildGarden, buildPavilion, makeAudience } from "./concert-art.js?v=concert-clef-3";
+import { buildGarden, buildPavilion, makeAudience } from "./concert-art.js?v=piano261214a";
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=06963f92";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=06963f92";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=06963f92";
@@ -289,7 +289,8 @@ export class Stage {
     this.scene.add(this.ambient);
   }
   buildHouse(R) {
-    const {g, litWindows, bulbs, chandelier, glowCore} = buildPavilion(R, glowSprite);
+    const {g, litWindows, bulbs, chandelier, glowCore, keyboard} = buildPavilion(R, glowSprite);
+    this.piano = keyboard;
     this.house = g;
     this.windows = litWindows;
     this.bulbs = bulbs;
@@ -570,6 +571,7 @@ export class Stage {
   hit(lane, perfect, target) {
     const l = this.lanes[lane];
     l.flash = 1;
+    if (!this.motion.matches) this.piano.strike(lane,perfect);
     if (!this.motion.matches) {
       const c=this.countermelody;
       c.pulse=Math.max(c.pulse,perfect?1:.64);
@@ -646,6 +648,7 @@ export class Stage {
     this.burst(obj.getWorldPosition(new T.Vector3()), 6, ["#ffe6a0", "#ffffff"], 1.6);
   }
   resetLights() {
+    this.piano.clear();
     for (const o of this.lightList()) {
       o.material.emissiveIntensity = o.userData.base ?? .2;
       delete o.userData.lit;
@@ -819,6 +822,7 @@ export class Stage {
     for (const b of this.bulbs) if (b.userData.lit) b.material.emissiveIntensity = 1.8 + Math.max(0, Math.sin(t * 4 + b.position.x)) * 1.2;
     this.chandelier.rotation.z = Math.sin(t*1.1)*(.016+.035*this.bob)*calm;
     this.stageGlow.material.opacity = .33+.15*this.bob;
+    this.piano.pose(dt,this.motion.matches);
     const clef=this.countermelody;
     clef.pulse=this.motion.matches?0:clef.pulse*Math.pow(.19,dt);
     clef.group.visible=clef.pulse>.044;
