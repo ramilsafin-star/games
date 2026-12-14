@@ -3,7 +3,7 @@ import { EffectComposer } from "../vendor/three/postprocessing/EffectComposer.js
 import { RenderPass } from "../vendor/three/postprocessing/RenderPass.js?v=f98bc4f8";
 import { UnrealBloomPass } from "../vendor/three/postprocessing/UnrealBloomPass.js?v=f98bc4f8";
 import { OutputPass } from "../vendor/three/postprocessing/OutputPass.js?v=f98bc4f8";
-import { GEO, enamel, glow, mesh, submarine, animateKraken, enemyModels, pearl, fishGeometry, capsule, torpedo, POWER_COLOR } from "./models.js?v=reef261213f";
+import { GEO, enamel, glow, mesh, submarine, animateKraken, enemyModels, pearl, fishGeometry, capsule, torpedo, POWER_COLOR } from "./models.js?v=reef-pilot261214a";
 import { sculptReef, makeReefTurtle } from "./reef-art.js?v=reef261211e";
 import { PULSE_RADIUS } from "./rules.js?v=f98bc4f8";
 
@@ -1165,6 +1165,11 @@ export class ReefView {
     this.player.rotation.z = idle ? .135 : T.MathUtils.clamp(-p.vx * .030, -.29, .29);
     this.player.rotation.x = idle ? -.05 : T.MathUtils.clamp(p.vz * .021, -.19, .19);
     this.player.scale.setScalar(heroScale);
+    const helm = this.player.userData.pilot;
+    const targetTurn = idle ? this.reduced ? 0 : Math.sin(t*1.17)*.28 :
+      T.MathUtils.clamp(-p.vx*.085-delta*.22,-.63,.63);
+    const wheel = T.MathUtils.lerp(helm.helm.rotation.z,targetTurn,Math.min(1,dt*11));
+    helm.pose(wheel,idle?0:p.vz*.075,t,this.reduced);
     const speed = Math.hypot(p.vx, p.vz);
     this.player.userData.propeller.rotation.z += dt * (this.reduced ? 0 : idle ? 4.7 : 6.3 + speed * .74);
     this.player.visible = p.health > 0;

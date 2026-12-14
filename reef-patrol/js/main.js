@@ -1,5 +1,5 @@
 import { DEPTHS, MODULES, Patrol, RULES, dayCode, dailyRule } from "./rules.js?v=f98bc4f8";
-import { ReefView } from "./view.js?v=reef261213f";
+import { ReefView } from "./view.js?v=reef-pilot261214a";
 
 const id = name => document.getElementById(name);
 const canvas = id("reef");

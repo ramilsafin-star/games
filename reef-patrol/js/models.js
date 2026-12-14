@@ -65,12 +65,12 @@ const coreLens = new T.MeshBasicMaterial({ color: new T.Color("#fff6d5").multipl
 const brightCyan = new T.MeshBasicMaterial({ color: new T.Color("#53e8ff").multiplyScalar(1.4), toneMapped: false });
 const seat = enamel("#84462e", .58);
 const suit = enamel("#df5642", .57);
-const face = enamel("#e8a874", .48);
+const face = new T.MeshStandardMaterial({ color: "#e8a874", emissive: "#c27b47", emissiveIntensity: .24, roughness: .48 });
 const hair = enamel("#59302b", .58);
 const glass = new T.MeshPhysicalMaterial({
-  color: "#237da5", emissive: "#2482a3", emissiveIntensity: 0.20, roughness: 0.18,
+  color: "#2788a9", emissive: "#2482a3", emissiveIntensity: 0.16, roughness: 0.18,
   metalness: 0.14, clearcoat: 0.82, clearcoatRoughness: 0.11, transparent: true,
-  opacity: 0.34, depthWrite: false,
+  opacity: 0.27, depthWrite: false,
 });
 const reflection = new T.MeshBasicMaterial({ color: "#9bedff", transparent: true, opacity: .46, depthWrite: false, toneMapped: false });
 const frontBubble = new T.SphereGeometry(1, 26, 18, 0, Math.PI * 2, 0, Math.PI * .616);
@@ -84,6 +84,86 @@ function torusOn(material, x, y, z, radius, thickness = 1, horizontal = false) {
 function seam(material, points, width) {
   const path = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
   return new T.Mesh(new T.TubeGeometry(path, 18, width, 6, false), material);
+}
+
+// The pilot is posed independently of the submarine hull and its gameplay collider.
+const glove = enamel("#25475c", .64);
+const cockpitLeather = enamel("#b26246", .78);
+function cockpitPilot() {
+  const cabin = new T.Group();
+  cabin.name = "Reef pilot and articulated helm";
+  cabin.add(mesh(GEO.box, seat, 0, .59, -.19, .43, .48, .18),
+    mesh(GEO.box, cockpitLeather, 0,.80,-.19,.30,.15,.13),
+    mesh(GEO.sphere, suit, 0,.618,-.34,.192,.245,.144),
+    mesh(GEO.box, lip, 0,.635,-.486,.248,.055,.022),
+    mesh(GEO.box, pale, 0,.641,-.500,.053,.041,.018));
+  const head = new T.Group();
+  head.position.set(0,.841,-.426);
+  head.add(mesh(GEO.sphere,face,0,0,-.018,.143,.152,.130),
+    mesh(GEO.sphere,hair,0,.069,.021,.153,.104,.133),
+    mesh(GEO.sphere,face,0,-.012,-.141,.030,.028,.034),
+    mesh(GEO.sphere,lip,0,-.064,-.127,.038,.009,.012));
+  const eyes=[];
+  for(const side of [-1,1]) {
+    const eyePack=new T.Group();
+    eyePack.position.set(side*.053,.012,-.132);
+    eyePack.add(mesh(GEO.sphere,cream,0,0,0,.031,.023,.014),
+      mesh(GEO.sphere,gasket,-side*.005,0,-.010,.012,.017,.007));
+    eyes.push(eyePack);head.add(eyePack,
+      mesh(GEO.sphere,face,side*.138,-.008,0,.023,.042,.030),
+      mesh(GEO.sphere,hair,side*.098,.078,-.061,.050,.056,.073),
+      mesh(GEO.sphere,chrome,side*.148,-.011,.010,.020,.033,.031),
+      mesh(GEO.sphere,brightCyan,side*.160,-.009,.010,.008,.014,.017));
+  }
+  const pony = new T.Group();
+  pony.position.set(-.088,.057,.118);
+  pony.add(mesh(GEO.sphere,salmon,-.024,-.002,.016,.045,.043,.033),
+    mesh(GEO.sphere,hair,-.071,-.034,.077,.073,.085,.089),
+    mesh(GEO.sphere,hair,-.120,-.077,.120,.053,.069,.064));
+  head.add(pony);cabin.add(head);
+  cabin.add(mesh(GEO.box, gasket, 0,.50,-.88,.68,.15,.16),
+    mesh(GEO.box, brightCyan, .13,.574,-.88,.093,.015,.048),
+    mesh(GEO.box, tangerine, -.17,.574,-.873,.042,.023,.037));
+  const helm=new T.Group();
+  helm.position.set(0,.653,-.666);
+  helm.add(torusOn(gasket,0,0,0,.140,1.3),
+    disc(chrome,0,0,0,.053,.025),
+    mesh(GEO.box,chrome,0,0,.008,.239,.023,.020),
+    mesh(GEO.box,cream,0,.129,-.006,.032,.024,.021));
+  cabin.add(helm);
+  const a=new T.Vector3(), b=new T.Vector3(), up=new T.Vector3(0,1,0);
+  const arms=[-1,1].map(side=>{
+    const hand=mesh(GEO.sphere,glove,side*.128,.653,-.662,.040,.044,.035);
+    const upper=mesh(GEO.sphere,suit,0,0,0,.052,.1,.049);
+    const lower=mesh(GEO.sphere,suit,0,0,0,.044,.1,.045);
+    cabin.add(upper,lower,hand);
+    return {side,hand,upper,lower};
+  });
+  const pointArm=(object,rx,ry,rz,x,y,z)=>{
+    a.set(rx,ry,rz);b.set(x,y,z).sub(a);
+    object.position.copy(a).addScaledVector(b,.5);
+    object.scale.y=b.length()*.58;
+    object.quaternion.setFromUnitVectors(up,b.normalize());
+  };
+  function pose(turn, pitch, t, reduced) {
+    head.rotation.y=-turn*.58;
+    head.rotation.x=pitch*.32;
+    helm.rotation.z=turn;
+    pony.rotation.x=reduced?0:Math.sin(t*5.2)*.12+pitch*.45;
+    pony.rotation.z=-turn*.27;
+    const blink=t%4.17;
+    for(const eye of eyes)eye.scale.y=reduced || blink>.15 ? 1 : 1-.89*Math.sin(blink/.15*Math.PI);
+    const c=Math.cos(turn),s=Math.sin(turn);
+    for(const {side,hand,upper,lower} of arms) {
+      const x=side*.128, hx=x*c, hy=.653+x*s, hz=-.669;
+      const ex=side*(.21+turn*.026),ey=.547+(hy-.653)*.39,ez=-.487;
+      hand.position.set(hx,hy,hz);hand.rotation.z=turn;
+      pointArm(upper,side*.155,.699,-.347,ex,ey,ez);
+      pointArm(lower,ex,ey,ez,hx,hy,hz);
+    }
+  }
+  pose(0,0,1,false);
+  return { cabin, head, helm, pose };
 }
 
 export function submarine() {
@@ -102,13 +182,9 @@ export function submarine() {
   const collar = mesh(GEO.sphere, gasket, 0, 0.285, -.53, .70, .29, .79);
   g.add(collar, mesh(GEO.sphere, chrome, 0, .35, -.56, .684, .206, .754),
     mesh(GEO.sphere, gasket, 0, .44, -.55, .636, .145, .709));
-  g.add(mesh(GEO.box, seat, 0, .59, -.19, .43, .48, .18),
-    mesh(GEO.sphere, suit, 0, .59, -.32, .19, .24, .20),
-    mesh(GEO.sphere, face, -.031, .828, -.447, .155, .173, .15),
-    mesh(GEO.sphere, hair, -.048, .892, -.373, .163, .14, .13),
-    mesh(GEO.sphere, hair, -.04, .81, -.206, .089, .087, .13),
-    mesh(GEO.box, gasket, 0, .50, -.88, .68, .15, .16),
-    mesh(GEO.box, brightCyan, .13, .574, -.88, .093, .015, .048));
+  const pilot=cockpitPilot();
+  g.add(pilot.cabin);
+  g.userData.pilot=pilot;
   const dome = mesh(frontBubble, glass, 0, .47, -.565, .635, .586, .717);
   dome.renderOrder = 2;
   g.add(dome);
