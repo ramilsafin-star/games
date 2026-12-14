@@ -1,5 +1,5 @@
-import { flavors } from "./models.js?v=stitched-van-1";
-import { Park } from "./park.js?v=stitched-van-1";
+import { flavors } from "./models.js?v=soft-scoop-1";
+import { Park } from "./park.js?v=soft-scoop-1";
 import { icon, speaker, picto, tune } from "./icons.js?v=9a8ed783-syrup";
 
 const el = (id) => document.getElementById(id);

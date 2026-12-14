@@ -242,6 +242,51 @@ const scoopShell=new T.SphereGeometry(1,38,26);
   }
   v.needsUpdate=true;scoopShell.computeVertexNormals();
 }
+const creamLipMats = flavors.map((f) => new T.MeshPhysicalMaterial({
+  color: new T.Color(f.color).lerp(new T.Color("#ffe6bb"), .16),
+  roughness: .36, clearcoat: .52, clearcoatRoughness: .29,
+  sheen: .36, sheenColor: new T.Color("#ffeccf"), side: T.DoubleSide,
+}));
+
+function creamLip(parent, flavor, index) {
+  // A soft overhang folded back at the rim, with uneven lower drips.
+  const g = group(parent, 0, -.177, 0);
+  g.name = "Soft ice cream rim";
+  const slices = 72, rows = 7, phi = index * .69;
+  const pos = [], faces = [];
+  for (let j = 0; j <= rows; j++) {
+    const t = j / rows;
+    for (let k = 0; k <= slices; k++) {
+      const a = k / slices * pie * 2;
+      const ripple = .54 + .25 * Math.sin(a * 5 + phi) + .21 * Math.cos(a * 8 - .9);
+      const heavy = Math.max(0, Math.cos(a * 4 + phi + 1.12)) ** 5;
+      const arc = Math.sin(t * pie);
+      const rad = .432 + (.091 + ripple * .035) * arc - .035 * t
+        + .010 * Math.sin(a * 11 + phi * .7);
+      const y = .043 - t * (.108 + ripple * .054 + .105 * heavy);
+      pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
+      if (j < rows && k < slices) {
+        const h = j * (slices + 1) + k;
+        faces.push(h, h + 1, h + slices + 1, h + 1, h + slices + 2, h + slices + 1);
+      }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setIndex(faces);
+  geo.computeVertexNormals();
+  // Smooth the joined edge, which appears on a rotating cone during handoff.
+  const normals = geo.attributes.normal, smooth = new T.Vector3(), other = new T.Vector3();
+  for (let j = 0; j <= rows; j++) {
+    const k = j * (slices + 1);
+    smooth.fromBufferAttribute(normals, k).add(other.fromBufferAttribute(normals, k + slices)).normalize();
+    normals.setXYZ(k, smooth.x, smooth.y, smooth.z);
+    normals.setXYZ(k + slices, smooth.x, smooth.y, smooth.z);
+  }
+  mesh(g, geo, creamLipMats[flavor], 0, 0, 0);
+  return g;
+}
+
 const coneGeo = new T.CylinderGeometry(0.43, 0.028, 0.92, 50, 1);
 export function cone(p, cup = false) {
   const g = group(p);
@@ -288,7 +333,9 @@ export function scoop(p, flavor, index = 0) {
     );
     bit.rotation.z = a;
   }
-  return bake(g);
+  bake(g);
+  g.userData.softRim = creamLip(g, flavor, index);
+  return g;
 }
 export function topping(p, kind, height) {
   return glossy(() => toppingParts(p, kind, height));

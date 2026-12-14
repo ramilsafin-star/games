@@ -19,7 +19,7 @@ import {
   balloons,
   butterfly,
   bulbs,
-} from "./models.js?v=stitched-van-1";
+} from "./models.js?v=soft-scoop-1";
 
 const clamp = T.MathUtils.clamp,
   mix = T.MathUtils.lerp;
@@ -468,6 +468,7 @@ export class Park {
     this.scoops.push(m);
     this.parts.push(m);
     this.bounce = performance.now() / 1000;
+    m.userData.placedAt = this.bounce;
   }
   clearCone() {
     this.clearDecoration();
@@ -684,6 +685,12 @@ export class Park {
       this.creamPuffs.instanceMatrix.needsUpdate = true;
     }
     if (this.scoops.length) {
+      // The soft lip settles briefly after contact; no gameplay or melting timer.
+      for (const ball of this.scoops) {
+        const age = Math.max(0, t - ball.userData.placedAt);
+        const settle = 1 - Math.exp(-Math.max(0, age - .27) * 7.3);
+        ball.userData.softRim.scale.set(1, motion ? .53 + .47 * settle : 1, 1);
+      }
       const top = this.scoops.at(-1),
         p = clamp((t - this.bounce) * 3, 0, 1);
       top.position.y =
