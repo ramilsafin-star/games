@@ -20,15 +20,39 @@ function bakeMaterial(kind, q, theme, o = {}) {
     mat.emissive = new T.Color(1, 1, 1);
     mat.emissiveIntensity = 2.2;
   }
+  const portSun = { value: o.port ? (o.wet ? .47 : .74) : 0 };
+  const portFloor = { value: o.floor ?? 0 };
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.portSun = portSun;
+    sh.uniforms.portFloor = portFloor;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 bake;\nvarying vec3 vBake;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBake = bake;");
+      .replace("#include <common>", "#include <common>\nattribute vec3 bake;\nvarying vec3 vBake;\nvarying vec4 vPortSurface;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBake = bake;\nvPortSurface = vec4((modelMatrix * vec4(position,1.0)).xyz, normalize(mat3(modelMatrix) * normal).y);");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vBake;")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vBake * diffuseColor.rgb;");
+      .replace("#include <common>", "#include <common>\nvarying vec3 vBake;\nvarying vec4 vPortSurface;\nuniform float portSun, portFloor;")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vBake * diffuseColor.rgb;
+        if (portSun > .0 && vPortSurface.w > .19) {
+          // Project parallel morning rays back onto the real gridded east windows.
+          // Shade goes directly into the surface, so it respects height and seams.
+          float ray = 20.25 - vPortSurface.x;
+          float yWin = vPortSurface.y - portFloor + ray * .59 - 9.06;
+          float zWin = vPortSurface.z - ray * .275;
+          float group = floor((zWin + 21.0) / 9.2 + .5);
+          float panel = zWin - (-21.0 + group * 9.2);
+          float fadeX = smoothstep(.10,.90,ray);
+          float facade = step(.0,group) * step(group,4.0);
+          float panes = (1.0 - smoothstep(2.42,2.77,abs(panel))) * (1.0 - smoothstep(2.16,2.57,abs(yWin)));
+          float railZ = abs(fract(panel/.95+.5)-.5)*.95;
+          float railY = abs(abs(yWin)-.82);
+          float penumbra = .036 + ray * .007;
+          float grids = smoothstep(.028,.028+penumbra,railZ) * smoothstep(.035,.035+penumbra,railY);
+          float sunGrid = portSun * facade * panes * grids * fadeX * pow(vPortSurface.w,.65);
+          vec3 warmth = vec3(1.0,.62,.27);
+          totalEmissiveRadiance += warmth * sunGrid * (diffuseColor.rgb * 1.05 + vec3(.10,.071,.036));
+        }`);
   };
-  mat.customProgramCacheKey = () => "bake" + (q.pbr ? 1 : 0);
+  mat.customProgramCacheKey = () => "bake-window-v2" + (q.pbr ? 1 : 0);
   return mat;
 }
 
@@ -290,7 +314,7 @@ export function buildScene(world, theme, o) {
     const b = { cx: (d.x0 + d.x1) / 2, cz: (d.z0 + d.z1) / 2, hw: (d.x1 - d.x0) / 2, hd: (d.z1 - d.z0) / 2, y0: d.y, y1: d.y + 0.3, c: 1, s: 0, skin: d.skin };
     baker.quad(skin.tex, [b.cx - b.hw, d.y, b.cz + b.hd], [1, 0, 0], [0, 0, -1], [0, -1, 0], b.hw * 2, b.hd * 2, linear(skin.c).multiplyScalar(0.8), [0, 0], 3, null);
   }
-  const worldMeshes = baker.meshes(theme, q, { wet });
+  const worldMeshes = baker.meshes(theme, q, { wet, port: map.id === "port" && !theme.stars, floor });
   for (const m of worldMeshes) scene.add(m);
 
   // ---------- Стекло ----------
